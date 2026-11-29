@@ -8739,6 +8739,12 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     orgTemplateAssignAt(id, userIds, startDate) { return this.request('POST', '/api/org/templates/' + encodeURIComponent(id) + '/assign', { userIds, startDate }); },
     orgTagGroupAdd(payload) { return this.request('POST', '/api/org/tag-groups', payload); },
     orgTagGroupDel(id) { return this.request('DELETE', '/api/org/tag-groups/' + encodeURIComponent(id)); },
+    orgTagGroupSet(id, tags) { return this.request('PATCH', '/api/org/tag-groups/' + encodeURIComponent(id), { tags: tags }); },
+    feedEvents() { return this.request('GET', '/api/feed-events'); },
+    adminFeedEvents() { return this.request('GET', '/api/admin/feed-events'); },
+    adminFeedEventAdd(payload) { return this.request('POST', '/api/admin/feed-events', payload); },
+    adminFeedEventSave(id, payload) { return this.request('PATCH', '/api/admin/feed-events/' + encodeURIComponent(id), payload); },
+    adminFeedEventDel(id) { return this.request('DELETE', '/api/admin/feed-events/' + encodeURIComponent(id)); },
     orgCreateUser(payload) { return this.request('POST', '/api/org/users', payload); },
     orgUpdateMentor(id, payload) { return this.request('PATCH', '/api/org/mentors/' + encodeURIComponent(id), payload); },
     orgDeleteMentor(id) { return this.request('DELETE', '/api/org/mentors/' + encodeURIComponent(id)); },
@@ -10015,7 +10021,43 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   }
 
   function closeSheet() {
+    // сначала закрываем верхнюю «под-шторку» (например, «+ тег» поверх формы)
+    if (subSheetStack.length) { subSheetStack.pop()(); return; }
     if (openSheet) openSheet.destroy();
+  }
+
+  /* Стакающаяся шторка: открывается ПОВЕРХ текущей, не закрывая её.
+     Нужна для «+ тег» внутри форм (форма не должна теряться). */
+  let subSheetStack = [];
+  function subSheet(opts) {
+    const scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    scrim.style.zIndex = '100';
+    const el = document.createElement('div');
+    el.className = 'sheet sheet--sub';
+    el.style.zIndex = '101';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.innerHTML =
+      '<div class="sheet__grab"></div>' +
+      (opts.title ? '<h2 class="h2" style="margin:0 0 4px">' + esc(opts.title) + '</h2>' : '') +
+      (opts.subtitle ? '<p class="small muted" style="margin:0 0 14px">' + esc(opts.subtitle) + '</p>' : '') +
+      '<div class="sheet__body">' + (opts.body || '') + '</div>';
+    document.body.appendChild(scrim);
+    document.body.appendChild(el);
+    let dead = false;
+    function destroy() {
+      if (dead) return;
+      dead = true;
+      el.remove(); scrim.remove();
+      const i = subSheetStack.indexOf(destroy);
+      if (i !== -1) subSheetStack.splice(i, 1);
+    }
+    scrim.addEventListener('click', destroy);
+    el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', destroy));
+    subSheetStack.push(destroy);
+    if (typeof opts.onMount === 'function') opts.onMount(el, destroy);
+    return { el, destroy };
   }
 
   /* ── плавающее контекстное меню в стиле Telegram (реакции + компактный список) ── */
@@ -10393,7 +10435,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
   SH.ui = {
     esc, plural, dateNum, timeSec, fullDateTime, relTime, shortDate, deadlineInfo, initials, avatar, readAvatarFile, cover,
-    toast, sheet, closeSheet, popMenu, closePopMenu, confirmSheet, field, select, empty, tag, skeletonList, debounce,
+    toast, sheet, subSheet, closeSheet, popMenu, closePopMenu, confirmSheet, field, select, empty, tag, skeletonList, debounce,
     initTactile, afterRender, AVATAR_BG,
     MONTHS
   };
@@ -10929,6 +10971,36 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     );
   }
 
+  let feedEvtList = null;
+
+  function feedEvtCard(ev) {
+    return '<div class="card" style="min-width:232px;max-width:232px;padding:14px;display:flex;flex-direction:column;gap:8px">' +
+      '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+        '<span class="tag">' + e(ev.category) + '</span>' +
+        (ev.cost ? '<span class="tag">' + e(ev.cost) + '</span>' : '') +
+        (ev.deadline ? '<span class="tag">до ' + e(ev.deadline) + '</span>' : '') +
+      '</div>' +
+      '<div style="font-weight:650;font-size:14px;line-height:1.3">' + e(ev.title) + '</div>' +
+      (ev.shortPitch ? '<div class="small muted" style="flex:1">' + e(ev.shortPitch) + '</div>' : '<div style="flex:1"></div>') +
+      (ev.benefits ? '<div class="small muted">' + e(ev.benefits) + '</div>' : '') +
+      (ev.applyUrl
+        ? '<a class="btn" href="' + e(ev.applyUrl) + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Подать заявку</a>'
+        : '') +
+    '</div>';
+  }
+
+  function feedEvtSection() {
+    if (!feedEvtList) {
+      SH.api.feedEvents()
+        .then((r) => { feedEvtList = (r && r.events) || []; SH.app.render(); })
+        .catch(() => { feedEvtList = []; });
+      return '';
+    }
+    if (!feedEvtList.length) return '';
+    return '<div class="section-head"><span class="h2 grow">Мероприятия</span><span class="small muted">хакатоны, олимпиады, курсы</span></div>' +
+      '<div class="hscroll">' + feedEvtList.slice(0, 12).map(feedEvtCard).join('') + '</div>';
+  }
+
   function html() {
     const user = store.currentUser;
     const list = filteredEvents();
@@ -10971,6 +11043,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           pill('trending', 'fire', 'В тренде') +
           pill('competitions', 'trophy', 'Конкурсы') +
         '</div>' +
+
+        feedEvtSection() +
 
         '<div class="' + fadeCls + '">' +
         (list.length === 0
@@ -16281,6 +16355,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   const SECTION_TITLES = {
     overview: 'Обзор',
     events: 'События',
+    feed: 'Мероприятия',
     users: 'Пользователи',
     orgs: 'Организации',
     admins: 'Администраторы',
@@ -16304,6 +16379,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     const items = [
       ['overview', 'grid', 'Обзор'],
       ['events', 'calendar', 'События'],
+      ['feed', 'trophy', 'Мероприятия'],
       ['users', 'users', 'Пользователи'],
       ['orgs', 'building', 'Организации'],
       ['moderation', 'flag', 'Модерация'],
@@ -16336,6 +16412,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   }
 
   function html() {
+    const hm = (location.hash.match(/^#\/admin\/(\w+)/) || [])[1];
+    if (hm && SECTION_TITLES[hm]) section = hm;
     if (!isAdminLike()) {
       return '<div class="screen" style="padding-top:60px">' +
         ui.empty('lock', 'Доступ только для администратора',
@@ -16349,6 +16427,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
   function content() {
     if (section === 'events') return eventsSection();
+    if (section === 'feed') return feedSection();
     if (section === 'users') return usersSection();
     if (section === 'orgs') return orgsSection();
     if (section === 'admins') return adminsSection();
@@ -16488,6 +16567,78 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   }
 
   /* ───────────────────────── события ───────────────────────── */
+
+  let feTagsDraft = [];
+  let feEditing = null;
+
+  const FE_CATS = ['Hackathon', 'Olympiad', 'Competition', 'Summer Program', 'Course', 'Volunteering', 'Internship', 'Conference'];
+  const FE_CAT_RU = {
+    Hackathon: 'Хакатоны', Olympiad: 'Олимпиады', Competition: 'Конкурсы', 'Summer Program': 'Летние программы',
+    Course: 'Курсы', Volunteering: 'Волонтёрство', Internship: 'Стажировки', Conference: 'Конференции'
+  };
+  const FE_STATUS_RU = { draft: 'Черновик', published: 'Опубликовано', expired: 'Истекло' };
+
+  function feChips() {
+    return '<div id="fe-tags" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">' +
+      feTagsDraft.map((t, i) =>
+        '<button type="button" class="tag" onclick="SH.views.admin.feTagRm(' + i + ')">#' + e(t) + '&nbsp;×</button>'
+      ).join('') + '</div>';
+  }
+
+  function feedSection() {
+    const list = cache.feedEvents || [];
+    return pageHead('Мероприятия', 'БД для ленты: хакатоны, олимпиады, курсы, стажировки и другие события',
+      '<button class="btn btn--brand" onclick="SH.views.admin.feedForm(null)">+ Новое мероприятие</button>') +
+      (list.length
+        ? '<div class="card" style="padding:6px">' + list.map((ev) =>
+            '<div class="item" style="gap:12px">' +
+              '<div style="flex:1;min-width:0">' +
+                '<div style="font-weight:650;font-size:13.5px">' + e(ev.title) + '</div>' +
+                '<div class="small muted">' + e(ev.category) + (ev.location ? ' · ' + e(ev.location) : '') +
+                  (ev.deadline ? ' · дедлайн ' + e(ev.deadline) : '') + '</div>' +
+              '</div>' +
+              '<span class="tag" style="flex-shrink:0">' + e(FE_STATUS_RU[ev.status] || ev.status) + '</span>' +
+              '<button class="btn" onclick="SH.views.admin.feedForm(\'' + e(ev.id) + '\')">Изменить</button>' +
+              '<button class="btn" onclick="SH.views.admin.delFeedEvent(\'' + e(ev.id) + '\')">Удалить</button>' +
+            '</div>'
+          ).join('') + '</div>'
+        : ui.empty('trophy', 'Мероприятий пока нет', 'Соберите первые мероприятия для ленты — по единому шаблону столбцов.',
+            '<button class="btn btn--brand" onclick="SH.views.admin.feedForm(null)">+ Новое мероприятие</button>'));
+  }
+
+  function feedForm(id) {
+    const ev = id ? (cache.feedEvents || []).find((x) => x.id === id) : null;
+    feEditing = ev ? ev.id : null;
+    feTagsDraft = ev ? (ev.subTags || []).slice() : [];
+    const v = (k) => e(ev ? (ev[k] || '') : '');
+    ui.sheet({
+      title: ev ? 'Мероприятие' : 'Новое мероприятие',
+      subtitle: 'Единый мастер-шаблон столбцов для ленты',
+      body:
+        ui.field('fe-title', 'Название (до 70 символов)', { value: ev ? ev.title : '', placeholder: 'Technation Hackathon 2026' }) +
+        ui.select('fe-cat', 'Категория', [{ value: '', label: '— выбрать —' }].concat(FE_CATS.map((c) => ({ value: c, label: c + ' · ' + FE_CAT_RU[c] }))), ev ? ev.category : '') +
+        '<div class="field"><label class="field-label">Теги (sub_tags)</label>' + feChips() +
+          '<div style="display:flex;gap:8px"><input id="fe-tag-inp" placeholder="AI, Python, CS, бизнес" style="flex:1">' +
+          '<button class="btn" type="button" onclick="SH.views.admin.feTagAdd()">Добавить</button></div></div>' +
+        ui.field('fe-pitch', 'Краткая суть (до 140 символов)', { value: ev ? ev.shortPitch : '', placeholder: 'Суть в 1–2 предложениях для превью' }) +
+        ui.field('fe-desc', 'Полное описание', { value: ev ? ev.description : '', textarea: true, placeholder: 'Что делать, формат, этапы' }) +
+        ui.select('fe-format', 'Формат', ['Online', 'Offline', 'Hybrid'].map((x) => ({ value: x, label: x })), ev ? ev.format : '') +
+        ui.field('fe-loc', 'Локация (страна, город или Global)', { value: ev ? ev.location : '', placeholder: 'Казахстан, Астана' }) +
+        ui.field('fe-grades', 'Классы (eligibility)', { value: ev ? ev.eligibilityGrade : '', placeholder: '7-12, 9-11, 12' }) +
+        ui.field('fe-enotes', 'Доп. требования', { value: ev ? ev.eligibilityNotes : '', placeholder: 'Нужен IELTS 6.0+, команда 2–4 человека' }) +
+        ui.select('fe-cost', 'Стоимость', ['Free', 'Paid', 'Financial Aid'].map((x) => ({ value: x, label: x })), ev ? ev.cost : '') +
+        ui.field('fe-price', 'Детали цены / гранта', { value: ev ? ev.priceDetails : '' }) +
+        ui.field('fe-deadline', 'Дедлайн (YYYY-MM-DD или Rolling)', { value: ev ? ev.deadline : '', placeholder: '2026-05-15' }) +
+        ui.field('fe-dates', 'Даты мероприятия', { value: ev ? ev.eventDates : '', placeholder: '2026-06-01 — 2026-06-03' }) +
+        ui.field('fe-benefits', 'Что даёт (benefits)', { value: ev ? ev.benefits : '', placeholder: 'Призовой фонд, Сертификат, Грант, Стажировка' }) +
+        ui.select('fe-tier', 'Престиж (prestige tier)', [{ value: '', label: '—' }, { value: 'Tier 1', label: 'Tier 1 · Международный' }, { value: 'Tier 2', label: 'Tier 2 · Республиканский' }, { value: 'Tier 3', label: 'Tier 3 · Локальный' }], ev ? ev.prestigeTier : '') +
+        ui.field('fe-url', 'Ссылка «Подать заявку»', { value: ev ? ev.applyUrl : '', placeholder: 'https://…' }) +
+        ui.field('fe-cover', 'Обложка (ссылка на картинку)', { value: ev ? ev.coverImage : '' }) +
+        ui.select('fe-status', 'Статус', [{ value: 'draft', label: 'Черновик' }, { value: 'published', label: 'Опубликовано' }, { value: 'expired', label: 'Истекло' }], ev ? ev.status : 'draft') +
+        ui.field('fe-extra', 'Детали по типу (extra_details)', { value: ev ? ev.extraDetails : '', textarea: true, placeholder: 'Размер команды, призовой фонд, нужен ли прототип…' }) +
+        '<button class="btn btn--brand" style="width:100%;margin-top:14px" onclick="SH.views.admin.saveFeedEvent()">Сохранить</button>'
+    });
+  }
 
   function eventsSection() {
     const list = store.state.events
@@ -17307,6 +17458,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     };
 
     load('users', () => SH.api.adminUsers().then((r) => r.users || []));
+    load('feedEvents', () => SH.api.adminFeedEvents().then((r) => r.events || []));
     load('moderation', () => SH.api.adminModeration().then((r) => r.posts || []));
     load('aiKeys', () => SH.api.adminAiKeys().then((r) => { cache.envKeys = r.envKeys || 0; return r.keys || []; }));
     load('prompts', () => SH.api.adminPrompts().then((r) => r.prompts || []));
@@ -17478,6 +17630,53 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       });
     },
 
+    feedForm(id) { feedForm(id); },
+    feTagAdd() {
+      const inp = document.querySelector('#fe-tag-inp');
+      const val = (inp ? inp.value.trim() : '').replace(/^#/, '');
+      if (!val) return;
+      val.split(',').map((x) => x.trim().replace(/^#/, '')).filter(Boolean).forEach((t) => {
+        if (!feTagsDraft.includes(t)) feTagsDraft.push(t);
+      });
+      inp.value = '';
+      const box = document.querySelector('#fe-tags');
+      if (box) box.outerHTML = feChips();
+    },
+    feTagRm(i) {
+      feTagsDraft.splice(Number(i) || 0, 1);
+      const box = document.querySelector('#fe-tags');
+      if (box) box.outerHTML = feChips();
+    },
+    saveFeedEvent() {
+      const val = (id) => { const el = document.querySelector('#' + id); return el ? el.value.trim() : ''; };
+      const payload = {
+        title: val('fe-title'), category: val('fe-cat'), subTags: feTagsDraft.slice(),
+        shortPitch: val('fe-pitch'), description: val('fe-desc'), format: val('fe-format'),
+        location: val('fe-loc'), eligibilityGrade: val('fe-grades'), eligibilityNotes: val('fe-enotes'),
+        cost: val('fe-cost'), priceDetails: val('fe-price'), deadline: val('fe-deadline'),
+        eventDates: val('fe-dates'), benefits: val('fe-benefits'), prestigeTier: val('fe-tier'),
+        applyUrl: val('fe-url'), coverImage: val('fe-cover'), status: val('fe-status'), extraDetails: val('fe-extra')
+      };
+      const req = feEditing ? SH.api.adminFeedEventSave(feEditing, payload) : SH.api.adminFeedEventAdd(payload);
+      req.then(() => SH.api.adminFeedEvents()).then((r) => {
+          cache.feedEvents = (r && r.events) || [];
+          cache.loaded.feedEvents = true;
+          ui.closeSheet();
+          ui.toast('Мероприятие сохранено');
+          SH.app.render();
+        })
+        .catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    delFeedEvent(id) {
+      ui.confirmSheet('Удалить мероприятие?', 'Запись исчезнет из базы и из ленты.', 'Удалить', () => {
+        SH.api.adminFeedEventDel(id).then(() => SH.api.adminFeedEvents()).then((r) => {
+          cache.feedEvents = (r && r.events) || [];
+          cache.loaded.feedEvents = true;
+          ui.toast('Мероприятие удалено');
+          SH.app.render();
+        }).catch((err) => ui.toast('Не получилось: ' + err.message));
+      });
+    },
     saveEvent(id) {
       const v = (f) => (document.getElementById(f) || {}).value || '';
       if (!v('ev-title').trim()) { ui.toast('Добавьте название'); return; }
@@ -18492,6 +18691,29 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   let selectedMentorId = '';
   let transferStudentId = '';
   let inlineNewTags = ['premium', 'сша'];
+  const formTags = { editcard: [], usernew: [], mentorform: [], groupform: [] };
+  const FORM_TAG_INPUT = { editcard: '#c-tags', usernew: '#u-tags', mentorform: '#me-tags', groupform: '#tg-tags' };
+
+  function formChipsHtml(scope) {
+    return hashTags((formTags[scope] || []).slice(), "SH.views.org.tagSheet('form','" + scope + "')");
+  }
+
+  function impPickRow(scope, current) {
+    return '<div class="kk-k" style="margin:14px 0 8px">ВАЖНОСТЬ</div>' +
+      '<div style="display:flex;gap:8px">' +
+      [['high', 'High'], ['middle', 'Middle'], ['low', 'Low']].map(([v, label]) =>
+        '<button type="button" class="kk-btn' + (v === current ? '' : ' kk-btn--f') + '" data-imp="' + v + '" ' +
+        'style="flex:1;padding:9px 6px;font-size:13px;font-weight:600" ' +
+        'onclick="SH.views.org.pickImp(\'' + scope + '\',\'' + v + '\',this)">' + label + '</button>').join('') +
+      '</div>';
+  }
+
+  function writeFormTags(scope) {
+    const inp = document.querySelector(FORM_TAG_INPUT[scope] || '');
+    if (inp) inp.value = (formTags[scope] || []).join(', ');
+    const chips = document.querySelector('[data-fchips="' + scope + '"]');
+    if (chips) chips.innerHTML = formChipsHtml(scope);
+  }
   let templateEdit = null;
   let tplGradeTab = '10';
   let tplExtraGrades = [];
@@ -18511,6 +18733,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   // Состояние страницы ментора «Мои ученики» (доска 08)
   let quickCallStudentId = '';
   let quickCallNotify = true;
+  let quickCallImp = 'middle';
+  let callImp = 'middle';
 
   // Состояние раздела «Календарь» слотов и броней (доска 09)
   const nowInit = new Date();
@@ -18753,7 +18977,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   }
 
   function tagSheet(kind, id) {
-    if (!['student', 'mentor', 'inline', 'template'].includes(kind)) return;
+    if (!['student', 'mentor', 'inline', 'template', 'form'].includes(kind)) return;
     let current = [];
     if (kind === 'student') {
       const s = ((data && data.students) || []).find((x) => x.id === id) || (card && card.user && card.user.id === id ? (card.card || {}) : null) || {};
@@ -18765,14 +18989,16 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       current = (inlineNewTags || []).slice();
     } else if (kind === 'template') {
       current = ((templateEdit && templateEdit.tags) || []).slice();
+    } else if (kind === 'form') {
+      current = (formTags[id] || []).slice();
     }
     tagSheetState = { kind: kind, id: id || '', current: current };
     const all = tagCatalog();
     const union = Array.from(new Set(all.concat(current))).sort((x, y) => x.localeCompare(y, 'ru'));
     const titles = {
-      student: 'Теги ученика', mentor: 'Теги ментора', inline: 'Теги карточки', template: 'Теги шаблона'
+      student: 'Теги ученика', mentor: 'Теги ментора', inline: 'Теги карточки', template: 'Теги шаблона', form: 'Теги'
     };
-    ui.sheet({
+    ui.subSheet({
       title: titles[kind] || 'Теги',
       subtitle: 'Отметьте нужные или создайте новые',
       body:
@@ -18857,6 +19083,10 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       if (templateEdit) templateEdit.tags = tags.slice();
       ui.closeSheet();
       SH.app.render();
+    } else if (st.kind === 'form') {
+      formTags[st.id] = tags.slice();
+      writeFormTags(st.id);
+      ui.closeSheet();
     }
   }
 
@@ -18873,13 +19103,16 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     // Ментор — только «Мои ученики»; Админ компании — «Обзор», «Менторы», «Ученики», «Шаблоны» (без Календаря и Чатов)
     const navItems = mentor
       ? [
-          ['overview', 'person', 'Мои ученики', pref + '/overview']
+          ['overview', 'person', 'Мои ученики', pref + '/overview'],
+          ['calendar', 'calendar', 'Календарь', pref + '/calendar']
         ]
       : [
           ['overview', 'grid', 'Обзор', pref + '/overview'],
           ['mentors', 'users', 'Менторы', pref + '/mentors'],
           ['students', 'person', 'Ученики', pref + '/students'],
-          ['templates', 'layers', 'Шаблоны', pref + '/templates']
+          ['templates', 'layers', 'Шаблоны', pref + '/templates'],
+          ['calendar', 'calendar', 'Календарь', pref + '/calendar'],
+          ['tags', 'filter', 'Теги', pref + '/tags']
         ];
 
     const meTags = (data && data.meMentor && Array.isArray(data.meMentor.tags) && data.meMentor.tags.length)
@@ -19414,21 +19647,44 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
               '<div class="kk-card">' +
                 '<h2 class="kk-h2 hf">Теги</h2>' +
-                '<div class="kk-mu">Админ создаёт свои группы и теги</div>' +
-                (tagGroups.length
-                  ? tagGroups.map((g) =>
-                      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px">' +
-                        '<div class="kk-k" style="margin:0">' + e(g.title) + '</div>' +
-                        '<button class="kk-ib kk-ib--sm" style="width:26px;height:26px" title="Удалить группу" onclick="SH.views.org.delTagGroup(\'' + e(g.id) + '\')">' + icon('close', 13) + '</button>' +
-                      '</div>' +
-                      '<div style="margin-top:6px">' + hashTags(g.tags) + '</div>'
-                    ).join('')
-                  : '<div class="kk-k" style="margin-top:14px">Активные теги учеников</div>' +
-                    hashTags(tags.length ? tags : ['base', 'premium', 'сша'])) +
-                '<button class="kk-btn kk-btn--f" style="margin-top:16px;width:100%" onclick="SH.views.org.tagGroupForm()">' + icon('plus', 16) + 'Новая группа тегов</button>' +
+                '<div class="kk-mu">Создание и управление тегами — на отдельной странице</div>' +
+                '<button class="kk-btn kk-btn--f" style="margin-top:14px;width:100%" onclick="SH.app.go(\'' + orgPrefix() + '/tags\')">' + icon('filter', 16) + 'Управление тегами</button>' +
               '</div>' +
             '</div>'
           : '') +
+      '</div>'
+    );
+  }
+
+  /* ─────────────────────────── 07б. СТРАНИЦА «ТЕГИ» ─────────────────────────── */
+
+  function tagsView() {
+    const tagGroups = (data && data.tagGroups) || [];
+    const all = allTags();
+    return (
+      '<div class="kk-hd"><h1 class="hf">Теги</h1><div class="kk-mu">Создание и управление тегами</div></div>' +
+      '<div style="display:flex;gap:14px;flex-wrap:wrap">' +
+        '<div class="kk-card" style="flex:1 1 320px;min-width:0">' +
+          '<h2 class="kk-h2 hf">Новый тег</h2>' +
+          '<label class="kk-fl" style="margin-top:10px">НАЗВАНИЕ<input class="kk-inp" id="nt-name" placeholder="например, портфолио"></label>' +
+          '<button class="kk-btn" style="width:100%;margin-top:12px" onclick="SH.views.org.quickCreateTag()">' + icon('plus', 16) + 'Создать тег</button>' +
+          '<div class="kk-k" style="margin-top:20px">Все теги</div>' +
+          (all.length ? hashTags(all) : '<div class="kk-mu" style="margin-top:8px">Тегов пока нет</div>') +
+        '</div>' +
+        '<div class="kk-card" style="flex:1 1 320px;min-width:0">' +
+          '<h2 class="kk-h2 hf">Группы тегов</h2>' +
+          '<div class="kk-mu">Группы объединяют теги по назначению</div>' +
+          (tagGroups.length
+            ? tagGroups.map((g) =>
+                '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px">' +
+                  '<div class="kk-k" style="margin:0">' + e(g.title) + '</div>' +
+                  '<button class="kk-ib kk-ib--sm" style="width:26px;height:26px" title="Удалить группу" onclick="SH.views.org.delTagGroup(\'' + e(g.id) + '\')">' + icon('close', 13) + '</button>' +
+                '</div>' +
+                '<div style="margin-top:6px">' + hashTags(g.tags) + '</div>'
+              ).join('')
+            : '<div class="kk-k" style="margin-top:14px">Групп пока нет</div>') +
+          '<button class="kk-btn kk-btn--f" style="margin-top:16px;width:100%" onclick="SH.views.org.tagGroupForm()">' + icon('plus', 16) + 'Новая группа тегов</button>' +
+        '</div>' +
       '</div>'
     );
   }
@@ -19498,6 +19754,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
               '</div>' +
               '<label class="kk-fl">Тема<input class="kk-inp" id="mc-inl-title" placeholder="Разбор пробного IELTS"></label>' +
               '<label class="kk-fl">Ссылка<input class="kk-inp" id="mc-inl-link" placeholder="Zoom / Google Meet"></label>' +
+              impPickRow('quick', quickCallImp) +
               '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:10px">' +
                 '<span><b style="display:block">Уведомить ученика</b><span class="kk-mu">Созвон появится в роадмапе ученика</span></span>' +
                 '<button class="kk-sw' + (quickCallNotify ? ' on' : '') + '" aria-label="Уведомить ученика" onclick="SH.views.org.toggleQuickCallNotify()"></button>' +
@@ -20497,13 +20754,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     if (p === 'student') return studentView(arg(1));
     if (p === 'templates') return templatesView();
     if (p === 'report') return reportView(arg(1));
-    if (p === 'calendar') {
-      // Раздел «Календарь» изъят из кабинета kk. — перенаправляем на обзор
-      if (typeof history !== 'undefined' && history.replaceState) {
-        history.replaceState(null, '', '#' + orgPrefix() + '/overview');
-      }
-      return overviewView();
-    }
+    if (p === 'calendar') return calendarView();
+    if (p === 'tags') return tagsView();
     return overviewView();
   }
 
@@ -20511,7 +20763,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     const p = page();
     let activeNav = p;
     if (isMentorRole()) {
-      activeNav = 'overview';
+      activeNav = p === 'calendar' ? 'calendar' : 'overview';
     } else {
       if (p === 'mentor') activeNav = 'mentors';
       else if (p === 'student' || p === 'report') activeNav = 'students';
@@ -20692,6 +20944,14 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       quickCallNotify = !quickCallNotify;
       SH.app.render();
     },
+    pickImp(scope, v, btn) {
+      if (scope === 'quick') quickCallImp = v; else callImp = v;
+      const row = btn ? btn.parentElement : null;
+      if (row) row.querySelectorAll('[data-imp]').forEach((b) => {
+        b.classList.toggle('kk-btn--f', b.getAttribute('data-imp') !== v);
+      });
+    },
+
     submitInlineMentorCall() {
       const val = (sel) => { const el = document.querySelector(sel); return el ? el.value.trim() : ''; };
       const studentId = val('#mc-inl-student');
@@ -20707,7 +20967,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         slotTime,
         link,
         kind: 'call',
-        importance: 'middle',
+        importance: quickCallImp,
         notify: quickCallNotify
       })
         .then(() => {
@@ -20809,6 +21069,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     editCard() {
       const c = (card && card.card) || {};
       const u = (card && card.user) || {};
+      formTags.editcard = (c.tags || []).slice();
       ui.sheet({
         title: 'Показатели и теги',
         subtitle: u.name || '',
@@ -20831,7 +21092,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           '</div>' +
           '<div class="row" style="gap:10px;margin-top:10px">' +
             '<label class="fl" style="flex:0 0 110px">КЛАСС<input class="inp" id="c-grade" value="' + e(c.grade || u.grade || '10') + '"></label>' +
-            '<label class="fl" style="flex:1">ТЕГИ (через запятую)<input class="inp" id="c-tags" value="' + e((c.tags || []).join(', ')) + '" placeholder="premium, сша, курс_sat"></label>' +
+            '<div class="fl" style="flex:1"><div class="small muted" style="margin-bottom:4px">ТЕГИ</div><div data-fchips="editcard">' + formChipsHtml('editcard') + '</div><input type="hidden" id="c-tags" value="' + e((c.tags || []).join(', ')) + '"></div>' +
           '</div>' +
           '<button class="btn btn--brand btn--block" style="margin-top:16px" onclick="SH.views.org.saveCard()">Сохранить</button>'
       });
@@ -21159,6 +21420,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     },
 
     callForm() {
+      callImp = 'middle';
       const tomorrowIso = ymd(new Date(Date.now() + 86400000));
       ui.sheet({
         title: 'Назначить созвон',
@@ -21170,6 +21432,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             '<label class="fl" style="flex:1">ВРЕМЯ<input class="inp" id="call-time" type="time" value="18:30"></label>' +
           '</div>' +
           '<label class="fl" style="margin-top:10px">ССЫЛКА (необязательно)<input class="inp" id="call-link" placeholder="Zoom / Google Meet"></label>' +
+          impPickRow('call', callImp) +
           '<button class="btn btn--brand btn--block" style="margin-top:16px" onclick="SH.views.org.saveCall()">Назначить</button>' +
           '<p class="hint">Созвон сразу появится в роадмапе ученика.</p>'
       });
@@ -21186,7 +21449,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         slotTime: val('#call-time') || '18:30',
         link: val('#call-link'),
         kind: 'call',
-        importance: 'middle',
+        importance: callImp,
         notify: true
       })
         .then(() => { ui.closeSheet(); ui.toast('Созвон назначен'); return loadCard(studentId, true); })
@@ -21572,11 +21835,12 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
     /* Группы тегов */
     tagGroupForm() {
+      formTags.groupform = [];
       ui.sheet({
         title: 'Новая группа тегов',
         body:
           '<label class="fl">НАЗВАНИЕ ГРУППЫ<input class="inp" id="tg-title" placeholder="Страна поступления / Тариф"></label>' +
-          '<label class="fl" style="margin-top:10px">ТЕГИ ЧЕРЕЗ ЗАПЯТУЮ<input class="inp" id="tg-tags" placeholder="сша, италия, корея"></label>' +
+          '<div class="fl" style="margin-top:10px"><div class="small muted" style="margin-bottom:4px">ТЕГИ</div><div data-fchips="groupform">' + formChipsHtml('groupform') + '</div><input type="hidden" id="tg-tags"></div>' +
           '<button class="btn btn--brand btn--block" style="margin-top:14px" onclick="SH.views.org.saveTagGroup()">Создать группу</button>'
       });
     },
@@ -21589,6 +21853,21 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         .then(() => { ui.toast('Группа тегов создана'); ui.closeSheet(); return load(true); })
         .catch((err) => ui.toast('Не сохранилось: ' + err.message));
     },
+    quickCreateTag() {
+      const inp = document.querySelector('#nt-name');
+      const name = (inp ? inp.value.trim() : '').replace(/^#/, '');
+      if (!name) { ui.toast('Введите название тега'); return; }
+      const groups = (data && data.tagGroups) || [];
+      const g = groups.find((x) => x.title === 'Метки');
+      const cur = g ? (g.tags || []).slice() : [];
+      if (cur.includes(name)) { ui.toast('Такой тег уже есть'); return; }
+      const next = cur.concat([name]);
+      const req = g ? SH.api.orgTagGroupSet(g.id, next) : SH.api.orgTagGroupAdd({ title: 'Метки', tags: next });
+      req.then(() => { ui.toast('Тег «' + name + '» создан'); return load(true); })
+        .then(() => { const i2 = document.querySelector('#nt-name'); if (i2) i2.value = ''; })
+        .catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+
     delTagGroup(id) {
       ui.confirmSheet('Удалить группу тегов?', 'Теги у учеников и шаблонов останутся.', 'Удалить', () => {
         SH.api.orgTagGroupDel(id).then(() => { ui.toast('Группа удалена'); return load(true); });
@@ -21680,6 +21959,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       if (!mentorId) { SH.views.org.userSheet(true); return; }
       const m = ((data && data.mentorStats) || []).find((x) => x.id === mentorId);
       if (!m) return;
+      formTags.mentorform = (m.tags || []).slice();
       const mLogin = m.login || m.email || '';
       ui.sheet({
         title: 'Управление ментором',
@@ -21692,7 +21972,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
               '</div>'
             : '') +
           '<label class="fl">ИМЯ И ФАМИЛИЯ<input class="inp" id="me-name" value="' + e(m.name || '') + '"></label>' +
-          '<label class="fl" style="margin-top:10px">БАЗА / ТЕГИ (через запятую)<input class="inp" id="me-tags" value="' + e((m.tags || []).join(', ')) + '" placeholder="сша, италия, группа_sat"></label>' +
+          '<div class="fl" style="margin-top:10px"><div class="small muted" style="margin-bottom:4px">БАЗА / ТЕГИ</div><div data-fchips="mentorform">' + formChipsHtml('mentorform') + '</div><input type="hidden" id="me-tags" value="' + e((m.tags || []).join(', ')) + '"></div>' +
           '<label class="fl" style="margin-top:10px">НОВЫЙ ПАРОЛЬ (необязательно)<input class="inp" id="me-pass" placeholder="Оставьте пустым, чтобы не менять"></label>' +
           '<button class="btn btn--brand btn--block" style="margin-top:16px" onclick="SH.views.org.saveMentorEdit(\'' + e(mentorId) + '\')">Сохранить</button>' +
           '<button class="btn btn--soft btn--block" style="margin-top:8px" onclick="SH.views.org.userAccessSheet(\'' + e(mentorId) + '\')">' + icon('key', 15) + 'Сгенерировать пароль / одноразовый код</button>' +
@@ -21733,6 +22013,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         ? data.mentorStats
         : ((data && data.mentors) || []);
       const defaultMentor = (mentors.find((m) => m.isManager) || mentors[0] || {}).id || '';
+      formTags.usernew = [];
       ui.sheet({
         title: isMentor ? 'Новый ментор' : 'Новый ученик',
         body:
@@ -21742,7 +22023,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             (isMentor ? '' : '<label class="fl" style="flex:0 0 110px">КЛАСС<input class="inp" id="u-grade" value="10"></label>') +
           '</div>' +
           (isMentor
-            ? '<label class="fl" style="margin-top:10px">БАЗА / ТЕГИ (через запятую)<input class="inp" id="u-tags" placeholder="сша, группа_sat"></label>'
+            ? '<div class="fl" style="margin-top:10px"><div class="small muted" style="margin-bottom:4px">БАЗА / ТЕГИ</div><div data-fchips="usernew">' + formChipsHtml('usernew') + '</div><input type="hidden" id="u-tags"></div>'
             : '<label class="fl" style="margin-top:10px">ПРИКРЕПИТЬ К МЕНТОРУ<select class="inp" id="u-mentor">' +
                 '<option value="">Без ментора</option>' +
                 mentors.map((m) =>
@@ -21751,7 +22032,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
                   '</option>'
                 ).join('') +
               '</select></label>' +
-              '<label class="fl" style="margin-top:10px">ТЕГИ (через запятую)<input class="inp" id="u-tags" placeholder="premium, сша"></label>' +
+              '<div class="fl" style="margin-top:10px"><div class="small muted" style="margin-bottom:4px">ТЕГИ</div><div data-fchips="usernew">' + formChipsHtml('usernew') + '</div><input type="hidden" id="u-tags"></div>' +
               '<label class="fl" style="margin-top:10px">ШАБЛОН РОАДМАПА<select class="inp" id="u-tpl"><option value="">Без шаблона</option>' +
                 tpls.map((t) => '<option value="' + e(t.id) + '">' + e(t.title) + (t.grade ? ' · ' + e(fmtGrade(t.grade, 'кл')) : '') + '</option>').join('') +
               '</select></label>' +

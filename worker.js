@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-11-26 23:12 · 091885c9
+   Сборка: 2026-11-29 19:59 · 675e2a83
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-11-26 23:12 · 091885c9';
+const BUILD = '2026-11-29 19:59 · 675e2a83';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -444,6 +444,13 @@ const TABLES = [
     id text primary key, org_id text, mentor_id text, slot_date text, slot_time text,
     duration integer default 60, link text, student_id text, topic text,
     importance text default 'middle', org_slot_id text, created_at text, booked_at text)`,
+  `create table if not exists feed_events (
+    id text primary key, title text not null, category text not null, sub_tags text,
+    short_pitch text, description text, format text, location text,
+    eligibility_grade text, eligibility_notes text, cost text, price_details text,
+    deadline text, event_dates text, benefits text, prestige_tier text,
+    apply_url text, cover_image text, status text default 'draft', extra_details text,
+    created_by text, created_at text, updated_at text)`,
   `create table if not exists meta (key text primary key, value text)`
 ];
 
@@ -1844,6 +1851,98 @@ async function api(request, env, url, origin) {
   }
 
   /* ── события: чтение публичное ── */
+  /* ── БД мероприятий для ленты (единый мастер-шаблон столбцов) ── */
+  const FE_CATS = ['Hackathon', 'Olympiad', 'Competition', 'Summer Program', 'Course', 'Volunteering', 'Internship', 'Conference'];
+  const feTags = (v) => (Array.isArray(v) ? v : String(v || '').split(','))
+    .map((t) => str(t, 40).trim().replace(/^#/, '')).filter(Boolean).slice(0, 12);
+  const feOut = (r) => ({
+    id: r.id, title: r.title, category: r.category,
+    subTags: (function () { try { return JSON.parse(r.sub_tags || '[]'); } catch (e) { return []; } })(),
+    shortPitch: r.short_pitch || '', description: r.description || '',
+    format: r.format || '', location: r.location || '',
+    eligibilityGrade: r.eligibility_grade || '', eligibilityNotes: r.eligibility_notes || '',
+    cost: r.cost || '', priceDetails: r.price_details || '',
+    deadline: r.deadline || '', eventDates: r.event_dates || '',
+    benefits: r.benefits || '', prestigeTier: r.prestige_tier || '',
+    applyUrl: r.apply_url || '', coverImage: r.cover_image || '',
+    status: r.status || 'draft', extraDetails: r.extra_details || '',
+    createdAt: r.created_at, updatedAt: r.updated_at
+  });
+
+  if (path === '/feed-events' && method === 'GET') {
+    const rows = await db.prepare("select * from feed_events where status='published' order by case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc, created_at desc limit 200").all();
+    return json({ ok: true, events: (rows.results || []).map(feOut) }, 200, origin);
+  }
+
+  if (path === '/admin/feed-events' && method === 'GET') {
+    const g = notAdmin(); if (g) return g;
+    const rows = await db.prepare('select * from feed_events order by coalesce(updated_at, created_at) desc limit 500').all();
+    return json({ ok: true, events: (rows.results || []).map(feOut) }, 200, origin);
+  }
+
+  if (path === '/admin/feed-events' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const title = str(body.title, 70).trim();
+    const category = str(body.category, 40).trim();
+    if (!title) return json({ ok: false, error: 'Укажите название' }, 400, origin);
+    if (!FE_CATS.includes(category)) return json({ ok: false, error: 'Выберите категорию из списка' }, 400, origin);
+    const status = ['draft', 'published', 'expired'].includes(str(body.status, 20)) ? str(body.status, 20) : 'draft';
+    const id = uid('fe');
+    await db.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,created_by,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, title, category,
+        JSON.stringify(feTags(body.subTags)), str(body.shortPitch, 140), str(body.description, 4000),
+        str(body.format, 20), str(body.location, 120), str(body.eligibilityGrade, 60), str(body.eligibilityNotes, 300),
+        str(body.cost, 20), str(body.priceDetails, 120), str(body.deadline, 40), str(body.eventDates, 60),
+        str(body.benefits, 300), str(body.prestigeTier, 20), str(body.applyUrl, 400), str(body.coverImage, 400),
+        status, str(body.extraDetails, 600), me.id, nowISO(), nowISO()).run();
+    await audit(env, me.id, 'admin.feedevent.add', id, title);
+    return json({ ok: true, id }, 201, origin);
+  }
+
+  const feM = path.match(/^\/admin\/feed-events\/([^/]+)$/);
+  if (feM && method === 'PATCH') {
+    const g = notAdmin(); if (g) return g;
+    const row = await db.prepare('select * from feed_events where id=?').bind(feM[1]).first();
+    if (!row) return json({ ok: false, error: 'Мероприятие не найдено' }, 404, origin);
+    const title = body.title !== undefined ? str(body.title, 70).trim() : row.title;
+    const category = body.category !== undefined ? str(body.category, 40).trim() : row.category;
+    if (!title) return json({ ok: false, error: 'Укажите название' }, 400, origin);
+    if (!FE_CATS.includes(category)) return json({ ok: false, error: 'Выберите категорию из списка' }, 400, origin);
+    const F = {
+      title: [title, 'title'], category: [category, 'category'],
+      shortPitch: [(v) => str(v, 140), 'short_pitch'], description: [(v) => str(v, 4000), 'description'],
+      format: [(v) => str(v, 20), 'format'], location: [(v) => str(v, 120), 'location'],
+      eligibilityGrade: [(v) => str(v, 60), 'eligibility_grade'], eligibilityNotes: [(v) => str(v, 300), 'eligibility_notes'],
+      cost: [(v) => str(v, 20), 'cost'], priceDetails: [(v) => str(v, 120), 'price_details'],
+      deadline: [(v) => str(v, 40), 'deadline'], eventDates: [(v) => str(v, 60), 'event_dates'],
+      benefits: [(v) => str(v, 300), 'benefits'], prestigeTier: [(v) => str(v, 20), 'prestige_tier'],
+      applyUrl: [(v) => str(v, 400), 'apply_url'], coverImage: [(v) => str(v, 400), 'cover_image'],
+      status: [(v) => (['draft', 'published', 'expired'].includes(str(v, 20)) ? str(v, 20) : 'draft'), 'status'],
+      extraDetails: [(v) => str(v, 600), 'extra_details']
+    };
+    const sets = []; const args = [];
+    const put = (col, val) => { sets.push(col + '=?'); args.push(val); };
+    put('title', title); put('category', category);
+    Object.keys(F).forEach((k) => {
+      if (k === 'title' || k === 'category') return;
+      if (body[k] !== undefined) put(F[k][1], F[k][0](body[k]));
+    });
+    if (body.subTags !== undefined) put('sub_tags', JSON.stringify(feTags(body.subTags)));
+    put('updated_at', nowISO());
+    args.push(row.id);
+    await db.prepare('update feed_events set ' + sets.join(',') + ' where id=?').bind(...args).run();
+    await audit(env, me.id, 'admin.feedevent.update', row.id, title);
+    return json({ ok: true }, 200, origin);
+  }
+  if (feM && method === 'DELETE') {
+    const g = notAdmin(); if (g) return g;
+    const row = await db.prepare('select * from feed_events where id=?').bind(feM[1]).first();
+    if (!row) return json({ ok: false, error: 'Мероприятие не найдено' }, 404, origin);
+    await db.prepare('delete from feed_events where id=?').bind(row.id).run();
+    await audit(env, me.id, 'admin.feedevent.del', row.id, row.title);
+    return json({ ok: true }, 200, origin);
+  }
+
   if (path === '/events' && method === 'GET') {
     if (!me) return notAuth();
     const list = await db.prepare("select * from events where status='published' order by priority desc, deadline_date limit 300").all();
@@ -3579,6 +3678,18 @@ async function api(request, env, url, origin) {
     const row = await db.prepare('select * from org_tag_groups where id=?').bind(m[1]).first();
     if (!row || !org || row.org_id !== org.id) return json({ ok: false, error: 'Группа не найдена' }, 404, origin);
     await db.prepare('delete from org_tag_groups where id=?').bind(row.id).run();
+    return json({ ok: true }, 200, origin);
+  }
+
+  if (m && method === 'PATCH') {
+    const g = orgGuard(true); if (g) return g;
+    const org = await myOrgRow();
+    const row = await db.prepare('select * from org_tag_groups where id=?').bind(m[1]).first();
+    if (!row || !org || row.org_id !== org.id) return json({ ok: false, error: 'Группа не найдена' }, 404, origin);
+    const tags = (Array.isArray(body.tags) ? body.tags : String(body.tags || '').split(','))
+      .map((t) => str(t, 30).trim().replace(/^#/, '')).filter(Boolean).slice(0, 60);
+    await db.prepare('update org_tag_groups set tags=? where id=?').bind(JSON.stringify(tags), row.id).run();
+    await audit(env, me.id, 'org.taggroup.update', row.id, row.title + ': ' + tags.join(', '));
     return json({ ok: true }, 200, origin);
   }
 
