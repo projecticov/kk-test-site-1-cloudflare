@@ -16626,7 +16626,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             '<div style="min-width:0"><div style="font-weight:650;max-width:260px" class="ellipsis">' + e(ev.title) + '</div>' +
             '<div class="small muted ellipsis" style="max-width:260px">' + e(ev.organizer || ev.location || '') + '</div></div></div></td>' +
           '<td><span class="tag">' + e(FE_CAT_RU[ev.category] || ev.category) + '</span></td>' +
-          '<td>' + e(ev.deadline || '—') + '</td>' +
+          '<td style="white-space:nowrap">' + (ev.deadline ? e(ui.shortDate(ev.deadline)) : '—') + '</td>' +
           '<td>' + (ev.views || 0) + '</td>' +
           '<td>' + (ev.applyUrl
             ? '<a class="tag tag--mint" href="' + e(ev.applyUrl) + '" target="_blank" rel="noopener noreferrer">открыть</a>'
