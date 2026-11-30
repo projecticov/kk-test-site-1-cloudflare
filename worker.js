@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-11-30 18:42 · d2c4cc8a
+   Сборка: 2026-11-30 18:55 · bd67a07d
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-11-30 18:42 · d2c4cc8a';
+const BUILD = '2026-11-30 18:55 · bd67a07d';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -404,7 +404,8 @@ const TABLES = [
     checklist text default '[]', color text default 'sky', created_at text, updated_at text)`,
   `create table if not exists ai_keys (
     id text primary key, label text, secret text, endpoint text, enabled integer default 1,
-    last_status text, last_checked text, last_response text, used_count integer default 0, created_at text)`,
+    last_status text, last_checked text, last_response text, used_count integer default 0, created_at text,
+    models text)`,
   `create table if not exists ai_prompts (
     key text primary key, title text, where_used text, template text, updated_at text)`,
   `create table if not exists audit_log (
@@ -459,6 +460,7 @@ const COLUMNS = [
   ['messages', 'edited_at', 'text'],
   ['chats', 'kind', "text default 'group'"],
   ['ai_keys', 'endpoint', 'text'], ['ai_keys', 'last_response', 'text'],
+  ['ai_keys', 'models', 'text'],
   ['users', 'org_id', 'text'],
   ['organizations', 'note', 'text'], ['organizations', 'status', "text default 'active'"],
   ['feed_events', 'organizer', 'text'], ['feed_events', 'priority', 'integer default 0'],
@@ -1616,6 +1618,11 @@ async function bootstrap(env, origin, me) {
 
 /* ───────────────────────── Gemini ───────────────────────── */
 
+const splitModels = (raw) => String(raw || '')
+  .split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean)
+  .map((x) => x.slice(0, 60))
+  .filter((x) => /^[A-Za-z0-9._:\/-]+$/.test(x));
+
 const AI_ATTEMPT_TIMEOUT_MS = 20000;   // одна модель/ключ: дольше — считаем «не ответила»
 const DEFAULT_AI_MODEL = 'gemini-flash-latest';  // актуальное имя: старые gemini-2.0-flash у Google отключены
 
@@ -1624,42 +1631,47 @@ const DEFAULT_AI_MODEL = 'gemini-flash-latest';  // актуальное имя:
 async function resolveAiModels(env, modelFallback) {
   try {
     const row = await env.DB.prepare("select value from meta where key='ai_models'").first();
-    const list = row && row.value ? String(row.value).split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean) : [];
+    const list = row && row.value ? splitModels(row.value) : [];
     if (list.length) return list;
   } catch (e) { /* базы может не быть — не критично */ }
-  const envList = String(env.GEMINI_MODELS || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean);
+  const envList = splitModels(env.GEMINI_MODELS);
   if (envList.length) return envList;
   return [modelFallback || DEFAULT_AI_MODEL];
 }
 
-async function callGemini(env, prompt, model, keyOverride, endpointOverride) {
+async function callGemini(env, prompt, model, keyOverride, endpointOverride, modelsOverride) {
   let rows = [];
   if (keyOverride) {
-    rows = [{ secret: keyOverride, endpoint: endpointOverride || '' }];
+    rows = [{ secret: keyOverride, endpoint: endpointOverride || '', models: Array.isArray(modelsOverride) ? modelsOverride.join(',') : (modelsOverride || '') }];
   } else {
-    const fromDb = await env.DB.prepare('select secret,endpoint from ai_keys where enabled=1 order by created_at').all();
+    const fromDb = await env.DB.prepare('select secret,endpoint,models from ai_keys where enabled=1 order by created_at').all();
     rows = fromDb.results || [];
     if (!rows.length) {
       rows = String(env.GEMINI_KEYS || env.GEMINI_KEY || '').split(',').map((k) => k.trim()).filter(Boolean)
-        .map((secret) => ({ secret, endpoint: '' }));
+        .map((secret) => ({ secret, endpoint: '', models: '' }));
     }
   }
 
-  const models = await resolveAiModels(env, model);
+  const globalModels = await resolveAiModels(env, model);
   if (!rows.length) {
-    throw new Error('Нет доступных ключей: добавьте в админке или задайте GEMINI_KEYS (модели: ' + models.join(' → ') + ')');
+    throw new Error('Нет доступных ключей: добавьте в админке или задайте GEMINI_KEYS (модели: ' + globalModels.join(' → ') + ')');
   }
 
   const errors = [];
   const attempts = [];
 
-  /* внешний цикл — модели в том порядке, что задал админ: первая, при сбое вторая и т.д. */
-  for (let mi = 0; mi < models.length; mi++) {
-    const chosen = models[mi];
-    for (let i = 0; i < rows.length; i++) {
-      const secret = rows[i].secret;
-      const endpoint = (rows[i].endpoint || 'https://generativelanguage.googleapis.com/v1beta').trim();
-      const openai = /\/chat\/completions|\/v1\/completions/.test(endpoint);
+  /* Ключи идут в порядке добавления, внутри ключа — его собственные модели,
+     а если у ключа список пуст — модели по умолчанию из админки. */
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const own = keyOverride ? splitModels(Array.isArray(modelsOverride) ? modelsOverride.join(',') : modelsOverride) : splitModels(row.models);
+    const models = own.length ? own : globalModels;
+    const secret = row.secret;
+    const endpoint = (row.endpoint || 'https://generativelanguage.googleapis.com/v1beta').trim();
+    const openai = /\/chat\/completions|\/v1\/completions/.test(endpoint);
+
+    for (let mi = 0; mi < models.length; mi++) {
+      const chosen = models[mi];
       let url = endpoint
         .replace(/\{key\}/g, encodeURIComponent(secret))
         .replace(/\{model\}/g, encodeURIComponent(chosen));
@@ -1686,8 +1698,8 @@ async function callGemini(env, prompt, model, keyOverride, endpointOverride) {
         const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal });
         const raw = await res.text();
         const fail = (why) => {
-          errors.push(chosen + ' ключ #' + (i + 1) + ': ' + why);
-          attempts.push({ model: chosen, key: i + 1, error: why });
+          errors.push('ключ #' + (i + 1) + ' ' + chosen + ': ' + why);
+          attempts.push({ key: i + 1, model: chosen, error: why });
         };
         if (res.status === 429 || res.status === 403) { fail('лимит'); continue; }
         if (!res.ok) { fail(String(res.status) + ' ' + raw.slice(0, 120)); continue; }
@@ -1700,12 +1712,14 @@ async function callGemini(env, prompt, model, keyOverride, endpointOverride) {
         if (!text) { fail('пустой ответ'); continue; }
         return { text, model: chosen, key: i + 1, raw, status: res.status, attempts };
       } catch (e) {
-        fail(String(e.message || e));
+        const why = (e && e.name === 'TimeoutError') ? 'таймаут ' + Math.round(AI_ATTEMPT_TIMEOUT_MS / 1000) + 'с' : String(e.message || e);
+        errors.push('ключ #' + (i + 1) + ' ' + chosen + ': ' + why);
+        attempts.push({ key: i + 1, model: chosen, error: why });
       }
     }
   }
 
-  const err = new Error('Все модели и ключи недоступны: ' + errors.join('; '));
+  const err = new Error('Все ключи и модели недоступны: ' + errors.join('; '));
   err.raw = errors.join('\n');
   err.attempts = attempts;
   throw err;
@@ -4546,6 +4560,7 @@ async function api(request, env, url, origin) {
         lastResponse: k.last_response || null,
         enabled: !!k.enabled, lastStatus: k.last_status || null,
         lastChecked: k.last_checked || null, usedCount: k.used_count || 0,
+        models: splitModels(k.models),
         createdAt: k.created_at
       })),
       envKeys: String(env.GEMINI_KEYS || '').split(',').filter(Boolean).length,
@@ -4592,9 +4607,10 @@ async function api(request, env, url, origin) {
     if (!/^https:\/\/[^\s]+$/i.test(endpoint)) {
       return json({ ok: false, error: 'Укажите ссылку на эндпоинт модели (https://…)' }, 400, origin);
     }
+    const models = splitModels(Array.isArray(body.models) ? body.models.join(',') : body.models);
     const id = uid('key');
-    await db.prepare('insert into ai_keys (id,label,secret,endpoint,enabled,created_at) values (?,?,?,?,1,?)')
-      .bind(id, str(body.label, 60) || 'Gemini', key, endpoint, nowISO()).run();
+    await db.prepare('insert into ai_keys (id,label,secret,endpoint,enabled,models,created_at) values (?,?,?,?,1,?,?)')
+      .bind(id, str(body.label, 60) || 'Gemini', key, endpoint, models.join(', '), nowISO()).run();
     await audit(env, me.id, 'ai.add', id);
     return json({ ok: true, id }, 201, origin);
   }
@@ -4603,6 +4619,18 @@ async function api(request, env, url, origin) {
   if (m) {
     const g = notAdmin(); if (g) return g;
     if (method === 'PATCH') {
+      const cur = await db.prepare('select * from ai_keys where id=?').bind(m[1]).first();
+      if (!cur) return json({ ok: false, error: 'Ключ не найден' }, 404, origin);
+      /* новый секрет — необязателен: пустое поле значит «оставить прежний» */
+      const newSecret = String(body.key || body.secret || '').trim();
+      if (newSecret) {
+        if (newSecret.length < 10) return json({ ok: false, error: 'Ключ слишком короткий' }, 400, origin);
+        await db.prepare('update ai_keys set secret=? where id=?').bind(newSecret, m[1]).run();
+      }
+      if (typeof body.models !== 'undefined') {
+        const models = splitModels(Array.isArray(body.models) ? body.models.join(',') : body.models);
+        await db.prepare('update ai_keys set models=? where id=?').bind(models.join(', '), m[1]).run();
+      }
       if (typeof body.endpoint === 'string') {
         const endpoint = body.endpoint.trim();
         if (!/^https:\/\/[^\s]+$/i.test(endpoint)) {
@@ -4632,8 +4660,9 @@ async function api(request, env, url, origin) {
     if (!row) return json({ ok: false, error: 'Ключ не найден' }, 404, origin);
     const started = Date.now();
     try {
-      const models = await resolveAiModels(env);
-      const out = await callGemini(env, 'Ответь одним словом: работает', null, row.secret, row.endpoint);
+      const ownModels = splitModels(row.models);
+      const models = ownModels.length ? ownModels : await resolveAiModels(env);
+      const out = await callGemini(env, 'Ответь одним словом: работает', null, row.secret, row.endpoint, models);
       const ms = Date.now() - started;
       const raw = String(out.raw || '').slice(0, 2000);
       await db.prepare("update ai_keys set last_status='ok', last_checked=?, last_response=?, used_count=used_count+1 where id=?")

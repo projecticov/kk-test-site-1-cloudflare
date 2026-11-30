@@ -16908,7 +16908,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     const envCount = cache.envKeys || 0;
 
     return pageHead('ИИ-ключи', 'Ключи и адреса моделей хранятся на сервере. В браузере видны только последние 4 символа.',
-      '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.aiForm()">' + icon('plus', 16) + 'Добавить ключ</button>') +
+      '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.keyForm()">' + icon('plus', 16) + 'Добавить ключ</button>') +
 
       aiModelsPanel() +
 
@@ -16923,6 +16923,11 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
                   '<div class="small muted mono ellipsis" style="max-width:460px">' +
                     (k.endpoint ? e(k.endpoint) : '<span style="color:var(--danger)">эндпоинт не задан</span>') + '</div>' +
                   '<div class="small muted">' +
+                    (k.models && k.models.length
+                      ? icon('sparkles', 12) + ' модели: ' + e(k.models.join(' → '))
+                      : 'модели по умолчанию: ' + e((cache.aiModels || []).join(' → ') || (cache.defaultModel || 'gemini-flash-latest'))) +
+                  '</div>' +
+                  '<div class="small muted">' +
                     (k.lastStatus
                       ? (k.lastStatus === 'ok' ? 'работает' : e(k.lastStatus)) + ' · ' + e(ui.relTime(k.lastChecked))
                       : 'не проверялся') +
@@ -16935,6 +16940,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
                 '<button class="switch" role="switch" aria-checked="' + k.enabled + '" ' +
                   'onclick="SH.views.admin.toggleKey(\'' + k.id + '\',' + (!k.enabled) + ')"></button>' +
                 '<button class="btn btn--soft btn--xs" onclick="SH.views.admin.testKey(\'' + k.id + '\')">Проверить</button>' +
+                '<button class="btn btn--soft btn--xs" onclick="SH.views.admin.keyForm(\'' + k.id + '\')">' + icon('edit', 13) + 'Изменить</button>' +
                 '<button class="icon-btn icon-btn--plain" style="width:30px;height:30px;color:var(--danger)" onclick="SH.views.admin.deleteKey(\'' + k.id + '\')">' + icon('trash', 15) + '</button>' +
               '</div>'
             ).join('')
@@ -16957,10 +16963,10 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       ? 'Сейчас по порядку: ' + models.join(' → ')
       : 'Список пуст — используется ' + (envModels.length ? 'модель из секрета сервера: ' + envModels.join(', ') : 'модель по умолчанию ' + (cache.defaultModel || 'gemini-flash-latest'));
     return '<div class="panel" style="padding:16px;margin-bottom:14px">' +
-      '<div style="font-weight:750;font-size:14px;margin-bottom:4px">Модели ИИ по порядку</div>' +
-      '<p class="small muted" style="margin:0 0 10px">Через запятую, первая — самая приоритетная. ' +
-        'Если модель не ответила (лимит 429, ошибка, пустой ответ), запрос автоматически уходит в следующую по списку, ' +
-        'а внутри модели — по всем активным ключам.</p>' +
+      '<div style="font-weight:750;font-size:14px;margin-bottom:4px">Модели по умолчанию</div>' +
+      '<p class="small muted" style="margin:0 0 10px">Общий список на случай, когда у ключа не заполнены свои модели. ' +
+        'Через запятую, первая — самая приоритетная: если модель не ответила (лимит 429, ошибка, пустой ответ), ' +
+        'запрос уходит в следующую. <b>Свои модели ключа важнее этого списка.</b></p>' +
       '<input class="inp" id="ai-models" style="width:100%;box-sizing:border-box" value="' + e(models.join(', ')) + '" ' +
         'placeholder="gemini-flash-latest, gemini-flash-lite-latest, gemini-pro-latest">' +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">' +
@@ -18298,34 +18304,59 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     },
 
     /* ИИ-ключи */
-    aiForm() {
+    aiForm() { actions.keyForm(); },
+
+    keyForm(id) {
+      const k = id ? (cache.aiKeys || []).find((x) => x.id === id) : null;
+      const globalList = (cache.aiModels || []).join(', ') || (cache.defaultModel || 'gemini-flash-latest');
       ui.sheet({
-        title: 'Новый ключ',
-        subtitle: 'Ключ создаётся у провайдера, ссылка на модель обязательна',
+        title: k ? 'Ключ: ' + k.label : 'Новый ключ',
+        subtitle: k
+          ? 'Меняйте что угодно: название, ключ, эндпоинт, модели. Пустое поле ключа = оставить прежний.'
+          : 'Ключ создаётся у провайдера, ссылка на эндпоинт обязательна',
         body:
-          ui.field('key-label', 'Название', { placeholder: 'Основной' }) +
-          ui.field('key-secret', 'Ключ', { placeholder: 'AIza…', style: 'margin-top:12px' }) +
+          ui.field('key-label', 'Название', { value: k ? k.label : '', placeholder: 'OpenAI · основной' }) +
+          ui.field('key-secret', k ? 'Новый ключ (необязательно)' : 'Ключ', {
+            placeholder: k ? 'оставьте пустым — останется ' + (k.masked || '') : 'sk-… / AIza…',
+            style: 'margin-top:12px'
+          }) +
           ui.field('key-endpoint', 'Ссылка на эндпоинт', {
-            value: 'https://generativelanguage.googleapis.com/v1beta',
+            value: k ? k.endpoint : 'https://generativelanguage.googleapis.com/v1beta',
             placeholder: 'https://…',
             style: 'margin-top:12px'
           }) +
-          '<p class="small muted mt-12">Gemini: <span class="mono">https://generativelanguage.googleapis.com/v1beta</span><br>' +
+          ui.field('key-models', 'Модели этого ключа (через запятую)', {
+            value: k ? (k.models || []).join(', ') : '',
+            placeholder: 'например: gpt-4o-mini, gpt-4.1-mini',
+            style: 'margin-top:12px'
+          }) +
+          '<p class="small muted mt-12">Пусто — ключ берёт модели по умолчанию' +
+            (globalList ? ' (<span class="mono">' + e(globalList) + '</span>)' : '') + '. ' +
+            'Запрос идёт по ключам по порядку, внутри ключа — по его моделям; при ошибке/лимите берётся следующая.</p>' +
+          '<p class="small muted">Gemini: <span class="mono">https://generativelanguage.googleapis.com/v1beta</span><br>' +
             'OpenAI-совместимый: адрес до <span class="mono">/chat/completions</span>. ' +
             'Можно вставить <span class="mono">{key}</span> и <span class="mono">{model}</span> в ссылку — они подставятся сами.</p>' +
-          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.admin.addKey()">Добавить</button>'
+          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.admin.saveKey(' + (k ? "'" + k.id + "'" : 'null') + ')">' +
+            (k ? 'Сохранить изменения' : 'Добавить') + '</button>'
       });
     },
 
-    async addKey() {
-      const label = (document.getElementById('key-label') || {}).value || '';
-      const key = (document.getElementById('key-secret') || {}).value || '';
-      const endpoint = (document.getElementById('key-endpoint') || {}).value || '';
-      if (!/^https:\/\//.test(endpoint.trim())) { ui.toast('Укажите ссылку на эндпоинт'); return; }
+    async saveKey(id) {
+      const val = (f) => { const el = document.getElementById(f); return el ? el.value.trim() : ''; };
+      const payload = {
+        label: val('key-label') || 'Gemini',
+        endpoint: val('key-endpoint'),
+        models: val('key-models')
+      };
+      const secret = val('key-secret');
+      if (!/^https:\/\//.test(payload.endpoint)) { ui.toast('Укажите ссылку на эндпоинт'); return; }
+      if (secret) payload.key = secret;
+      if (!id && !secret) { ui.toast('Вставьте ключ провайдера'); return; }
       try {
-        await SH.api.adminAddAiKey({ label: label.trim() || 'Gemini', key: key.trim(), endpoint: endpoint.trim() });
+        if (id) await SH.api.adminUpdateAiKey(id, payload);
+        else await SH.api.adminAddAiKey(payload);
         ui.closeSheet();
-        ui.toast('Ключ добавлен');
+        ui.toast(id ? 'Ключ обновлён' : 'Ключ добавлен');
         cache.loaded.aiKeys = false;
         await loadData(true);
         SH.app.render();
