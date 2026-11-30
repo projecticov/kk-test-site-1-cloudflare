@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-11-29 19:59 · 675e2a83
+   Сборка: 2026-11-30 17:06 · 5f4e9401
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-11-29 19:59 · 675e2a83';
+const BUILD = '2026-11-30 17:06 · 5f4e9401';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -376,12 +376,8 @@ const TABLES = [
   `create table if not exists otp_codes (
     id text primary key, user_id text, code_hash text, salt text, expires_at text,
     used integer default 0, created_by text, created_at text)`,
-  `create table if not exists events (
-    id text primary key, title text, category text default 'event', organizer text,
-    description text, deadline_date text, format text, eligibility text, location text,
-    is_free integer default 1, image text, priority integer default 0, link text,
-    tags text default '[]', status text default 'published',
-    applicants integer default 0, views integer default 0, created_at text)`,
+  /* v1.25: таблица events слита в feed_events (единая сущность «мероприятие»).
+     Оставлена только как история миграции: см. docs/events_dump_v125.json. */
   `create table if not exists applications (
     id text primary key, event_id text, user_id text, status text default 'pending',
     created_at text, updated_at text, note text, unique(event_id, user_id))`,
@@ -450,6 +446,7 @@ const TABLES = [
     eligibility_grade text, eligibility_notes text, cost text, price_details text,
     deadline text, event_dates text, benefits text, prestige_tier text,
     apply_url text, cover_image text, status text default 'draft', extra_details text,
+    organizer text, priority integer default 0, views integer default 0, applicants integer default 0,
     created_by text, created_at text, updated_at text)`,
   `create table if not exists meta (key text primary key, value text)`
 ];
@@ -457,7 +454,6 @@ const TABLES = [
 const COLUMNS = [
   ['users', 'pass_hash', 'text'], ['users', 'salt', 'text'], ['users', 'avatar', 'text'],
   ['users', 'blocked', 'integer default 0'],
-  ['events', 'image', 'text'], ['events', 'priority', 'integer default 0'], ['events', 'link', 'text'],
   ['applications', 'updated_at', 'text'], ['applications', 'note', 'text'],
   ['posts', 'resolved_at', 'text'],
   ['messages', 'edited_at', 'text'],
@@ -465,6 +461,8 @@ const COLUMNS = [
   ['ai_keys', 'endpoint', 'text'], ['ai_keys', 'last_response', 'text'],
   ['users', 'org_id', 'text'],
   ['organizations', 'note', 'text'], ['organizations', 'status', "text default 'active'"],
+  ['feed_events', 'organizer', 'text'], ['feed_events', 'priority', 'integer default 0'],
+  ['feed_events', 'views', 'integer default 0'], ['feed_events', 'applicants', 'integer default 0'],
   ['users', 'org_role', 'text'],
   ['org_students', 'template_id', 'text'],
   ['org_slots', 'importance', "text default 'middle'"],
@@ -684,7 +682,7 @@ async function ensureReady(env) {
   await ensureRoot(env);
   await seedPrompts(env);
 
-  const row = await env.DB.prepare('select count(*) as c from events').first();
+  const row = await env.DB.prepare('select count(*) as c from feed_events').first();
   if (!row || row.c === 0) await seedDemo(env);
   await backfillLinks(env);
   await seedPlanDemo(env);
@@ -776,12 +774,12 @@ async function ensureRoot(env) {
 
 /* Демо-события из старых баз получают ссылку на сайт мероприятия. */
 async function backfillLinks(env) {
-  const missing = await env.DB.prepare("select count(*) as c from events where link is null or link=''").first();
+  const missing = await env.DB.prepare("select count(*) as c from feed_events where apply_url is null or apply_url=''").first();
   if (!missing || !missing.c) return;
   const s = buildSeed(Date.now());
   for (const ev of s.events) {
     if (!ev.link) continue;
-    await env.DB.prepare("update events set link=? where id=? and (link is null or link='')")
+    await env.DB.prepare("update feed_events set apply_url=? where id=? and (apply_url is null or apply_url='')")
       .bind(ev.link, ev.id).run();
   }
 }
@@ -828,13 +826,17 @@ async function seedDemo(env) {
       .bind(login, id, nowISO()));
   }
 
-  s.events.forEach((e, i) => st.push(env.DB.prepare(
-    `insert or ignore into events (id,title,category,organizer,description,deadline_date,format,eligibility,location,is_free,priority,link,tags,status,applicants,views,created_at)
-     values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-  ).bind(e.id, e.title, e.category, e.organizer || null, e.description || null, e.deadlineDate,
-    e.format || 'Онлайн', e.eligibility || null, e.location || null, e.isFree ? 1 : 0,
-    Math.max(0, 10 - i), e.link || null, K(e.tags || []), e.status || 'published',
-    e.applicants || 0, e.views || 0, nowISO())));
+  /* сид пишет в единую таблицу feed_events (v1.25) */
+  s.events.forEach((e, i) => {
+    const f = legacyToFeed(Object.assign({}, e, { priority: Math.max(0, 10 - i) }));
+    st.push(env.DB.prepare(
+      `insert or ignore into feed_events (id,title,category,sub_tags,short_pitch,description,format,
+        location,eligibility_grade,cost,deadline,apply_url,cover_image,status,organizer,priority,
+        views,applicants,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(e.id, f.title, f.category, JSON.stringify(f.subTags), f.shortPitch, f.description,
+      f.format, f.location, f.eligibilityGrade, f.cost, f.deadline, f.applyUrl, f.coverImage,
+      f.status, f.organizer, f.priority, f.views, f.applicants, nowISO(), nowISO()));
+  });
 
   s.posts.forEach((p) => st.push(env.DB.prepare(
     `insert or ignore into posts (id,author_id,text,tag,status,likes,created_at) values (?,?,?,?,?,?,?)`
@@ -1161,14 +1163,22 @@ async function seedOwnerDemo(env, ownerId) {
     { id: 'vt_e5', title: 'Инженерный буткемп: роботы', category: 'course', organizer: 'Политехнический музей', deadline: inDays(33), format: 'Офлайн', tags: ['Робототехника', 'Проект'], eligibility: '7–11 классы' },
     { id: 'vt_e6', title: 'Стипендия «Талант» на обучение', category: 'fellowship', organizer: 'Образовательный фонд', deadline: inDays(55), format: 'Онлайн', tags: ['Стипендия', 'Портфолио'], eligibility: '9–11 классы' }
   ];
-  events.forEach((ev, i) => st.push(env.DB.prepare(
-    `insert or ignore into events (id,title,category,organizer,description,deadline_date,format,eligibility,location,is_free,priority,link,tags,status,applicants,views,created_at)
-     values (?,?,?,?,?,?,?,?,?,1,?,?,?,'published',?,?,?)`
-  ).bind(ev.id, ev.title, ev.category, ev.organizer,
-    'Отбор в два этапа: заявка и короткое собеседование с куратором. Участие бесплатное, ' +
-    'результаты приходят на почту в течение недели.',
-    ev.deadline, ev.format, ev.eligibility, null, 5 - i,
-    'https://example.org/events/' + ev.id, K(ev.tags), 30 + i * 7, 120 + i * 40, nowISO())));
+  events.forEach((ev, i) => {
+    const f = legacyToFeed(Object.assign({}, ev, {
+      deadlineDate: ev.deadline, isFree: true, priority: 5 - i,
+      link: 'https://example.org/events/' + ev.id,
+      applicants: 30 + i * 7, views: 120 + i * 40,
+      description: 'Отбор в два этапа: заявка и короткое собеседование с куратором. Участие бесплатное, ' +
+        'результаты приходят на почту в течение недели.'
+    }));
+    st.push(env.DB.prepare(
+      `insert or ignore into feed_events (id,title,category,sub_tags,short_pitch,description,format,
+        location,eligibility_grade,cost,deadline,apply_url,cover_image,status,organizer,priority,
+        views,applicants,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(ev.id, f.title, f.category, JSON.stringify(f.subTags), f.shortPitch, f.description,
+      f.format, f.location, f.eligibilityGrade, f.cost, f.deadline, f.applyUrl, f.coverImage,
+      f.status, f.organizer, f.priority, f.views, f.applicants, nowISO(), nowISO()));
+  });
 
   const posts = [
     { id: 'vt_p1', author: 'u_test_aigul', text: 'Собираем команду на олимпиаду по химии: нужен человек на расчётные задачи.', tag: 'Команда' },
@@ -1296,13 +1306,65 @@ const adminUser = (u) => ({
   orgId: u.orgId || null, orgRole: u.orgRole || null, createdAt: u.createdAt
 });
 
-const toEvent = (r) => ({
-  id: r.id, title: r.title, category: r.category, organizer: r.organizer,
-  description: r.description, deadlineDate: r.deadline_date, format: r.format,
-  eligibility: r.eligibility, location: r.location, isFree: !!r.is_free,
-  image: r.image || '', priority: r.priority || 0, link: r.link || '', tags: P(r.tags, []),
-  status: r.status, applicants: r.applicants || 0, views: r.views || 0
+/* ─────────── единая сущность «мероприятие» (v1.25): feed_events ───────────
+   Мастер-схема (бд.docx) + четыре поля из старой таблицы events
+   (organizer, priority, views, applicants), чтобы не потерять сортировку,
+   счётчики и «В тренде». Клиент по-прежнему получает привычную форму
+   события (deadlineDate/isFree/tags…), но источник один — feed_events. */
+
+const FE_LEGACY_CAT = {
+  'Hackathon': 'hackathon', 'Olympiad': 'olympiad', 'Competition': 'competition',
+  'Summer Program': 'summer', 'Course': 'course', 'Volunteering': 'volunteering',
+  'Internship': 'internship', 'Conference': 'conference', 'Fellowship': 'fellowship'
+};
+const LEGACY_FE_CAT = {
+  hackathon: 'Hackathon', olympiad: 'Olympiad', competition: 'Competition',
+  summer: 'Summer Program', course: 'Course', volunteering: 'Volunteering',
+  internship: 'Internship', conference: 'Conference', fellowship: 'Fellowship',
+  event: 'Conference'
+};
+const FE_FMT_LEGACY = { 'Online': 'Онлайн', 'Offline': 'Офлайн', 'Hybrid': 'Гибрид' };
+const LEGACY_FMT_FE = { 'Онлайн': 'Online', 'Офлайн': 'Offline', 'Гибрид': 'Hybrid', 'Онлайн + очно': 'Hybrid' };
+
+const feToEvent = (r) => ({
+  id: r.id, title: r.title, category: FE_LEGACY_CAT[r.category] || 'event',
+  organizer: r.organizer || '', description: r.description || '',
+  deadlineDate: r.deadline || '', format: FE_FMT_LEGACY[r.format] || r.format || 'Онлайн',
+  eligibility: [r.eligibility_grade, r.eligibility_notes].filter(Boolean).join(' · '),
+  location: r.location || '', isFree: r.cost === 'Free',
+  image: r.cover_image || '', priority: r.priority || 0, link: r.apply_url || '',
+  tags: P(r.sub_tags, []), status: r.status || 'draft',
+  applicants: r.applicants || 0, views: r.views || 0,
+  /* поля мастер-схемы, нужные карточке */
+  shortPitch: r.short_pitch || '', cost: r.cost || '', priceDetails: r.price_details || '',
+  eventDates: r.event_dates || '', benefits: r.benefits || '', prestigeTier: r.prestige_tier || '',
+  eligibilityGrade: r.eligibility_grade || '', eligibilityNotes: r.eligibility_notes || '',
+  applyUrl: r.apply_url || '', coverImage: r.cover_image || '', extraDetails: r.extra_details || ''
 });
+
+/* старая форма события → поля feed_events (шим для /api/events и сидов) */
+const legacyToFeed = (ev) => {
+  const desc = String(ev.description || '');
+  return {
+    title: str(ev.title, 160) || 'Без названия',
+    category: LEGACY_FE_CAT[ev.category] || 'Conference',
+    subTags: ev.tags || [],
+    shortPitch: str(ev.shortPitch || (desc ? desc.split(/(?<=\.)\s+/)[0] : ''), 140),
+    description: desc,
+    format: LEGACY_FMT_FE[ev.format] || (['Online', 'Offline', 'Hybrid'].includes(ev.format) ? ev.format : 'Online'),
+    location: str(ev.location, 120),
+    eligibilityGrade: str(ev.eligibility, 60),
+    cost: ev.isFree === false ? 'Paid' : 'Free',
+    deadline: str(ev.deadlineDate, 40),
+    applyUrl: str(ev.link, 400),
+    coverImage: str(ev.image, 400),
+    status: ['draft', 'published', 'expired'].includes(ev.status) ? ev.status : 'published',
+    organizer: str(ev.organizer, 120),
+    priority: Number(ev.priority) || 0,
+    views: Number(ev.views) || 0,
+    applicants: Number(ev.applicants) || 0
+  };
+};
 
 const toPost = (r) => ({
   id: r.id, authorId: r.author_id, text: r.text, tag: r.tag, status: r.status,
@@ -1473,7 +1535,7 @@ async function bootstrap(env, origin, me) {
   const [users, events, posts, goals, tasks, teams, members, chats, chatMembers, messages, comments, likes] =
     await Promise.all([
       q('select * from users order by created_at limit 500'),
-      q('select * from events order by priority desc, deadline_date asc limit 300'),
+      q("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc limit 300"),
       q('select * from posts order by created_at desc limit 200'),
       q('select * from goals limit 500'),
       q('select * from tasks limit 2000'),
@@ -1516,7 +1578,7 @@ async function bootstrap(env, origin, me) {
       const tu = toUser(u);
       return publicUser(tu, me && tu.id === me.id);
     }),
-    events: events.results.map(toEvent),
+    events: events.results.map(feToEvent),
     posts: posts.results.map((p) => Object.assign(toPost(p), {
       comments: byPost[p.id] || [], likedBy: likesByPost[p.id] || 0
     })),
@@ -1638,7 +1700,7 @@ async function api(request, env, url, origin) {
   if (path === '/health' || path === '/ping') {
     if (!keyOk(url)) return noKey(origin);
     const [e, u, a, k] = await Promise.all([
-      db.prepare('select count(*) as c from events').first(),
+      db.prepare('select count(*) as c from feed_events').first(),
       db.prepare('select count(*) as c from users').first(),
       db.prepare('select count(*) as c from ai_keys where enabled=1').first(),
       db.prepare('select count(*) as c from ai_prompts').first()
@@ -1852,7 +1914,7 @@ async function api(request, env, url, origin) {
 
   /* ── события: чтение публичное ── */
   /* ── БД мероприятий для ленты (единый мастер-шаблон столбцов) ── */
-  const FE_CATS = ['Hackathon', 'Olympiad', 'Competition', 'Summer Program', 'Course', 'Volunteering', 'Internship', 'Conference'];
+  const FE_CATS = ['Hackathon', 'Olympiad', 'Competition', 'Summer Program', 'Course', 'Volunteering', 'Internship', 'Conference', 'Fellowship'];
   const feTags = (v) => (Array.isArray(v) ? v : String(v || '').split(','))
     .map((t) => str(t, 40).trim().replace(/^#/, '')).filter(Boolean).slice(0, 12);
   const feOut = (r) => ({
@@ -1866,6 +1928,8 @@ async function api(request, env, url, origin) {
     benefits: r.benefits || '', prestigeTier: r.prestige_tier || '',
     applyUrl: r.apply_url || '', coverImage: r.cover_image || '',
     status: r.status || 'draft', extraDetails: r.extra_details || '',
+    organizer: r.organizer || '', priority: r.priority || 0,
+    views: r.views || 0, applicants: r.applicants || 0,
     createdAt: r.created_at, updatedAt: r.updated_at
   });
 
@@ -1888,13 +1952,14 @@ async function api(request, env, url, origin) {
     if (!FE_CATS.includes(category)) return json({ ok: false, error: 'Выберите категорию из списка' }, 400, origin);
     const status = ['draft', 'published', 'expired'].includes(str(body.status, 20)) ? str(body.status, 20) : 'draft';
     const id = uid('fe');
-    await db.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,created_by,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    await db.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(id, title, category,
         JSON.stringify(feTags(body.subTags)), str(body.shortPitch, 140), str(body.description, 4000),
         str(body.format, 20), str(body.location, 120), str(body.eligibilityGrade, 60), str(body.eligibilityNotes, 300),
         str(body.cost, 20), str(body.priceDetails, 120), str(body.deadline, 40), str(body.eventDates, 60),
         str(body.benefits, 300), str(body.prestigeTier, 20), str(body.applyUrl, 400), str(body.coverImage, 400),
-        status, str(body.extraDetails, 600), me.id, nowISO(), nowISO()).run();
+        status, str(body.extraDetails, 600), str(body.organizer, 120), Number(body.priority) || 0,
+        Number(body.views) || 0, Number(body.applicants) || 0, me.id, nowISO(), nowISO()).run();
     await audit(env, me.id, 'admin.feedevent.add', id, title);
     return json({ ok: true, id }, 201, origin);
   }
@@ -1918,7 +1983,9 @@ async function api(request, env, url, origin) {
       benefits: [(v) => str(v, 300), 'benefits'], prestigeTier: [(v) => str(v, 20), 'prestige_tier'],
       applyUrl: [(v) => str(v, 400), 'apply_url'], coverImage: [(v) => str(v, 400), 'cover_image'],
       status: [(v) => (['draft', 'published', 'expired'].includes(str(v, 20)) ? str(v, 20) : 'draft'), 'status'],
-      extraDetails: [(v) => str(v, 600), 'extra_details']
+      extraDetails: [(v) => str(v, 600), 'extra_details'],
+      organizer: [(v) => str(v, 120), 'organizer'], priority: [(v) => Number(v) || 0, 'priority'],
+      views: [(v) => Number(v) || 0, 'views'], applicants: [(v) => Number(v) || 0, 'applicants']
     };
     const sets = []; const args = [];
     const put = (col, val) => { sets.push(col + '=?'); args.push(val); };
@@ -1945,49 +2012,52 @@ async function api(request, env, url, origin) {
 
   if (path === '/events' && method === 'GET') {
     if (!me) return notAuth();
-    const list = await db.prepare("select * from events where status='published' order by priority desc, deadline_date limit 300").all();
-    return json({ ok: true, events: list.results.map(toEvent) }, 200, origin);
+    const list = await db.prepare("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc limit 300").all();
+    return json({ ok: true, events: list.results.map(feToEvent) }, 200, origin);
   }
 
+  /* шим старого контракта: пишем в feed_events (единая сущность с v1.25) */
   if (path === '/events' && method === 'POST') {
     const g = notAdmin(); if (g) return g;
-    const id = body.id || uid('e');
+    const id = body.id || uid('fe');
+    const f = legacyToFeed(body);
     await db.prepare(
-      `insert into events (id,title,category,organizer,description,deadline_date,format,eligibility,location,is_free,image,priority,link,tags,status,applicants,views,created_at)
-       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?)`
-    ).bind(id, str(body.title, 160) || 'Без названия', body.category || 'event',
-      str(body.organizer, 120), str(body.description, 4000), body.deadlineDate || nowISO(),
-      body.format || 'Онлайн', str(body.eligibility, 120), str(body.location, 160),
-      body.isFree ? 1 : 0, str(body.image, 900000), Number(body.priority) || 0,
-      str(body.link, 500), K(body.tags || []), body.status || 'published', nowISO()).run();
-    await audit(env, me.id, 'event.create', id, body.title);
+      `insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,
+        eligibility_grade,cost,deadline,apply_url,cover_image,status,organizer,priority,views,applicants,
+        created_by,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(id, f.title, f.category, JSON.stringify(f.subTags), f.shortPitch, f.description,
+      f.format, f.location, f.eligibilityGrade, f.cost, f.deadline, f.applyUrl, f.coverImage,
+      f.status, f.organizer, f.priority, f.views, f.applicants, me.id, nowISO(), nowISO()).run();
+    await audit(env, me.id, 'event.create', id, f.title);
     return json({ ok: true, id }, 201, origin);
   }
 
   let m = path.match(/^\/events\/([^/]+)$/);
   if (m && (method === 'PATCH' || method === 'DELETE')) {
     const g = notAdmin(); if (g) return g;
-    const cur = await db.prepare('select * from events where id=?').bind(m[1]).first();
+    const cur = await db.prepare('select * from feed_events where id=?').bind(m[1]).first();
     if (method === 'DELETE') {
-      await db.prepare('delete from events where id=?').bind(m[1]).run();
+      await db.prepare('delete from feed_events where id=?').bind(m[1]).run();
       await audit(env, me.id, 'event.delete', m[1], cur ? cur.title : null);
       return json({ ok: true }, 200, origin);
     }
     if (!cur) return json({ error: 'not found' }, 404, origin);
-    const e = Object.assign(toEvent(cur), body);
+    const f = legacyToFeed(Object.assign(feToEvent(cur), body));
     await db.prepare(
-      `update events set title=?,category=?,organizer=?,description=?,deadline_date=?,format=?,eligibility=?,location=?,is_free=?,image=?,priority=?,link=?,tags=?,status=? where id=?`
-    ).bind(e.title, e.category, e.organizer, e.description, e.deadlineDate, e.format,
-      e.eligibility, e.location, e.isFree ? 1 : 0, str(e.image, 900000),
-      Number(e.priority) || 0, str(e.link, 500), K(e.tags), e.status, m[1]).run();
-    await audit(env, me.id, 'event.update', m[1], e.title);
+      `update feed_events set title=?,category=?,sub_tags=?,short_pitch=?,description=?,format=?,
+        location=?,eligibility_grade=?,cost=?,deadline=?,apply_url=?,cover_image=?,status=?,
+        organizer=?,priority=?,views=?,applicants=?,updated_at=? where id=?`
+    ).bind(f.title, f.category, JSON.stringify(f.subTags), f.shortPitch, f.description, f.format,
+      f.location, f.eligibilityGrade, f.cost, f.deadline, f.applyUrl, f.coverImage, f.status,
+      f.organizer, f.priority, f.views, f.applicants, nowISO(), m[1]).run();
+    await audit(env, me.id, 'event.update', m[1], f.title);
     return json({ ok: true }, 200, origin);
   }
 
   /* ── переход на сайт мероприятия: считаем клики ── */
   m = path.match(/^\/events\/([^/]+)\/visit$/);
   if (m && method === 'POST') {
-    await db.prepare('update events set views=views+1 where id=?').bind(m[1]).run();
+    await db.prepare('update feed_events set views=views+1 where id=?').bind(m[1]).run();
     return json({ ok: true }, 200, origin);
   }
 
@@ -2001,7 +2071,7 @@ async function api(request, env, url, origin) {
       await db.prepare('delete from saved_events where user_id=? and event_id=?').bind(me.id, evId).run();
       return json({ ok: true, saved: false }, 200, origin);
     }
-    if (!(await db.prepare('select 1 from events where id=?').bind(evId).first())) {
+    if (!(await db.prepare('select 1 from feed_events where id=?').bind(evId).first())) {
       return json({ ok: false, error: 'Событие не найдено' }, 404, origin);
     }
     await db.prepare('insert or ignore into saved_events (user_id,event_id,created_at) values (?,?,?)')
@@ -2734,12 +2804,12 @@ async function api(request, env, url, origin) {
       db.prepare("select * from users where org_id=? order by role desc, name limit 500").bind(org.id).all(),
       db.prepare('select * from org_slots where org_id=? order by date limit 500').bind(org.id).all(),
       db.prepare(
-        `select e.id, e.title, e.deadline_date, e.format, e.link, s.user_id
+        `select e.id, e.title, e.deadline as deadline_date, e.format, e.apply_url as link, s.user_id
            from saved_events s
-           join events e on e.id = s.event_id
+           join feed_events e on e.id = s.event_id
            join users u on u.id = s.user_id
-          where u.org_id = ? and e.deadline_date >= ?
-          order by e.deadline_date limit 200`
+          where u.org_id = ? and e.deadline >= ?
+          order by e.deadline limit 200`
       ).bind(org.id, new Date(Date.now() - 7 * 864e5).toISOString()).all(),
       org.manager_id ? db.prepare('select id,name from users where id=?').bind(org.manager_id).first() : null
     ]);
@@ -3449,7 +3519,7 @@ async function api(request, env, url, origin) {
       db.prepare('select * from org_students where user_id=?').bind(id).first(),
       db.prepare('select * from org_portfolio where user_id=? order by created_at desc limit 200').bind(id).all(),
       db.prepare('select * from org_slots where org_id=? and student_id=? order by date limit 500').bind(org.id, id).all(),
-      db.prepare('select * from events where id in (select event_id from saved_events where user_id=?) limit 100').bind(id).all(),
+      db.prepare('select * from feed_events where id in (select event_id from saved_events where user_id=?) limit 100').bind(id).all(),
       db.prepare("select * from plan_items where user_id=? and (chat_id is null or chat_id='') order by start_at limit 300").bind(id).all(),
       db.prepare('select * from org_reports where user_id=? order by created_at desc limit 30').bind(id).all(),
       db.prepare('select * from org_sprints where org_id=? and user_id=? order by start_date limit 60').bind(org.id, id).all(),
@@ -3484,7 +3554,7 @@ async function api(request, env, url, origin) {
         kind: s.kind, done: !!s.done,
         studentId: s.student_id, importance: s.importance || 'middle', notify: !!s.notify
       })),
-      events: (events.results || []).map((x) => ({ id: x.id, title: x.title, date: x.deadline_date, category: x.category })),
+      events: (events.results || []).map((x) => ({ id: x.id, title: x.title, date: x.deadline, category: FE_LEGACY_CAT[x.category] || 'event' })),
       sprints: (sprints.results || []).map((x) => ({
         id: x.id, title: x.title, project: x.project || '', startDate: x.start_date, endDate: x.end_date,
         status: x.status || 'plan'
@@ -4554,7 +4624,7 @@ async function api(request, env, url, origin) {
     if (!ids.length) return json({ ok: false, error: 'Ничего не выбрано' }, 400, origin);
     let removed = 0;
     for (const id of ids) {
-      const r = await db.prepare('delete from events where id=?').bind(id).run();
+      const r = await db.prepare('delete from feed_events where id=?').bind(id).run();
       removed += r.meta ? r.meta.changes : 0;
     }
     await audit(env, me.id, 'event.bulk-delete', null, String(removed));
@@ -4657,7 +4727,7 @@ async function api(request, env, url, origin) {
       safeQ("select target, detail from audit_log where target is not null and detail is not null and action in ('register','login','login.otp','logout','user.delete','org.mentor.delete','org.mentor.remove','user.update','user.password','user.impersonate')"),
       safeQ('select id, name, email, role, org_role, org_id from users'),
       safeQ('select id, name from organizations'),
-      safeQ('select id, title from events'),
+      safeQ('select id, title from feed_events'),
       safeQ('select id, title from roadmap_templates'),
       safeQ('select id, title, student_id from org_slots'),
       safeQ('select id, user_id, title from org_portfolio'),
@@ -5053,7 +5123,7 @@ export default {
       if (!env.DB) return json({ ok: false, error: 'База не подключена' }, 503, origin);
       const db = env.DB;
       const [e, u, a, k] = await Promise.all([
-        db.prepare('select count(*) as c from events').first(),
+        db.prepare('select count(*) as c from feed_events').first(),
         db.prepare('select count(*) as c from users').first(),
         db.prepare('select count(*) as c from ai_keys where enabled=1').first(),
         db.prepare('select count(*) as c from ai_prompts').first()

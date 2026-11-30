@@ -6196,6 +6196,18 @@ html[data-theme='dark'] .pf-flat-row__ico--blush { background: rgba(248, 113, 11
   overflow: hidden;
 }
 
+.eh-pitch {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .eh-meta {
   display: flex;
   flex-wrap: wrap;
@@ -8930,6 +8942,9 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     internship: { label: 'Стажировка', glyph: 'briefcase' },
     competition: { label: 'Конкурс', glyph: 'trophy' },
     olympiad: { label: 'Олимпиада', glyph: 'cap' },
+    summer: { label: 'Летняя программа', glyph: 'sun' },
+    volunteering: { label: 'Волонтёрство', glyph: 'heart' },
+    conference: { label: 'Конференция', glyph: 'users' },
     event: { label: 'Событие', glyph: 'calendar' }
   };
 
@@ -10547,7 +10562,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
       score += ai._gradeFit(event, user);
 
-      if (event.format === 'online') {
+      if (['online', 'Онлайн', 'Online'].includes(event.format)) {
         score += 3;
       } else if (user.city && event.location && String(event.location).toLowerCase().includes(String(user.city).toLowerCase())) {
         score += 5;
@@ -10898,6 +10913,9 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       course: 'sun',
       fellowship: 'mint',
       event: 'mint',
+      summer: 'sun',
+      volunteering: 'mint',
+      conference: 'lav',
       internship: 'lav',
       competition: 'blush'
     }[ev.category] || 'sky';
@@ -10920,6 +10938,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             '<div class="eh-info">' +
               '<div class="eh-org">' + e(ev.organizer || '') + '</div>' +
               '<div class="eh-title">' + e(ev.title) + '</div>' +
+              (ev.shortPitch ? '<div class="eh-pitch">' + e(ev.shortPitch) + '</div>' : '') +
               '<div class="eh-meta">' +
                 '<span>' + icon('globe', 12) + ' ' + e(ev.format || 'Онлайн') + '</span>' +
                 '<span>' + icon('clock', 12) + ' ' + e(dl.label) + '</span>' +
@@ -10971,36 +10990,6 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     );
   }
 
-  let feedEvtList = null;
-
-  function feedEvtCard(ev) {
-    return '<div class="card" style="min-width:232px;max-width:232px;padding:14px;display:flex;flex-direction:column;gap:8px">' +
-      '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-        '<span class="tag">' + e(ev.category) + '</span>' +
-        (ev.cost ? '<span class="tag">' + e(ev.cost) + '</span>' : '') +
-        (ev.deadline ? '<span class="tag">до ' + e(ev.deadline) + '</span>' : '') +
-      '</div>' +
-      '<div style="font-weight:650;font-size:14px;line-height:1.3">' + e(ev.title) + '</div>' +
-      (ev.shortPitch ? '<div class="small muted" style="flex:1">' + e(ev.shortPitch) + '</div>' : '<div style="flex:1"></div>') +
-      (ev.benefits ? '<div class="small muted">' + e(ev.benefits) + '</div>' : '') +
-      (ev.applyUrl
-        ? '<a class="btn" href="' + e(ev.applyUrl) + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Подать заявку</a>'
-        : '') +
-    '</div>';
-  }
-
-  function feedEvtSection() {
-    if (!feedEvtList) {
-      SH.api.feedEvents()
-        .then((r) => { feedEvtList = (r && r.events) || []; SH.app.render(); })
-        .catch(() => { feedEvtList = []; });
-      return '';
-    }
-    if (!feedEvtList.length) return '';
-    return '<div class="section-head"><span class="h2 grow">Мероприятия</span><span class="small muted">хакатоны, олимпиады, курсы</span></div>' +
-      '<div class="hscroll">' + feedEvtList.slice(0, 12).map(feedEvtCard).join('') + '</div>';
-  }
-
   function html() {
     const user = store.currentUser;
     const list = filteredEvents();
@@ -11043,8 +11032,6 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           pill('trending', 'fire', 'В тренде') +
           pill('competitions', 'trophy', 'Конкурсы') +
         '</div>' +
-
-        feedEvtSection() +
 
         '<div class="' + fadeCls + '">' +
         (list.length === 0
@@ -11145,6 +11132,15 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             metaRow('users', ev.eligibility || 'Все желающие', 'Кто может участвовать') +
             metaRow('chart', (ev.views || 0) + ' просмотров', saved ? 'Сохранено в профиле' : 'Можно сохранить на будущее') +
           '</div>' +
+
+          (ev.eventDates || ev.benefits || ev.priceDetails || ev.prestigeTier
+            ? '<div class="card mt-16" style="padding:4px 16px">' +
+                (ev.eventDates ? metaRow('clock', ev.eventDates, 'Когда проходит') : '') +
+                (ev.benefits ? metaRow('star', ev.benefits, 'Что даёт') : '') +
+                (ev.priceDetails ? metaRow('key', ev.priceDetails, 'Стоимость') : '') +
+                (ev.prestigeTier ? metaRow('trophy', ev.prestigeTier, 'Уровень') : '') +
+              '</div>'
+            : '') +
 
           '<div class="section-head"><span class="h2">О событии</span></div>' +
           '<p class="body" style="margin:0;line-height:1.62;color:var(--text)">' + e(ev.description) + '</p>' +
@@ -16367,18 +16363,36 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   };
 
   /* выделение строк для массовых операций */
-  const picked = { users: new Set(), events: new Set() };
-  let selectMode = { users: false, events: false };
+  const picked = { users: new Set() };
+  let selectMode = { users: false };
 
   function isRoot() { return store.currentUser && store.currentUser.role === 'root'; }
   function isAdminLike() { const u = store.currentUser; return u && (u.role === 'admin' || u.role === 'root'); }
+
+  /* После правки мероприятия обновляем не только кэш админки, но и стор:
+     лента ученика питается тем же feed_events, дубля данных больше нет. */
+  function refreshAfterFeedChange() {
+    if (SH.api && SH.api.enabled()) {
+      SH.api.bootstrap()
+        .then((sn) => { if (sn) store.hydrate(sn); SH.app.render(); })
+        .catch(() => SH.app.render());
+    } else {
+      SH.app.render();
+    }
+  }
+
+  /* Мастер-схема feed_events (Enum) → ключи клиентских категорий */
+  const FE_LEGACY_CAT_LOCAL = {
+    'Hackathon': 'hackathon', 'Olympiad': 'olympiad', 'Competition': 'competition',
+    'Summer Program': 'summer', 'Course': 'course', 'Volunteering': 'volunteering',
+    'Internship': 'internship', 'Conference': 'conference', 'Fellowship': 'fellowship'
+  };
 
   /* ───────────────────────── каркас ───────────────────────── */
 
   function nav() {
     const items = [
       ['overview', 'grid', 'Обзор'],
-      ['events', 'calendar', 'События'],
       ['feed', 'trophy', 'Мероприятия'],
       ['users', 'users', 'Пользователи'],
       ['orgs', 'building', 'Организации'],
@@ -16386,7 +16400,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       ['ai', 'sparkles', 'ИИ-ключи'],
       ['prompts', 'message', 'Промты']
     ];
-    if (isRoot()) items.splice(3, 0, ['admins', 'shield', 'Администраторы']);
+    if (isRoot()) items.splice(2, 0, ['admins', 'shield', 'Администраторы']);
     items.push(['audit', 'chart', 'Журнал']);
     if (isRoot()) items.push(['data', 'database', 'Данные']);
 
@@ -16426,7 +16440,6 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   }
 
   function content() {
-    if (section === 'events') return eventsSection();
     if (section === 'feed') return feedSection();
     if (section === 'users') return usersSection();
     if (section === 'orgs') return orgsSection();
@@ -16512,13 +16525,13 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       u.role === 'student' && (u.interests || []).length === 0).length;
 
     return pageHead('Обзор', isRoot() ? 'Полный доступ: пользователи, админы, содержимое' : 'Управление содержимым и учениками',
-      '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.eventForm()">' + icon('plus', 16) + 'Событие</button>' +
+      '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.feedForm(null)">' + icon('plus', 16) + 'Мероприятие</button>' +
       '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.digest()">' + icon('sparkles', 16) + 'ИИ-сводка</button>') +
 
       '<div class="kpi">' +
         kpi(s.students, 'учеников') +
         kpi(s.admins, 'админов') +
-        kpi(s.events, 'событий') +
+        kpi(s.events, 'мероприятий') +
         kpi(s.saved, 'сохранений') +
       '</div>' +
 
@@ -16526,7 +16539,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         '<div class="panel panel--flush">' +
           '<div class="panel__head"><b style="font-size:14px">Ближайшие дедлайны</b>' +
             '<span class="spacer"></span>' +
-            '<span class="section-link" onclick="SH.views.admin.go(\'events\')">Все события</span></div>' +
+            '<span class="section-link" onclick="SH.views.admin.go(\'feed\')">Все мероприятия</span></div>' +
           (soon.length
             ? soon.map(({ ev, days }) =>
                 '<div class="rowline">' +
@@ -16536,7 +16549,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
                     '<div class="ellipsis" style="font-size:13.5px;font-weight:600">' + e(ev.title) + '</div>' +
                     '<div class="small muted ellipsis">' + e(ui.shortDate(ev.deadlineDate)) +
                       (ev.link ? ' · ' + (ev.format || 'Онлайн') + ' · ссылка есть' : ' · ссылки нет') + '</div></div>' +
-                  '<button class="btn btn--soft btn--xs" onclick="SH.views.admin.eventForm(\'' + ev.id + '\')">Открыть</button>' +
+                  '<button class="btn btn--soft btn--xs" onclick="SH.views.admin.feedForm(\'' + ev.id + '\')">Открыть</button>' +
                 '</div>').join('')
             : '<div class="panel__body"><p class="small muted" style="margin:0">На две недели вперёд дедлайнов нет</p></div>') +
         '</div>' +
@@ -16545,7 +16558,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           '<div class="panel__head"><b style="font-size:14px">Требует внимания</b></div>' +
           '<div class="panel__body" style="display:grid;gap:12px">' +
             attentionRow('flag', 'Жалобы и скрытые посты', s.flagged, 'moderation') +
-            attentionRow('calendar', 'Черновики событий', s.drafts, 'events') +
+            attentionRow('calendar', 'Черновики мероприятий', s.drafts, 'feed') +
             attentionRow('users', 'Пустые интересы в профиле', emptyProfiles, 'users') +
           '</div>' +
         '</div>' +
@@ -16571,10 +16584,11 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   let feTagsDraft = [];
   let feEditing = null;
 
-  const FE_CATS = ['Hackathon', 'Olympiad', 'Competition', 'Summer Program', 'Course', 'Volunteering', 'Internship', 'Conference'];
+  const FE_CATS = ['Hackathon', 'Olympiad', 'Competition', 'Summer Program', 'Course', 'Volunteering', 'Internship', 'Conference', 'Fellowship'];
   const FE_CAT_RU = {
     Hackathon: 'Хакатоны', Olympiad: 'Олимпиады', Competition: 'Конкурсы', 'Summer Program': 'Летние программы',
-    Course: 'Курсы', Volunteering: 'Волонтёрство', Internship: 'Стажировки', Conference: 'Конференции'
+    Course: 'Курсы', Volunteering: 'Волонтёрство', Internship: 'Стажировки', Conference: 'Конференции',
+    Fellowship: 'Стипендии'
   };
   const FE_STATUS_RU = { draft: 'Черновик', published: 'Опубликовано', expired: 'Истекло' };
 
@@ -16586,24 +16600,52 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   }
 
   function feedSection() {
-    const list = cache.feedEvents || [];
-    return pageHead('Мероприятия', 'БД для ленты: хакатоны, олимпиады, курсы, стажировки и другие события',
-      '<button class="btn btn--brand" onclick="SH.views.admin.feedForm(null)">+ Новое мероприятие</button>') +
-      (list.length
-        ? '<div class="card" style="padding:6px">' + list.map((ev) =>
-            '<div class="item" style="gap:12px">' +
-              '<div style="flex:1;min-width:0">' +
-                '<div style="font-weight:650;font-size:13.5px">' + e(ev.title) + '</div>' +
-                '<div class="small muted">' + e(ev.category) + (ev.location ? ' · ' + e(ev.location) : '') +
-                  (ev.deadline ? ' · дедлайн ' + e(ev.deadline) : '') + '</div>' +
-              '</div>' +
-              '<span class="tag" style="flex-shrink:0">' + e(FE_STATUS_RU[ev.status] || ev.status) + '</span>' +
-              '<button class="btn" onclick="SH.views.admin.feedForm(\'' + e(ev.id) + '\')">Изменить</button>' +
-              '<button class="btn" onclick="SH.views.admin.delFeedEvent(\'' + e(ev.id) + '\')">Удалить</button>' +
-            '</div>'
-          ).join('') + '</div>'
-        : ui.empty('trophy', 'Мероприятий пока нет', 'Соберите первые мероприятия для ленты — по единому шаблону столбцов.',
-            '<button class="btn btn--brand" onclick="SH.views.admin.feedForm(null)">+ Новое мероприятие</button>'));
+    const list = (cache.feedEvents || [])
+      .filter((ev) => !query || (ev.title + ' ' + (ev.organizer || '')).toLowerCase().includes(query.toLowerCase()))
+      .slice()
+      .sort((a, b) => (b.priority || 0) - (a.priority || 0));
+
+    return pageHead('Мероприятия', 'Единая база ленты: мастер-шаблон столбцов + приоритет, просмотры и заявки',
+      '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.feedForm(null)">' + icon('plus', 16) + 'Создать</button>') +
+      searchBox('Поиск по названию или организатору') +
+      '<div class="panel panel--flush"><div class="table-wrap"><table class="table"><thead><tr>' +
+        '<th>Приоритет</th><th>Мероприятие</th><th>Категория</th><th>Дедлайн</th><th>Просмотры</th><th>Сайт</th><th>Статус</th><th></th>' +
+      '</tr></thead><tbody>' +
+      list.map((ev) => {
+        const cat = store.CATEGORIES[(FE_LEGACY_CAT_LOCAL[ev.category] || 'event')] || store.CATEGORIES.event;
+        return '<tr>' +
+          '<td><div class="row" style="gap:4px">' +
+            '<button class="icon-btn icon-btn--plain" style="width:26px;height:26px" onclick="SH.views.admin.moveFeedEvent(\'' + ev.id + '\',1)">' + icon('arrowLeft', 13) + '</button>' +
+            '<b class="mono">' + (ev.priority || 0) + '</b>' +
+            '<button class="icon-btn icon-btn--plain" style="width:26px;height:26px;transform:rotate(180deg)" onclick="SH.views.admin.moveFeedEvent(\'' + ev.id + '\',-1)">' + icon('arrowLeft', 13) + '</button>' +
+          '</div></td>' +
+          '<td><div style="display:flex;gap:10px;align-items:center">' +
+            (ev.coverImage
+              ? '<img src="' + e(ev.coverImage) + '" alt="" style="width:38px;height:38px;border-radius:10px;object-fit:cover">'
+              : '<span class="rank-badge" style="width:38px;height:38px;border-radius:10px">' + icon(cat.glyph, 17) + '</span>') +
+            '<div style="min-width:0"><div style="font-weight:650;max-width:260px" class="ellipsis">' + e(ev.title) + '</div>' +
+            '<div class="small muted ellipsis" style="max-width:260px">' + e(ev.organizer || ev.location || '') + '</div></div></div></td>' +
+          '<td><span class="tag">' + e(FE_CAT_RU[ev.category] || ev.category) + '</span></td>' +
+          '<td>' + e(ev.deadline || '—') + '</td>' +
+          '<td>' + (ev.views || 0) + '</td>' +
+          '<td>' + (ev.applyUrl
+            ? '<a class="tag tag--mint" href="' + e(ev.applyUrl) + '" target="_blank" rel="noopener noreferrer">открыть</a>'
+            : '<span class="tag tag--sun">нет ссылки</span>') + '</td>' +
+          '<td>' + (ev.status === 'published'
+            ? '<span class="tag tag--mint">опубликовано</span>'
+            : ev.status === 'expired'
+              ? '<span class="tag">истекло</span>'
+              : '<span class="tag tag--sun">черновик</span>') + '</td>' +
+          '<td style="white-space:nowrap;text-align:right">' +
+            '<button class="icon-btn icon-btn--plain" style="width:32px;height:32px" onclick="SH.views.admin.feedForm(\'' + ev.id + '\')">' + icon('edit', 16) + '</button>' +
+            '<button class="icon-btn icon-btn--plain" style="width:32px;height:32px;color:var(--danger)" onclick="SH.views.admin.delFeedEvent(\'' + ev.id + '\')">' + icon('trash', 16) + '</button>' +
+          '</td>' +
+        '</tr>';
+      }).join('') +
+      '</tbody></table></div>' +
+      (list.length ? '' : ui.empty('trophy', 'Мероприятий пока нет', 'Соберите первые мероприятия для ленты — по единому шаблону столбцов.',
+        '<button class="btn btn--brand" onclick="SH.views.admin.feedForm(null)">+ Новое мероприятие</button>')) +
+      '</div>';
   }
 
   function feedForm(id) {
@@ -16620,6 +16662,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         '<div class="field"><label class="field-label">Теги (sub_tags)</label>' + feChips() +
           '<div style="display:flex;gap:8px"><input id="fe-tag-inp" placeholder="AI, Python, CS, бизнес" style="flex:1">' +
           '<button class="btn" type="button" onclick="SH.views.admin.feTagAdd()">Добавить</button></div></div>' +
+        ui.field('fe-org', 'Организатор', { value: ev ? ev.organizer : '', placeholder: 'Яндекс · Образовательные проекты' }) +
+        ui.field('fe-priority', 'Приоритет в ленте (больше — выше)', { value: ev ? String(ev.priority || 0) : '0', placeholder: '0' }) +
         ui.field('fe-pitch', 'Краткая суть (до 140 символов)', { value: ev ? ev.shortPitch : '', placeholder: 'Суть в 1–2 предложениях для превью' }) +
         ui.field('fe-desc', 'Полное описание', { value: ev ? ev.description : '', textarea: true, placeholder: 'Что делать, формат, этапы' }) +
         ui.select('fe-format', 'Формат', ['Online', 'Offline', 'Hybrid'].map((x) => ({ value: x, label: x })), ev ? ev.format : '') +
@@ -16638,58 +16682,6 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         ui.field('fe-extra', 'Детали по типу (extra_details)', { value: ev ? ev.extraDetails : '', textarea: true, placeholder: 'Размер команды, призовой фонд, нужен ли прототип…' }) +
         '<button class="btn btn--brand" style="width:100%;margin-top:14px" onclick="SH.views.admin.saveFeedEvent()">Сохранить</button>'
     });
-  }
-
-  function eventsSection() {
-    const list = store.state.events
-      .filter((ev) => !query || (ev.title + ' ' + (ev.organizer || '')).toLowerCase().includes(query.toLowerCase()))
-      .slice()
-      .sort((a, b) => (b.priority || 0) - (a.priority || 0));
-
-    const picking = selectMode.events;
-
-    return pageHead('События', 'Публикация, приоритет, ссылка на сайт мероприятия',
-      '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.toggleSelect(\'events\')">' +
-        (picking ? 'Отменить выбор' : 'Выбрать') + '</button>' +
-      '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.eventForm()">' + icon('plus', 16) + 'Создать</button>') +
-      searchBox('Поиск по названию или организатору') +
-      bulkBar('events', 'событий') +
-      '<div class="panel panel--flush"><div class="table-wrap"><table class="table"><thead><tr>' +
-        (picking ? '<th style="width:34px"></th>' : '') +
-        '<th>Приоритет</th><th>Событие</th><th>Дедлайн</th><th>Просмотры</th><th>Сайт</th><th>Статус</th><th></th>' +
-      '</tr></thead><tbody>' +
-      list.map((ev) =>
-        '<tr' + (picked.events.has(ev.id) ? ' style="background:var(--primary-soft)"' : '') + '>' +
-          (picking ? '<td><input type="checkbox" ' + (picked.events.has(ev.id) ? 'checked ' : '') +
-            'onchange="SH.views.admin.pick(\'events\',\'' + ev.id + '\',this.checked)"></td>' : '') +
-          '<td><div class="row" style="gap:4px">' +
-            '<button class="icon-btn icon-btn--plain" style="width:26px;height:26px" onclick="SH.views.admin.moveEvent(\'' + ev.id + '\',1)">' + icon('arrowLeft', 13) + '</button>' +
-            '<b class="mono">' + (ev.priority || 0) + '</b>' +
-            '<button class="icon-btn icon-btn--plain" style="width:26px;height:26px;transform:rotate(180deg)" onclick="SH.views.admin.moveEvent(\'' + ev.id + '\',-1)">' + icon('arrowLeft', 13) + '</button>' +
-          '</div></td>' +
-          '<td><div style="display:flex;gap:10px;align-items:center">' +
-            (ev.image
-              ? '<img src="' + e(ev.image) + '" alt="" style="width:38px;height:38px;border-radius:10px;object-fit:cover">'
-              : '<span class="rank-badge" style="width:38px;height:38px;border-radius:10px">' + icon(store.CATEGORIES[ev.category] ? store.CATEGORIES[ev.category].glyph : 'calendar', 17) + '</span>') +
-            '<div style="min-width:0"><div style="font-weight:650;max-width:260px" class="ellipsis">' + e(ev.title) + '</div>' +
-            '<div class="small muted ellipsis" style="max-width:260px">' + e(ev.organizer || '') + '</div></div></div></td>' +
-          '<td>' + e(ui.shortDate(ev.deadlineDate)) + '</td>' +
-          '<td>' + (ev.views || 0) + '</td>' +
-          '<td>' + (ev.link
-            ? '<a class="tag tag--mint" href="' + e(ev.link) + '" target="_blank" rel="noopener noreferrer">открыть</a>'
-            : '<span class="tag tag--sun">нет ссылки</span>') + '</td>' +
-          '<td>' + (ev.status === 'published'
-            ? '<span class="tag tag--mint">опубликовано</span>'
-            : '<span class="tag tag--sun">черновик</span>') + '</td>' +
-          '<td style="white-space:nowrap;text-align:right">' +
-            '<button class="icon-btn icon-btn--plain" style="width:32px;height:32px" onclick="SH.views.admin.eventForm(\'' + ev.id + '\')">' + icon('edit', 16) + '</button>' +
-            '<button class="icon-btn icon-btn--plain" style="width:32px;height:32px;color:var(--danger)" onclick="SH.views.admin.removeEvent(\'' + ev.id + '\')">' + icon('trash', 16) + '</button>' +
-          '</td>' +
-        '</tr>'
-      ).join('') +
-      '</tbody></table></div>' +
-      (list.length ? '' : '<div class="empty" style="padding:36px"><p>Ничего не найдено</p></div>') +
-      '</div>';
   }
 
   /* ───────────────────────── панель массовых действий ───────────────────────── */
@@ -17187,7 +17179,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     auth: 'Вход и безопасность',
     users: 'Пользователи',
     org: 'Организация',
-    content: 'События и лента',
+    content: 'Мероприятия и лента',
     system: 'Система',
     other: 'Система'
   };
@@ -17545,91 +17537,6 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       });
     },
 
-    /* события */
-    eventForm(id) {
-      const ev = id ? store.event(id) : null;
-      const cats = Object.keys(store.CATEGORIES).map((k) => ({ value: k, label: store.CATEGORIES[k].label }));
-
-      ui.sheet({
-        title: ev ? 'Редактировать событие' : 'Новое событие',
-        body:
-          ui.field('ev-title', 'Название', { value: ev ? ev.title : '', placeholder: 'Олимпиада по физике' }) +
-          '<div class="form-grid" style="margin-top:12px">' +
-            ui.field('ev-org', 'Организатор', { value: ev ? ev.organizer : 'Школа №1520' }) +
-            ui.field('ev-date', 'Дедлайн', { type: 'date', value: ev ? String(ev.deadlineDate).slice(0, 10) : '' }) +
-          '</div>' +
-          ui.field('ev-desc', 'Описание', { value: ev ? ev.description : '', textarea: true, style: 'margin-top:12px' }) +
-          '<div class="form-grid" style="margin-top:12px">' +
-            ui.select('ev-cat', 'Категория', cats, ev ? ev.category : 'event') +
-            ui.select('ev-format', 'Формат', [
-              { value: 'Онлайн', label: 'Онлайн' },
-              { value: 'Офлайн', label: 'Офлайн' },
-              { value: 'Гибрид', label: 'Гибрид' }
-            ], ev ? ev.format : 'Онлайн') +
-          '</div>' +
-          '<div class="form-grid" style="margin-top:12px">' +
-            ui.field('ev-priority', 'Приоритет (выше — раньше в списке)', { type: 'number', value: String(ev ? ev.priority || 0 : 0) }) +
-            ui.select('ev-status', 'Статус', [
-              { value: 'published', label: 'Опубликовано' },
-              { value: 'draft', label: 'Черновик' }
-            ], ev ? ev.status : 'published') +
-          '</div>' +
-
-          '<div class="field" style="margin-top:12px">' +
-            '<label class="field-label">Картинка события</label>' +
-            '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
-              '<input id="ev-image-url" placeholder="Вставьте ссылку на изображение" value="' + e(ev && /^https?:/.test(ev.image || '') ? ev.image : '') + '" style="flex:1;min-width:180px;min-height:46px;padding:12px 14px;background:var(--surface);border:1.5px solid var(--border);border-radius:14px;outline:none">' +
-              '<label class="btn btn--soft btn--sm" style="cursor:pointer">' + icon('download', 15) + 'Файл' +
-                '<input type="file" id="ev-image-file" accept="image/*" style="display:none"></label>' +
-            '</div>' +
-            '<div id="ev-image-preview" style="margin-top:10px"></div>' +
-          '</div>' +
-
-          ui.field('ev-tags', 'Теги через запятую', { value: ev ? (ev.tags || []).join(', ') : '', style: 'margin-top:12px' }) +
-          ui.field('ev-elig', 'Кто может участвовать', { value: ev ? ev.eligibility || '' : 'Все классы', style: 'margin-top:12px' }) +
-
-          '<div class="row mt-16" style="gap:10px">' +
-            '<button class="btn btn--soft grow" data-close>Отмена</button>' +
-            '<button class="btn btn--brand grow" onclick="SH.views.admin.saveEvent(' + (ev ? "'" + ev.id + "'" : 'null') + ')">Сохранить</button>' +
-          '</div>',
-
-        onMount(el) {
-          const state = { dataUrl: ev && ev.image && ev.image.startsWith('data:') ? ev.image : '' };
-          const prev = el.querySelector('#ev-image-preview');
-          const urlInput = el.querySelector('#ev-image-url');
-          const fileInput = el.querySelector('#ev-image-file');
-
-          const paint = () => {
-            const src = state.dataUrl || urlInput.value.trim() || (ev ? ev.image || '' : '');
-            prev.innerHTML = src
-              ? '<img class="img-preview" src="' + e(src) + '" alt="Превью">'
-              : '<div class="img-preview" style="display:grid;place-items:center;color:var(--muted);font-size:12.5px">Превью появится здесь</div>';
-          };
-
-          urlInput.addEventListener('input', () => { state.dataUrl = ''; paint(); });
-
-          fileInput.addEventListener('change', (ev2) => {
-            const file = ev2.target.files[0];
-            if (!file) return;
-            if (file.size > 600 * 1024) {
-              ui.toast('Файл больше 600 КБ — уменьшите или используйте ссылку');
-              return;
-            }
-            const reader = new FileReader();
-            reader.onload = () => {
-              state.dataUrl = reader.result;
-              urlInput.value = '';
-              paint();
-            };
-            reader.readAsDataURL(file);
-          });
-
-          paint();
-          el._imageState = state;
-        }
-      });
-    },
-
     feedForm(id) { feedForm(id); },
     feTagAdd() {
       const inp = document.querySelector('#fe-tag-inp');
@@ -17655,7 +17562,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         location: val('fe-loc'), eligibilityGrade: val('fe-grades'), eligibilityNotes: val('fe-enotes'),
         cost: val('fe-cost'), priceDetails: val('fe-price'), deadline: val('fe-deadline'),
         eventDates: val('fe-dates'), benefits: val('fe-benefits'), prestigeTier: val('fe-tier'),
-        applyUrl: val('fe-url'), coverImage: val('fe-cover'), status: val('fe-status'), extraDetails: val('fe-extra')
+        applyUrl: val('fe-url'), coverImage: val('fe-cover'), status: val('fe-status'), extraDetails: val('fe-extra'),
+        organizer: val('fe-org'), priority: Number(val('fe-priority')) || 0
       };
       const req = feEditing ? SH.api.adminFeedEventSave(feEditing, payload) : SH.api.adminFeedEventAdd(payload);
       req.then(() => SH.api.adminFeedEvents()).then((r) => {
@@ -17663,9 +17571,19 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           cache.loaded.feedEvents = true;
           ui.closeSheet();
           ui.toast('Мероприятие сохранено');
-          SH.app.render();
+          refreshAfterFeedChange();
         })
         .catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    moveFeedEvent(id, delta) {
+      const ev = (cache.feedEvents || []).find((x) => x.id === id);
+      if (!ev) return;
+      const next = Math.max(0, (ev.priority || 0) + delta);
+      SH.api.adminFeedEventSave(id, { priority: next }).then(() => SH.api.adminFeedEvents()).then((r) => {
+        cache.feedEvents = (r && r.events) || [];
+        cache.loaded.feedEvents = true;
+        refreshAfterFeedChange();
+      }).catch((err) => ui.toast('Не получилось: ' + err.message));
     },
     delFeedEvent(id) {
       ui.confirmSheet('Удалить мероприятие?', 'Запись исчезнет из базы и из ленты.', 'Удалить', () => {
@@ -17673,53 +17591,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           cache.feedEvents = (r && r.events) || [];
           cache.loaded.feedEvents = true;
           ui.toast('Мероприятие удалено');
-          SH.app.render();
+          refreshAfterFeedChange();
         }).catch((err) => ui.toast('Не получилось: ' + err.message));
-      });
-    },
-    saveEvent(id) {
-      const v = (f) => (document.getElementById(f) || {}).value || '';
-      if (!v('ev-title').trim()) { ui.toast('Добавьте название'); return; }
-
-      const sheetEl = document.querySelector('.sheet');
-      const imgState = sheetEl && sheetEl._imageState ? sheetEl._imageState : { dataUrl: '' };
-      const image = imgState.dataUrl || v('ev-image-url').trim();
-
-      const payload = {
-        title: v('ev-title').trim(),
-        organizer: v('ev-org').trim(),
-        description: v('ev-desc').trim(),
-        category: v('ev-cat'),
-        format: v('ev-format'),
-        deadlineDate: new Date(v('ev-date') || Date.now() + 14 * 864e5).toISOString(),
-        status: v('ev-status'),
-        priority: Number(v('ev-priority')) || 0,
-        eligibility: v('ev-elig').trim(),
-        tags: v('ev-tags').split(',').map((s) => s.trim()).filter(Boolean),
-        image,
-        isFree: true
-      };
-
-      if (id) payload.id = id;
-      store.saveEvent(payload);
-      ui.closeSheet();
-      ui.toast(id ? 'Событие обновлено' : 'Событие создано');
-      SH.app.render();
-    },
-
-    moveEvent(id, delta) {
-      const ev = store.event(id);
-      if (!ev) return;
-      const next = Math.max(0, (ev.priority || 0) + delta);
-      store.saveEvent(Object.assign({}, ev, { priority: next }));
-      SH.app.render();
-    },
-
-    removeEvent(id) {
-      ui.confirmSheet('Удалить событие?', 'Оно исчезнет у всех учеников. Действие необратимо.', 'Удалить', () => {
-        store.deleteEvent(id);
-        ui.toast('Событие удалено');
-        SH.app.render();
       });
     },
 
@@ -17737,29 +17610,20 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
     pickAll(kind) {
       if (!selectMode[kind]) return;
-      if (kind === 'users') {
-        cache.users.filter((u) => u.role !== 'root' && u.id !== (store.currentUser || {}).id)
-          .forEach((u) => picked.users.add(u.id));
-      } else {
-        store.state.events.forEach((ev) => picked.events.add(ev.id));
-      }
+      cache.users.filter((u) => u.role !== 'root' && u.id !== (store.currentUser || {}).id)
+        .forEach((u) => picked.users.add(u.id));
       SH.app.render();
     },
 
     bulkDelete(kind) {
       const ids = Array.from(picked[kind]);
       if (!ids.length) return;
-      const what = kind === 'users' ? 'пользователей' : 'событий';
+      const what = 'пользователей';
       ui.confirmSheet('Удалить ' + ids.length + ' ' + what + '?',
         'Действие необратимо. Связанные сессии и закладки тоже исчезнут.', 'Удалить', async () => {
           try {
-            const res = kind === 'users'
-              ? await SH.api.adminBulkDeleteUsers(ids)
-              : await SH.api.adminBulkDeleteEvents(ids);
+            const res = await SH.api.adminBulkDeleteUsers(ids);
             picked[kind].clear();
-            if (kind === 'events') {
-              store.state.events = store.state.events.filter((ev) => !ids.includes(ev.id));
-            }
             cache.loaded.users = false;
             await loadData(true);
             ui.toast('Удалено: ' + (res.removed || ids.length));
