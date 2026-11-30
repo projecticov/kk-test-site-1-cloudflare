@@ -16960,7 +16960,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       '<p class="small muted" style="margin:0 0 10px">Через запятую, первая — самая приоритетная. ' +
         'Если модель не ответила (лимит 429, ошибка, пустой ответ), запрос автоматически уходит в следующую по списку, ' +
         'а внутри модели — по всем активным ключам.</p>' +
-      '<input class="inp" id="ai-models" value="' + e(models.join(', ')) + '" ' +
+      '<input class="inp" id="ai-models" style="width:100%;box-sizing:border-box" value="' + e(models.join(', ')) + '" ' +
         'placeholder="gemini-flash-latest, gemini-flash-lite-latest, gemini-pro-latest">' +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">' +
         '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.saveAiModels()">' +
