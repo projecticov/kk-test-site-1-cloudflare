@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-11-30 17:06 · 5f4e9401
+   Сборка: 2026-11-30 18:38 · d1056a62
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-11-30 17:06 · 5f4e9401';
+const BUILD = '2026-11-30 18:38 · d1056a62';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -1616,6 +1616,21 @@ async function bootstrap(env, origin, me) {
 
 /* ───────────────────────── Gemini ───────────────────────── */
 
+const DEFAULT_AI_MODEL = 'gemini-flash-latest';  // актуальное имя: старые gemini-2.0-flash у Google отключены
+
+/* Порядок моделей задаёт админ: сначала первая, при ошибке/лимите — следующая.
+   Источники по приоритету: meta.ai_models (админка) → секрет GEMINI_MODELS → модель из запроса. */
+async function resolveAiModels(env, modelFallback) {
+  try {
+    const row = await env.DB.prepare("select value from meta where key='ai_models'").first();
+    const list = row && row.value ? String(row.value).split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean) : [];
+    if (list.length) return list;
+  } catch (e) { /* базы может не быть — не критично */ }
+  const envList = String(env.GEMINI_MODELS || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean);
+  if (envList.length) return envList;
+  return [modelFallback || DEFAULT_AI_MODEL];
+}
+
 async function callGemini(env, prompt, model, keyOverride, endpointOverride) {
   let rows = [];
   if (keyOverride) {
@@ -1628,52 +1643,66 @@ async function callGemini(env, prompt, model, keyOverride, endpointOverride) {
         .map((secret) => ({ secret, endpoint: '' }));
     }
   }
-  if (!rows.length) throw new Error('Нет доступных ключей: добавьте в админке или задайте GEMINI_KEYS');
 
-  const chosen = model || 'gemini-2.0-flash';
+  const models = await resolveAiModels(env, model);
+  if (!rows.length) {
+    throw new Error('Нет доступных ключей: добавьте в админке или задайте GEMINI_KEYS (модели: ' + models.join(' → ') + ')');
+  }
+
   const errors = [];
+  const attempts = [];
 
-  for (let i = 0; i < rows.length; i++) {
-    const secret = rows[i].secret;
-    const endpoint = (rows[i].endpoint || 'https://generativelanguage.googleapis.com/v1beta').trim();
-    const openai = /\/chat\/completions|\/v1\/completions/.test(endpoint);
-    let url = endpoint
-      .replace(/\{key\}/g, encodeURIComponent(secret))
-      .replace(/\{model\}/g, encodeURIComponent(chosen));
-    let headers = { 'content-type': 'application/json' };
-    let payload;
-    if (openai) {
-      if (!/\{key\}/.test(endpoint)) headers.authorization = 'Bearer ' + secret;
-      payload = { model: chosen, messages: [{ role: 'user', content: prompt }], max_tokens: 900, temperature: 0.7 };
-    } else {
-      if (!/\{key\}/.test(endpoint)) {
-        url = endpoint.replace(/\/$/, '') + `/models/${chosen}:generateContent?key=${encodeURIComponent(secret)}`;
+  /* внешний цикл — модели в том порядке, что задал админ: первая, при сбое вторая и т.д. */
+  for (let mi = 0; mi < models.length; mi++) {
+    const chosen = models[mi];
+    for (let i = 0; i < rows.length; i++) {
+      const secret = rows[i].secret;
+      const endpoint = (rows[i].endpoint || 'https://generativelanguage.googleapis.com/v1beta').trim();
+      const openai = /\/chat\/completions|\/v1\/completions/.test(endpoint);
+      let url = endpoint
+        .replace(/\{key\}/g, encodeURIComponent(secret))
+        .replace(/\{model\}/g, encodeURIComponent(chosen));
+      const headers = { 'content-type': 'application/json' };
+      let payload;
+      if (openai) {
+        if (!/\{key\}/.test(endpoint)) headers.authorization = 'Bearer ' + secret;
+        payload = { model: chosen, messages: [{ role: 'user', content: prompt }], max_tokens: 900, temperature: 0.7 };
+      } else {
+        if (!/\{key\}/.test(endpoint)) {
+          url = endpoint.replace(/\/$/, '') + `/models/${chosen}:generateContent?key=${encodeURIComponent(secret)}`;
+        }
+        payload = {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 900 }
+        };
       }
-      payload = {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.7, maxOutputTokens: 900 }
-      };
-    }
 
-    try {
-      const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
-      const raw = await res.text();
-      if (res.status === 429 || res.status === 403) { errors.push(`ключ #${i + 1}: лимит`); continue; }
-      if (!res.ok) { errors.push(`ключ #${i + 1}: ${res.status} ${raw.slice(0, 120)}`); continue; }
-      let data = {};
-      try { data = JSON.parse(raw); } catch (e) { errors.push(`ключ #${i + 1}: не JSON`); continue; }
-      const text = openai
-        ? ((data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '')
-        : ((data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [])
-            .map((p) => p.text).join('');
-      if (!text) { errors.push(`ключ #${i + 1}: пустой ответ`); continue; }
-      return { text, key: i + 1, raw, status: res.status };
-    } catch (e) {
-      errors.push(`ключ #${i + 1}: ${e.message}`);
+      try {
+        const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+        const raw = await res.text();
+        const fail = (why) => {
+          errors.push(chosen + ' ключ #' + (i + 1) + ': ' + why);
+          attempts.push({ model: chosen, key: i + 1, error: why });
+        };
+        if (res.status === 429 || res.status === 403) { fail('лимит'); continue; }
+        if (!res.ok) { fail(String(res.status) + ' ' + raw.slice(0, 120)); continue; }
+        let data = {};
+        try { data = JSON.parse(raw); } catch (e) { fail('не JSON'); continue; }
+        const text = openai
+          ? ((data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '')
+          : ((data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [])
+              .map((p) => p.text).join('');
+        if (!text) { fail('пустой ответ'); continue; }
+        return { text, model: chosen, key: i + 1, raw, status: res.status, attempts };
+      } catch (e) {
+        fail(String(e.message || e));
+      }
     }
   }
-  const err = new Error('Все ключи недоступны: ' + errors.join('; '));
+
+  const err = new Error('Все модели и ключи недоступны: ' + errors.join('; '));
   err.raw = errors.join('\n');
+  err.attempts = attempts;
   throw err;
 }
 
@@ -4514,8 +4543,40 @@ async function api(request, env, url, origin) {
         lastChecked: k.last_checked || null, usedCount: k.used_count || 0,
         createdAt: k.created_at
       })),
-      envKeys: String(env.GEMINI_KEYS || '').split(',').filter(Boolean).length
+      envKeys: String(env.GEMINI_KEYS || '').split(',').filter(Boolean).length,
+      models: await resolveAiModels(env),
+      envModels: String(env.GEMINI_MODELS || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean),
+      defaultModel: DEFAULT_AI_MODEL
     }, 200, origin);
+  }
+
+  if (path === '/admin/ai-models' && method === 'GET') {
+    const g = notAdmin(); if (g) return g;
+    const row = await db.prepare("select value from meta where key='ai_models'").first();
+    const saved = row && row.value ? String(row.value) : '';
+    const models = await resolveAiModels(env);
+    return json({
+      ok: true, models,
+      saved: saved.split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean),
+      envModels: String(env.GEMINI_MODELS || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean),
+      defaultModel: DEFAULT_AI_MODEL
+    }, 200, origin);
+  }
+
+  if (path === '/admin/ai-models' && (method === 'PUT' || method === 'POST')) {
+    const g = notAdmin(); if (g) return g;
+    const raw = Array.isArray(body.models) ? body.models.join(',') : String(body.models || '');
+    const list = raw.split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean)
+      .map((x) => x.slice(0, 60))
+      .filter((x) => /^[A-Za-z0-9._:\/-]+$/.test(x));
+    if (raw.trim() && !list.length) {
+      return json({ ok: false, error: 'Названия моделей — латиницей, через запятую (например: gemini-flash-latest, gemini-flash-lite-latest)' }, 400, origin);
+    }
+    if (list.length > 8) return json({ ok: false, error: 'Максимум 8 моделей в списке' }, 400, origin);
+    const value = list.join(', ');
+    await db.prepare("insert or replace into meta (key,value) values ('ai_models',?)").bind(value).run();
+    await audit(env, me.id, 'ai.models', null, value || 'по умолчанию');
+    return json({ ok: true, models: await resolveAiModels(env), saved: list }, 200, origin);
   }
 
   if (path === '/admin/ai-keys' && method === 'POST') {
@@ -4566,12 +4627,13 @@ async function api(request, env, url, origin) {
     if (!row) return json({ ok: false, error: 'Ключ не найден' }, 404, origin);
     const started = Date.now();
     try {
-      const out = await callGemini(env, 'Ответь одним словом: работает', 'gemini-2.0-flash', row.secret, row.endpoint);
+      const models = await resolveAiModels(env);
+      const out = await callGemini(env, 'Ответь одним словом: работает', null, row.secret, row.endpoint);
       const ms = Date.now() - started;
       const raw = String(out.raw || '').slice(0, 2000);
       await db.prepare("update ai_keys set last_status='ok', last_checked=?, last_response=?, used_count=used_count+1 where id=?")
         .bind(nowISO(), raw, m[1]).run();
-      return json({ ok: true, status: 'ok', httpStatus: out.status, ms, sample: out.text.slice(0, 200), raw }, 200, origin);
+      return json({ ok: true, status: 'ok', model: out.model, models, httpStatus: out.status, ms, sample: out.text.slice(0, 200), raw }, 200, origin);
     } catch (e) {
       const ms = Date.now() - started;
       const raw = String(e.raw || '').slice(0, 2000);
@@ -5160,7 +5222,7 @@ export default {
 
       try {
         const out = await callGemini(env, text, model);
-        return json({ ok: true, text: out.text, key: out.key, provider: 'gemini', promptKey: usedKey }, 200, origin);
+        return json({ ok: true, text: out.text, key: out.key, model: out.model, provider: 'gemini', promptKey: usedKey }, 200, origin);
       } catch (e) {
         // 200 + ok:false — штатная ситуация: клиент уходит в локальный расчёт
         return json({ ok: false, error: String(e.message || e), raw: String(e.raw || '').slice(0, 2000) }, 200, origin);

@@ -8685,6 +8685,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     /* заявок больше нет: платформа — агрегатор событий */
 
     adminAiKeys() { return this.request('GET', '/api/admin/ai-keys'); },
+    adminAiModels() { return this.request('GET', '/api/admin/ai-models'); },
+    adminAiModelsSave(models) { return this.request('PUT', '/api/admin/ai-models', { models }); },
     adminAddAiKey(payload) { return this.request('POST', '/api/admin/ai-keys', payload); },
     adminToggleAiKey(id, enabled) { return this.request('PATCH', '/api/admin/ai-keys/' + id, { enabled }); },
     adminUpdateAiKey(id, patch) { return this.request('PATCH', '/api/admin/ai-keys/' + id, patch); },
@@ -10469,7 +10471,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
   const ai = {
     endpoint: '',            // например 'https://student-hub-ai.<account>.workers.dev/ai'
-    model: 'gemini-2.0-flash',
+    model: 'gemini-flash-latest',
 
     /* ── стабильный «рандом» по строке ── */
     hash(str) {
@@ -16907,6 +16909,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     return pageHead('ИИ-ключи', 'Ключи и адреса моделей хранятся на сервере. В браузере видны только последние 4 символа.',
       '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.aiForm()">' + icon('plus', 16) + 'Добавить ключ</button>') +
 
+      aiModelsPanel() +
+
       '<div class="panel panel--flush">' +
         (keys.length
           ? keys.map((k) =>
@@ -16943,6 +16947,28 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         '</div></div>' +
       '<p class="small muted mt-12">При лимите одного ключа (<b>429</b>) запрос автоматически уходит на следующий активный. ' +
         'Кнопка «Проверить» показывает реальный ответ провайдера.</p>';
+  }
+
+  function aiModelsPanel() {
+    const models = cache.aiModels || [];
+    const envModels = cache.envModels || [];
+    const hint = models.length
+      ? 'Сейчас по порядку: ' + models.join(' → ')
+      : 'Список пуст — используется ' + (envModels.length ? 'модель из секрета сервера: ' + envModels.join(', ') : 'модель по умолчанию ' + (cache.defaultModel || 'gemini-flash-latest'));
+    return '<div class="panel" style="padding:16px;margin-bottom:14px">' +
+      '<div style="font-weight:750;font-size:14px;margin-bottom:4px">Модели ИИ по порядку</div>' +
+      '<p class="small muted" style="margin:0 0 10px">Через запятую, первая — самая приоритетная. ' +
+        'Если модель не ответила (лимит 429, ошибка, пустой ответ), запрос автоматически уходит в следующую по списку, ' +
+        'а внутри модели — по всем активным ключам.</p>' +
+      '<input class="inp" id="ai-models" value="' + e(models.join(', ')) + '" ' +
+        'placeholder="gemini-flash-latest, gemini-flash-lite-latest, gemini-pro-latest">' +
+      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">' +
+        '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.saveAiModels()">' +
+          icon('check', 15) + 'Сохранить модели</button>' +
+        '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.clearAiModels()">Сбросить</button>' +
+        '<span class="small muted">' + e(hint) + '</span>' +
+      '</div>' +
+    '</div>';
   }
 
   /* ───────────────────────── системные промты ───────────────────────── */
@@ -17452,7 +17478,13 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     load('users', () => SH.api.adminUsers().then((r) => r.users || []));
     load('feedEvents', () => SH.api.adminFeedEvents().then((r) => r.events || []));
     load('moderation', () => SH.api.adminModeration().then((r) => r.posts || []));
-    load('aiKeys', () => SH.api.adminAiKeys().then((r) => { cache.envKeys = r.envKeys || 0; return r.keys || []; }));
+    load('aiKeys', () => SH.api.adminAiKeys().then((r) => {
+      cache.envKeys = r.envKeys || 0;
+      cache.aiModels = r.models || [];
+      cache.envModels = r.envModels || [];
+      cache.defaultModel = r.defaultModel || 'gemini-flash-latest';
+      return r.keys || [];
+    }));
     load('prompts', () => SH.api.adminPrompts().then((r) => r.prompts || []));
     load('audit', () => SH.api.adminAudit().then((r) => r.log || []));
     load('orgs', () => SH.api.adminOrgs().then((r) => r.orgs || []));
@@ -17553,6 +17585,26 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       feTagsDraft.splice(Number(i) || 0, 1);
       const box = document.querySelector('#fe-tags');
       if (box) box.outerHTML = feChips();
+    },
+    saveAiModels() {
+      const inp = document.querySelector('#ai-models');
+      const models = inp ? inp.value : '';
+      SH.api.adminAiModelsSave(models)
+        .then((r) => {
+          cache.aiModels = r.models || [];
+          ui.toast(cache.aiModels.length ? 'Модели сохранены: ' + cache.aiModels.join(' → ') : 'Список очищен — работает модель по умолчанию');
+          SH.app.render();
+        })
+        .catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    clearAiModels() {
+      SH.api.adminAiModelsSave('')
+        .then((r) => {
+          cache.aiModels = r.models || [];
+          ui.toast('Список очищен — работает модель по умолчанию');
+          SH.app.render();
+        })
+        .catch((err) => ui.toast('Не получилось: ' + err.message));
     },
     saveFeedEvent() {
       const val = (id) => { const el = document.querySelector('#' + id); return el ? el.value.trim() : ''; };
