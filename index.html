@@ -8914,7 +8914,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     /* ── ИИ через воркер (с откатом на локальный режим в SH.ai) ── */
     async ask(payload) {
       const body = typeof payload === 'string' ? { prompt: payload } : (payload || {});
-      const data = await this.request('POST', '/ai', body, 25000);
+      // модели перебираются последовательно: даём время на 2–3 попытки
+      const data = await this.request('POST', '/ai', body, 60000);
       if (!data || !data.text) throw new Error('пустой ответ модели');
       return data.text;
     }

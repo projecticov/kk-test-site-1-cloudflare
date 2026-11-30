@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-11-30 18:38 · d1056a62
+   Сборка: 2026-11-30 18:42 · d2c4cc8a
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-11-30 18:38 · d1056a62';
+const BUILD = '2026-11-30 18:42 · d2c4cc8a';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -1616,6 +1616,7 @@ async function bootstrap(env, origin, me) {
 
 /* ───────────────────────── Gemini ───────────────────────── */
 
+const AI_ATTEMPT_TIMEOUT_MS = 20000;   // одна модель/ключ: дольше — считаем «не ответила»
 const DEFAULT_AI_MODEL = 'gemini-flash-latest';  // актуальное имя: старые gemini-2.0-flash у Google отключены
 
 /* Порядок моделей задаёт админ: сначала первая, при ошибке/лимите — следующая.
@@ -1678,7 +1679,11 @@ async function callGemini(env, prompt, model, keyOverride, endpointOverride) {
       }
 
       try {
-        const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+        // одна попытка не должна висеть: иначе фолбэк не успевает дойти до рабочей модели
+        const signal = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout)
+          ? AbortSignal.timeout(AI_ATTEMPT_TIMEOUT_MS)
+          : undefined;
+        const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal });
         const raw = await res.text();
         const fail = (why) => {
           errors.push(chosen + ' ключ #' + (i + 1) + ': ' + why);
