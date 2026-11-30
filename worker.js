@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-11-30 19:34 · bd67a07d
+   Сборка: 2026-11-30 20:58 · 8af1e0e0
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-11-30 19:34 · bd67a07d';
+const BUILD = '2026-11-30 20:58 · 8af1e0e0';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -449,7 +449,16 @@ const TABLES = [
     apply_url text, cover_image text, status text default 'draft', extra_details text,
     organizer text, priority integer default 0, views integer default 0, applicants integer default 0,
     created_by text, created_at text, updated_at text)`,
-  `create table if not exists meta (key text primary key, value text)`
+  `create table if not exists meta (key text primary key, value text)`,
+  /* v1.30: стикер-паки. atlas — картинка-сетка (dataURL), items — JSON описаний */
+  `create table if not exists sticker_packs (
+    id text primary key, owner_id text, title text, emoji text, atlas text,
+    items text default '[]', cols integer default 4, rows integer default 1,
+    system integer default 0, created_at text)`,
+  /* v1.32: уведомления (в т.ч. таргет по профилю) */
+  `create table if not exists notifications (
+    id text primary key, user_id text, kind text default 'event', title text,
+    body text, link text, read integer default 0, created_at text)`
 ];
 
 const COLUMNS = [
@@ -461,6 +470,10 @@ const COLUMNS = [
   ['chats', 'kind', "text default 'group'"],
   ['ai_keys', 'endpoint', 'text'], ['ai_keys', 'last_response', 'text'],
   ['ai_keys', 'models', 'text'],
+  /* v1.30 / v1.32 */
+  ['messages', 'kind', "text default 'text'"], ['messages', 'payload', 'text'],
+  ['feed_events', 'org_id', 'text'], ['feed_events', 'pinned_until', 'text'],
+  ['feed_events', 'promo_days', 'integer default 0'],
   ['users', 'org_id', 'text'],
   ['organizations', 'note', 'text'], ['organizations', 'status', "text default 'active'"],
   ['feed_events', 'organizer', 'text'], ['feed_events', 'priority', 'integer default 0'],
@@ -1978,11 +1991,13 @@ async function api(request, env, url, origin) {
     status: r.status || 'draft', extraDetails: r.extra_details || '',
     organizer: r.organizer || '', priority: r.priority || 0,
     views: r.views || 0, applicants: r.applicants || 0,
+    orgId: r.org_id || '', pinnedUntil: r.pinned_until || '', promoDays: r.promo_days || 0,
     createdAt: r.created_at, updatedAt: r.updated_at
   });
 
   if (path === '/feed-events' && method === 'GET') {
-    const rows = await db.prepare("select * from feed_events where status='published' order by case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc, created_at desc limit 200").all();
+    /* v1.32: закреплённые (priority) события идут первыми, дальше — по дедлайну */
+    const rows = await db.prepare("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc, created_at desc limit 200").all();
     return json({ ok: true, events: (rows.results || []).map(feOut) }, 200, origin);
   }
 
@@ -5195,6 +5210,375 @@ async function api(request, env, url, origin) {
       .bind(u.name, u.grade, u.school, u.city, col, av, K(u.skills), K(u.interests), pf, m[1]).run();
     return json({ ok: true }, 200, origin);
   }
+
+  /* ═══════════════ v1.29.0 — ИИ в групповых чатах ═══════════════
+     Режимы: summary (саммари переписки), tasks (шаги для роадмапа),
+     ask (вопрос по контексту чата). Ответ сохраняется сообщением
+     с attachment.kind='ai', поэтому его видят все участники. */
+
+  function aiChatPrompt(mode, chatTitle, lines, question) {
+    const head = 'Ты — ИИ-ассистент Student Hub, школьной платформы с роадмапами поступления. ' +
+      'Говоришь по-русски, коротко, по делу, без вступлений и без markdown-таблиц.';
+    const ctx = 'Чат «' + chatTitle + '». Последние сообщения:\n' + lines.join('\n');
+    if (mode === 'summary') {
+      return head + '\n\n' + ctx + '\n\nСделай краткое саммари переписки: 4–8 коротких пунктов — ' +
+        'о чём договорились, кто что взял сделать, какие сроки прозвучали. Каждый пункт с новой строки, ' +
+        'начиная с «— ». Если о сроках не говорили — не выдумывай.';
+    }
+    if (mode === 'tasks') {
+      return head + '\n\n' + ctx + '\n\nВыдели конкретные задачи для общего роадмапа проекта. ' +
+        'Верни ТОЛЬКО список, каждая строка в формате «Название задачи | YYYY-MM-DD» (если срок не звучал — ' +
+        'оставь только название). От 2 до 6 строк, без нумерации, без пояснений, без пустых строк.';
+    }
+    return head + '\n\n' + ctx + '\n\nВопрос участника: ' + (question || 'Что важно не забыть по этому проекту?') +
+      '\nОтветь по существу, опираясь на переписку. Максимум 6 предложений.';
+  }
+
+  async function chatContextLines(chatId, limit) {
+    const rows = await db.prepare(
+      'select m.text, m.author_id, m.created_at, u.name from messages m left join users u on u.id=m.author_id ' +
+      'where m.chat_id=? and coalesce(m.text,\'\')!=\'\' order by m.created_at desc limit ?'
+    ).bind(chatId, Math.min(60, Math.max(5, Number(limit) || 40))).all();
+    return (rows.results || []).reverse().map((r) =>
+      (r.name || 'Участник') + ': ' + String(r.text || '').replace(/\s+/g, ' ').slice(0, 300));
+  }
+
+  function parseTaskLines(text) {
+    return String(text || '').split('\n').map((l) => l.replace(/^[\s\-—•*\d.]+/, '').trim())
+      .filter((l) => l.length > 2 && l.length < 160)
+      .slice(0, 6)
+      .map((line) => {
+        const parts = line.split('|');
+        const title = String(parts[0] || '').trim().slice(0, 140);
+        const dm = String(parts[1] || '').match(/\d{4}-\d{2}-\d{2}/);
+        return { title, date: dm ? dm[0] : '' };
+      })
+      .filter((t) => t.title);
+  }
+
+  m = path.match(/^\/chats\/([^/]+)\/ai$/);
+  if (m && method === 'POST') {
+    if (!me) return notAuth();
+    const member = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(m[1], me.id).first();
+    if (!member) return json({ ok: false, error: 'Нет доступа к чату' }, 403, origin);
+    const chatRow = await db.prepare('select id,title from chats where id=?').bind(m[1]).first();
+    const mode = ['summary', 'tasks', 'ask'].includes(str(body.mode, 20)) ? str(body.mode, 20) : 'summary';
+    const lines = await chatContextLines(m[1], body.limit);
+    if (lines.length < 2) {
+      return json({ ok: false, error: 'В чате слишком мало сообщений для анализа' }, 400, origin);
+    }
+    let res;
+    try {
+      res = await callGemini(env, aiChatPrompt(mode, chatRow ? chatRow.title : 'Команда', lines, str(body.prompt, 600)));
+    } catch (e) {
+      return json({ ok: false, error: 'ИИ не ответил: ' + String(e && e.message || e).slice(0, 160) }, 502, origin);
+    }
+    const answer = String(res && res.text || '').trim();
+    if (!answer) return json({ ok: false, error: 'ИИ вернул пустой ответ' }, 502, origin);
+    const mid = uid('m');
+    const at = nowISO();
+    const att = JSON.stringify({ kind: 'ai', mode, model: res.model || '', askedBy: me.id });
+    await db.prepare('insert into messages (id,chat_id,author_id,text,attachment,created_at) values (?,?,?,?,?,?)')
+      .bind(mid, m[1], me.id, answer.slice(0, 3000), att, at).run();
+    await db.prepare('update chats set last_at=? where id=?').bind(at, m[1]).run();
+    await audit(env, me.id, 'ai.chat.' + mode, m[1], answer.slice(0, 80));
+    return json({
+      ok: true, messageId: mid, at, text: answer.slice(0, 3000),
+      model: res.model || '', mode,
+      tasks: mode === 'tasks' ? parseTaskLines(answer) : []
+    }, 200, origin);
+  }
+
+  /* ═══════════════ v1.30.0 — стикеры и гифки ═══════════════ */
+
+  const SYSTEM_PACKS = [
+    { id: 'sp_system_faces', title: 'kk. Эмоции', emoji: '😀', items: [
+      { e: '😀', label: 'улыбка' }, { e: '😎', label: 'уверенность' }, { e: '🤔', label: 'думаю' },
+      { e: '🔥', label: 'жара' }, { e: '👏', label: 'молодец' }, { e: '💪', label: 'сила' },
+      { e: '🎯', label: 'в цель' }, { e: '😴', label: 'сплю' }] },
+    { id: 'sp_system_study', title: 'kk. Учёба', emoji: '📚', items: [
+      { e: '📚', label: 'учёба' }, { e: '✍️', label: 'конспект' }, { e: '🧪', label: 'эксперимент' },
+      { e: '🏆', label: 'победа' }, { e: '🚀', label: 'погнали' }, { e: '⏰', label: 'дедлайн' },
+      { e: '💡', label: 'идея' }, { e: '✅', label: 'сделано' }] }
+  ];
+
+  async function ensureSystemPacks() {
+    for (const p of SYSTEM_PACKS) {
+      const row = await db.prepare('select id from sticker_packs where id=?').bind(p.id).first();
+      if (!row) {
+        await db.prepare('insert into sticker_packs (id,owner_id,title,emoji,atlas,items,cols,rows,system,created_at) values (?,?,?,?,?,?,?,?,?,?)')
+          .bind(p.id, null, p.title, p.emoji, null, JSON.stringify(p.items), 4, 2, 1, nowISO()).run();
+      }
+    }
+  }
+
+  const packOut = (r) => ({
+    id: r.id, title: r.title || 'Пак', emoji: r.emoji || '🙂', atlas: r.atlas || '',
+    items: P(r.items, []), cols: r.cols || 4, rows: r.rows || 1,
+    system: !!r.system, mine: me ? r.owner_id === me.id : false,
+    ownerId: r.owner_id || '', createdAt: r.created_at
+  });
+
+  if (path === '/stickers' && method === 'GET') {
+    if (!me) return notAuth();
+    await ensureSystemPacks();
+    const rows = await db.prepare(
+      'select * from sticker_packs where system=1 or owner_id=? order by system desc, created_at desc limit 40'
+    ).bind(me.id).all();
+    return json({ ok: true, packs: (rows.results || []).map(packOut) }, 200, origin);
+  }
+
+  if (path === '/stickers' && method === 'POST') {
+    if (!me) return notAuth();
+    const title = str(body.title, 40).trim() || 'Мой пак';
+    const items = Array.isArray(body.items) ? body.items.slice(0, 60) : [];
+    const atlas = typeof body.atlas === 'string' ? body.atlas : '';
+    if (!items.length && !atlas) return json({ ok: false, error: 'Добавьте стикеры или картинку-атлас' }, 400, origin);
+    if (atlas && atlas.length > 480000) return json({ ok: false, error: 'Картинка слишком большая (макс ~350 КБ)' }, 400, origin);
+    const cols = Math.min(12, Math.max(1, Number(body.cols) || 4));
+    const rowsN = Math.min(12, Math.max(1, Number(body.rows) || Math.ceil(items.length / cols) || 1));
+    const id = uid('sp');
+    await db.prepare('insert into sticker_packs (id,owner_id,title,emoji,atlas,items,cols,rows,system,created_at) values (?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, me.id, title, str(body.emoji, 8) || (items[0] && items[0].e) || '🙂', atlas || null,
+        JSON.stringify(items.map((it) => ({ e: str(it && it.e, 8), label: str(it && it.label, 40) }))),
+        cols, rowsN, 0, nowISO()).run();
+    await audit(env, me.id, 'sticker.pack.add', id, title);
+    return json({ ok: true, id }, 201, origin);
+  }
+
+  m = path.match(/^\/stickers\/([^/]+)$/);
+  if (m && method === 'DELETE') {
+    if (!me) return notAuth();
+    const row = await db.prepare('select * from sticker_packs where id=?').bind(m[1]).first();
+    if (!row) return json({ ok: false, error: 'Пак не найден' }, 404, origin);
+    if (row.system) return json({ ok: false, error: 'Системный пак удалить нельзя' }, 403, origin);
+    if (row.owner_id !== me.id && me.role !== 'root' && me.role !== 'admin') {
+      return json({ ok: false, error: 'Чужой пак' }, 403, origin);
+    }
+    await db.prepare('delete from sticker_packs where id=?').bind(m[1]).run();
+    return json({ ok: true }, 200, origin);
+  }
+
+  /* ═══════════════ v1.31.0 — организации как авторы ═══════════════ */
+
+  m = path.match(/^\/orgs\/([^/]+)$/);
+  if (m && method === 'GET') {
+    const row = await db.prepare('select * from organizations where id=?').bind(m[1]).first();
+    if (!row) return json({ ok: false, error: 'Организация не найдена' }, 404, origin);
+    const [evRows, mentorRows, postRows] = await Promise.all([
+      db.prepare("select * from feed_events where status='published' and (org_id=? or lower(organizer)=lower(?)) order by priority desc, created_at desc limit 60")
+        .bind(row.id, row.name || '').all(),
+      db.prepare("select id,name,avatar,color,position from users where org_id=? and coalesce(org_role,'')='mentor' limit 12").bind(row.id).all(),
+      db.prepare("select * from feed_events where org_id=? order by created_at desc limit 60").bind(row.id).all()
+    ]);
+    const events = (evRows.results || []).map(feOut);
+    const mine = (postRows.results || []).map(feOut);
+    return json({
+      ok: true,
+      org: { id: row.id, name: row.name, plan: row.plan || 'agency', city: row.city || '',
+             contact: row.contact || '', status: row.status || 'active', note: row.note || '',
+             createdAt: row.created_at },
+      events,
+      all: mine,
+      mentors: (mentorRows.results || []).map((u) => ({ id: u.id, name: u.name, avatar: u.avatar, color: u.color, position: u.position })),
+      stats: {
+        published: events.length, drafts: mine.filter((e) => e.status !== 'published').length,
+        views: events.reduce((s, e) => s + (e.views || 0), 0),
+        applicants: events.reduce((s, e) => s + (e.applicants || 0), 0)
+      }
+    }, 200, origin);
+  }
+
+  if (path === '/org/feed-events' && method === 'GET') {
+    const g = orgGuard(false); if (g) return g;
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const rows = await db.prepare('select * from feed_events where org_id=? order by coalesce(updated_at, created_at) desc limit 200')
+      .bind(org.id).all();
+    return json({ ok: true, org: { id: org.id, name: org.name }, events: (rows.results || []).map(feOut) }, 200, origin);
+  }
+
+  if (path === '/org/feed-events' && method === 'POST') {
+    const g = orgGuard(true); if (g) return g;   // публиковать может админ организации, не ментор
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const title = str(body.title, 70).trim();
+    const category = str(body.category, 40).trim();
+    if (!title) return json({ ok: false, error: 'Укажите название' }, 400, origin);
+    if (!FE_CATS.includes(category)) return json({ ok: false, error: 'Выберите категорию из списка' }, 400, origin);
+    const status = ['draft', 'published'].includes(str(body.status, 20)) ? str(body.status, 20) : 'draft';
+    const id = uid('fe');
+    await db.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at,org_id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, title, category, JSON.stringify(feTags(body.subTags)), str(body.shortPitch, 140),
+        str(body.description, 4000), str(body.format, 20), str(body.location, 120),
+        str(body.eligibilityGrade, 60), str(body.eligibilityNotes, 300), str(body.cost, 20),
+        str(body.priceDetails, 120), str(body.deadline, 40), str(body.eventDates, 60),
+        str(body.benefits, 300), str(body.prestigeTier, 20), str(body.applyUrl, 400),
+        str(body.coverImage, 400), status, str(body.extraDetails, 600), org.name,
+        0, 0, 0, me.id, nowISO(), nowISO(), org.id).run();
+    await audit(env, me.id, 'org.feedevent.add', id, title);
+    return json({ ok: true, id }, 201, origin);
+  }
+
+  m = path.match(/^\/org\/feed-events\/([^/]+)(\/promote)?$/);
+  if (m) {
+    const g = orgGuard(false); if (g) return g;
+    const org = await myOrgRow();
+    const row = await db.prepare('select * from feed_events where id=?').bind(m[1]).first();
+    if (!row || !org || row.org_id !== org.id) return json({ ok: false, error: 'Пост не найден' }, 404, origin);
+
+    if (m[2] && method === 'POST') {
+      if (!isOrgAdmin()) return json({ ok: false, error: 'Продвигать может админ организации' }, 403, origin);
+      const days = Math.min(30, Math.max(1, Number(body.days) || 7));
+      const until = new Date(Date.now() + days * 86400000).toISOString();
+      await db.prepare('update feed_events set priority=?, pinned_until=?, promo_days=?, updated_at=? where id=?')
+        .bind(Math.max(100, row.priority || 0), until, days, nowISO(), m[1]).run();
+      await audit(env, me.id, 'org.feedevent.promote', m[1], row.title + ' · ' + days + ' дн.');
+      return json({ ok: true, priority: Math.max(100, row.priority || 0), pinnedUntil: until, days, free: true }, 200, origin);
+    }
+    if (method === 'PATCH') {
+      if (!isOrgAdmin()) return json({ ok: false, error: 'Менять пост может админ организации' }, 403, origin);
+      const F = {
+        title: [str(body.title, 70).trim(), 'title'], category: [str(body.category, 40), 'category'],
+        shortPitch: [str(body.shortPitch, 140), 'short_pitch'], description: [str(body.description, 4000), 'description'],
+        format: [str(body.format, 20), 'format'], location: [str(body.location, 120), 'location'],
+        eligibilityGrade: [str(body.eligibilityGrade, 60), 'eligibility_grade'],
+        cost: [str(body.cost, 20), 'cost'], deadline: [str(body.deadline, 40), 'deadline'],
+        applyUrl: [str(body.applyUrl, 400), 'apply_url'], status: [str(body.status, 20), 'status'],
+        organizer: [str(body.organizer, 120) || org.name, 'organizer']
+      };
+      for (const key of Object.keys(F)) {
+        if (body[key] === undefined) continue;
+        if (key === 'title' && !F.title[0]) return json({ ok: false, error: 'Укажите название' }, 400, origin);
+        if (key === 'category' && !FE_CATS.includes(F.category[0])) return json({ ok: false, error: 'Категория из списка' }, 400, origin);
+        await db.prepare('update feed_events set ' + F[key][1] + '=?, updated_at=? where id=?')
+          .bind(F[key][0], nowISO(), m[1]).run();
+      }
+      if (body.subTags !== undefined) {
+        await db.prepare('update feed_events set sub_tags=?, updated_at=? where id=?')
+          .bind(JSON.stringify(feTags(body.subTags)), nowISO(), m[1]).run();
+      }
+      await audit(env, me.id, 'org.feedevent.edit', m[1], row.title);
+      return json({ ok: true }, 200, origin);
+    }
+    if (method === 'DELETE') {
+      if (!isOrgAdmin()) return json({ ok: false, error: 'Удалять пост может админ организации' }, 403, origin);
+      await db.prepare('delete from feed_events where id=?').bind(m[1]).run();
+      await audit(env, me.id, 'org.feedevent.del', m[1], row.title);
+      return json({ ok: true }, 200, origin);
+    }
+  }
+
+  /* ═══════════════ v1.32.0 — аналитика, продвижение, таргет-уведомления ═══════════════ */
+
+  if (path === '/org/analytics' && method === 'GET') {
+    const g = orgGuard(false); if (g) return g;
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const rows = await db.prepare('select * from feed_events where org_id=? order by coalesce(updated_at,created_at) desc limit 100')
+      .bind(org.id).all();
+    const list = rows.results || [];
+    const students = await db.prepare("select id, skills, interests, grade from users where role='student' limit 2000").all();
+    const srows = students.results || [];
+    const total = srows.length || 1;
+    const events = list.map((r) => {
+      const tags = (function () { try { return JSON.parse(r.sub_tags || '[]'); } catch (e) { return []; } })().map((t) => String(t).toLowerCase());
+      let audience = 0;
+      srows.forEach((s) => {
+        let own = [];
+        try { own = JSON.parse(s.skills || '[]').concat(JSON.parse(s.interests || '[]')); } catch (e) { own = []; }
+        const hit = own.some((t) => tags.some((x) => x && (String(t).toLowerCase().includes(x) || x.includes(String(t).toLowerCase()))));
+        if (hit) audience += 1;
+      });
+      const views = r.views || 0;
+      const applicants = r.applicants || 0;
+      return {
+        id: r.id, title: r.title, status: r.status, views, applicants,
+        saved: 0, priority: r.priority || 0, pinnedUntil: r.pinned_until || '',
+        audience, audiencePct: Math.round((100 * audience) / total),
+        applyRate: views ? Math.round((1000 * applicants) / views) / 10 : 0,
+        /* цена «за ЦА»: базовая ставка 16 ₸ за контакт, минимум 2 000 ₸ */
+        pricePerContact: 16,
+        price: Math.max(2000, Math.round((audience * 16) / 100) * 100)
+      };
+    });
+    return json({
+      ok: true, org: { id: org.id, name: org.name, plan: org.plan || 'agency' },
+      totals: {
+        posts: events.length, published: events.filter((e) => e.status === 'published').length,
+        views: events.reduce((s, e) => s + e.views, 0),
+        applicants: events.reduce((s, e) => s + e.applicants, 0),
+        audienceSum: events.reduce((s, e) => s + e.audience, 0),
+        students: srows.length,
+        freeUntil: 'бета — продвижение бесплатное'
+      },
+      events
+    }, 200, origin);
+  }
+
+  m = path.match(/^\/feed-events\/([^/]+)\/view$/);
+  if (m && method === 'POST') {
+    await db.prepare('update feed_events set views=coalesce(views,0)+1 where id=?').bind(m[1]).run();
+    return json({ ok: true }, 200, origin);
+  }
+
+  /* таргет-рассылка: считаем заинтересованных по тегам профиля и кладём уведомления */
+  m = path.match(/^\/feed-events\/([^/]+)\/notify$/);
+  if (m && method === 'POST') {
+    if (!me || !isOrgAdmin()) return json({ ok: false, error: 'Нужны права организации' }, 403, origin);
+    const ev = await db.prepare('select * from feed_events where id=?').bind(m[1]).first();
+    if (!ev) return json({ ok: false, error: 'Мероприятие не найдено' }, 404, origin);
+    if (me.role !== 'root' && me.role !== 'admin' && ev.org_id && ev.org_id !== me.orgId) {
+      return json({ ok: false, error: 'Чужое мероприятие' }, 403, origin);
+    }
+    let tags = [];
+    try { tags = JSON.parse(ev.sub_tags || '[]').map((t) => String(t).toLowerCase()); } catch (e) { tags = []; }
+    const dryRun = !!body.dryRun;
+    const users = await db.prepare("select id, name, skills, interests from users where role='student' and coalesce(blocked,0)=0 limit 3000").all();
+    const targets = (users.results || []).filter((u) => {
+      let own = [];
+      try { own = JSON.parse(u.skills || '[]').concat(JSON.parse(u.interests || '[]')); } catch (e) { own = []; }
+      if (!tags.length) return true;
+      return own.some((t) => tags.some((x) => x && (String(t).toLowerCase().includes(x) || x.includes(String(t).toLowerCase()))));
+    });
+    if (!dryRun) {
+      const link = '#/event/' + ev.id;
+      const title = ev.title;
+      const bodyText = (ev.organizer ? ev.organizer + ' проводит: ' : '') + (ev.short_pitch || 'новое мероприятие по твоим интересам');
+      for (const u of targets.slice(0, 300)) {
+        await db.prepare('insert into notifications (id,user_id,kind,title,body,link,read,created_at) values (?,?,?,?,?,?,0,?)')
+          .bind(uid('nt'), u.id, 'event', str(title, 120), str(bodyText, 200), link, nowISO()).run();
+      }
+      await audit(env, me.id, 'feed.notify', ev.id, targets.length + ' адресатов');
+    }
+    return json({ ok: true, dryRun, audience: targets.length, samples: targets.slice(0, 5).map((u) => u.name) }, 200, origin);
+  }
+
+  if (path === '/me/notifications' && method === 'GET') {
+    if (!me) return notAuth();
+    const rows = await db.prepare('select * from notifications where user_id=? order by created_at desc limit 50')
+      .bind(me.id).all();
+    const list = rows.results || [];
+    return json({
+      ok: true, unread: list.filter((n) => !n.read).length,
+      items: list.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link, read: !!n.read, createdAt: n.created_at }))
+    }, 200, origin);
+  }
+
+  if (path === '/me/notifications' && method === 'DELETE') {
+    if (!me) return notAuth();
+    if (body.id) await db.prepare('delete from notifications where id=? and user_id=?').bind(String(body.id), me.id).run();
+    else await db.prepare('delete from notifications where user_id=?').bind(me.id).run();
+    return json({ ok: true }, 200, origin);
+  }
+
+  if (path === '/me/notifications/read' && method === 'POST') {
+    if (!me) return notAuth();
+    if (body.id) await db.prepare('update notifications set read=1 where id=? and user_id=?').bind(String(body.id), me.id).run();
+    else await db.prepare('update notifications set read=1 where user_id=?').bind(me.id).run();
+    return json({ ok: true }, 200, origin);
+  }
+
 
   return json({ ok: false, error: 'Неизвестный эндпоинт', path }, 404, origin);
 }

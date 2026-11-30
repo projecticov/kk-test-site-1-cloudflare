@@ -8084,6 +8084,79 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   font-weight: 800;
 }
 
+/* ═══════════════ v1.29: ИИ-панель в чате ═══════════════ */
+.tg-ai-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;background:#f6f8ff;border-top:1px solid var(--line,#E6E8F1);overflow-x:auto}
+.tg-ai-bar__lbl{font-size:12px;font-weight:800;color:#3e6cf4;white-space:nowrap}
+.tg-ai-bar .btn{white-space:nowrap}
+.tg-att-ai{background:linear-gradient(135deg,#eef3ff,#f7f4ff);border:1px solid #dbe3fb;border-radius:14px;padding:10px 12px;margin:2px 0 6px}
+.tg-att-ai__head{font-size:12px;font-weight:800;color:#3e6cf4;margin-bottom:6px}
+.tg-att-ai__model{font-weight:600;color:#8d93ab;font-size:11px}
+.tg-att-ai__tasks{display:flex;flex-direction:column;gap:6px}
+.tg-ai-task{text-align:left;background:#fff;border:1px solid #dbe3fb;border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:650;color:#111427;cursor:pointer}
+.tg-ai-task:hover{background:#eef3ff}
+
+/* ═══════════════ v1.30: стикеры и гифки ═══════════════ */
+.tg-stickers__acts{display:flex;gap:10px;align-items:center}
+.tg-pack-row{margin:10px 0 4px;width:100%}
+.tg-pack-title{font-size:11.5px;font-weight:800;color:#8087a0;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
+.tg-pack-grid{display:flex;flex-wrap:wrap;gap:8px}
+.tg-sticker-pick--emoji{font-size:30px;line-height:1;width:52px;height:52px;border-radius:14px;background:#fff;border:1px solid var(--line,#E6E8F1);display:grid;place-items:center;cursor:pointer}
+.tg-sticker-pick--emoji:hover{background:#f2f6ff}
+.tg-sticker-pick--sprite{width:52px;height:52px;border-radius:14px;border:1px solid var(--line,#E6E8F1);background-repeat:no-repeat;background-color:#fff;cursor:pointer}
+.tg-emoji-sticker{font-size:96px;line-height:1;filter:drop-shadow(0 6px 14px rgba(17,20,39,.18))}
+.tg-sprite{background-repeat:no-repeat;border-radius:16px}
+.tg-att-gif img{max-width:220px;border-radius:14px;display:block}
+.tg-gif-bar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid var(--line,#E6E8F1);background:#fbfcff}
+
+/* ═══════════════ v1.31: страница организации ═══════════════ */
+.orgp-wrap{max-width:900px;margin:0 auto;padding:18px 16px 90px}
+.orgp-hero{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:22px;padding:18px;box-shadow:0 8px 24px rgba(17,20,39,.06)}
+.orgp-av{width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#111427,#3e6cf4);color:#fff;display:grid;place-items:center;font-weight:800;font-size:22px;flex:0 0 auto}
+.orgp-hero__body{flex:1 1 240px;min-width:0}
+.orgp-name{margin:0 0 4px;font-size:22px;letter-spacing:-.4px}
+.orgp-sub{font-size:13px;color:#8087a0}
+.orgp-note{margin:8px 0 0;font-size:13.5px;color:#4a5068}
+.orgp-stats{display:flex;gap:18px;margin-top:10px;flex-wrap:wrap}
+.orgp-stat{display:flex;flex-direction:column}
+.orgp-stat b{font-size:18px}
+.orgp-stat span{font-size:11.5px;color:#8087a0;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+.orgp-actions{display:flex;gap:8px;flex-wrap:wrap}
+.orgp-sec{margin-top:22px}
+.orgp-sec__head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.orgp-sec__head h2{margin:0;font-size:16px;letter-spacing:-.2px}
+.orgp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.orgp-ev{text-align:left;background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:16px;padding:13px 14px;cursor:pointer;transition:border-color .15s ease,transform .06s ease}
+.orgp-ev:hover{border-color:#c9d4ee}
+.orgp-ev:active{transform:translateY(1px)}
+.orgp-ev__cat{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#3e6cf4;margin-bottom:5px}
+.orgp-ev__title{font-weight:750;font-size:14.5px;line-height:1.3;margin-bottom:4px}
+.orgp-ev__pitch{font-size:12.5px;color:#4a5068;margin-bottom:6px}
+.orgp-ev__meta{display:flex;gap:6px;font-size:11.5px;color:#8087a0}
+.orgp-mentors{display:flex;gap:10px;flex-wrap:wrap}
+.orgp-mentor{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:16px;padding:10px 12px;min-width:190px}
+
+/* ═══════════════ v1.32: кабинет «Посты и реклама» ═══════════════ */
+.orgp-cab-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.orgp-h1{margin:0 0 4px;font-size:24px;letter-spacing:-.5px}
+.orgp-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0 18px}
+.orgp-kpi__cell{background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.orgp-kpi__cell b{font-size:20px;letter-spacing:-.4px}
+.orgp-kpi__cell span{font-size:11.5px;color:#8087a0;font-weight:700}
+.orgp-kpi__cell--note{background:#f2f8ff}
+.orgp-post{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:18px;padding:14px 16px;margin-bottom:10px}
+.orgp-post__main{flex:1 1 260px;min-width:0}
+.orgp-post__title{font-weight:750;font-size:15px;margin-bottom:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.orgp-post__nums{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:#4a5068}
+.orgp-post__acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.orgp-chip{font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 8px;border:1px solid #dfe4f2;color:#4a5068;background:#f7f9ff}
+.orgp-chip--ok{color:#0f9f6e;border-color:#cdeadf;background:#e6f7f0}
+.orgp-chip--pin{color:#3e6cf4;border-color:#d7e2fd;background:#eef3ff}
+
+/* уведомления в профиле */
+.pf-notif{background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:14px;padding:11px 13px;margin-bottom:8px;cursor:pointer}
+.pf-notif--new{border-color:#c9d9fb;background:#f5f9ff}
+.pf-notif__title{font-weight:750;font-size:13.5px;margin-bottom:2px}
+
 </style>
 </head>
 <body>
@@ -8755,6 +8828,34 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     orgTagGroupDel(id) { return this.request('DELETE', '/api/org/tag-groups/' + encodeURIComponent(id)); },
     orgTagGroupSet(id, tags) { return this.request('PATCH', '/api/org/tag-groups/' + encodeURIComponent(id), { tags: tags }); },
     feedEvents() { return this.request('GET', '/api/feed-events'); },
+
+    /* ── v1.29: ИИ в чатах ── */
+    chatAi(chatId, payload) {
+      return this.request('POST', '/api/chats/' + encodeURIComponent(chatId) + '/ai', payload || {}, 60000);
+    },
+
+    /* ── v1.30: стикеры и гифки ── */
+    stickerPacks() { return this.request('GET', '/api/stickers'); },
+    addStickerPack(payload) { return this.request('POST', '/api/stickers', payload, 30000); },
+    deleteStickerPack(id) { return this.request('DELETE', '/api/stickers/' + encodeURIComponent(id)); },
+
+    /* ── v1.31: организации как авторы ── */
+    orgPublic(id) { return this.request('GET', '/api/orgs/' + encodeURIComponent(id)); },
+    orgFeedEvents() { return this.request('GET', '/api/org/feed-events'); },
+    orgFeedEventAdd(payload) { return this.request('POST', '/api/org/feed-events', payload, 30000); },
+    orgFeedEventEdit(id, patch) { return this.request('PATCH', '/api/org/feed-events/' + encodeURIComponent(id), patch); },
+    orgFeedEventDelete(id) { return this.request('DELETE', '/api/org/feed-events/' + encodeURIComponent(id)); },
+
+    /* ── v1.32: продвижение, аналитика, уведомления ── */
+    orgPromote(id, days) { return this.request('POST', '/api/org/feed-events/' + encodeURIComponent(id) + '/promote', { days: days || 7 }); },
+    orgAnalytics() { return this.request('GET', '/api/org/analytics'); },
+    eventNotifyAudience(id, dryRun) {
+      return this.request('POST', '/api/feed-events/' + encodeURIComponent(id) + '/notify', { dryRun: !!dryRun }, 30000);
+    },
+    eventView(id) { return this.request('POST', '/api/feed-events/' + encodeURIComponent(id) + '/view', {}); },
+    notifications() { return this.request('GET', '/api/me/notifications'); },
+    notificationsRead(id) { return this.request('POST', '/api/me/notifications/read', id ? { id } : {}); },
+    addPlanItem(payload) { return this.request('POST', '/api/plan/items', payload, 20000); },
     adminFeedEvents() { return this.request('GET', '/api/admin/feed-events'); },
     adminFeedEventAdd(payload) { return this.request('POST', '/api/admin/feed-events', payload); },
     adminFeedEventSave(id, payload) { return this.request('PATCH', '/api/admin/feed-events/' + encodeURIComponent(id), payload); },
@@ -11345,6 +11446,10 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   function mountDetail(root, id) {
     // «Почему это тебе» подтягиваем у модели; локальное объяснение остаётся запасным
     actions.explainRemote(id);
+    // v1.32: считаем просмотры карточки — из них складывается аналитика организации
+    if (SH.api && SH.api.eventView) {
+      SH.api.eventView(id).catch(() => {});
+    }
   }
 
   SH.views = SH.views || {};
@@ -13507,8 +13612,38 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     return ui.fullDateTime(isoStr);
   }
 
+  /* ── v1.30: паки стикеров с сервера (системные + свои) ── */
+  let stickerPacks = null;
+  let stickerPacksLoading = false;
+  let stickerErr = '';
+  let gifOpen = false;
+
+  function loadStickerPacks(force) {
+    if (stickerPacksLoading) return Promise.resolve(stickerPacks);
+    if (stickerPacks && !force) return Promise.resolve(stickerPacks);
+    if (!SH.api || !SH.api.enabled()) { stickerPacks = []; return Promise.resolve([]); }
+    stickerPacksLoading = true;
+    return SH.api.stickerPacks()
+      .then((d) => {
+        stickerPacks = (d && d.packs) || [];
+        stickerErr = '';
+        stickerPacksLoading = false;
+        if (SH.app) SH.app.render();
+        return stickerPacks;
+      })
+      .catch((err) => {
+        stickerPacksLoading = false;
+        stickerPacks = [];
+        stickerErr = (err && err.message) || 'Стикеры недоступны';
+        if (SH.app) SH.app.render();
+        return [];
+      });
+  }
+
   function attachmentPreviewText(att) {
     if (!att || typeof att !== 'object') return '';
+    if (att.kind === 'ai') return '🤖 ИИ · ' + (att.mode === 'tasks' ? 'задачи для роадмапа' : att.mode === 'ask' ? 'ответ на вопрос' : 'саммари переписки');
+    if (att.kind === 'gif') return '🎞 Гифка';
     if (att.kind === 'sticker') return '🎭 Стикер · ' + (att.label || '');
     if (att.kind === 'image') return '🖼 Фотография';
     if (att.kind === 'file') return '📎 ' + (att.name || 'Документ');
@@ -13707,19 +13842,60 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             : '<div class="tg-empty-pill">Пока нет сообщений — напишите или отправьте мем-стикер 👋</div>') +
         '</div>' +
 
+        (isGroup
+          ? '<div class="tg-ai-bar">' +
+              '<span class="tg-ai-bar__lbl">🤖 ИИ</span>' +
+              '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.aiRun(\'' + e(c.id) + '\',\'summary\')">Саммари</button>' +
+              '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.aiRun(\'' + e(c.id) + '\',\'tasks\')">Задачи в роадмап</button>' +
+              '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.aiAsk(\'' + e(c.id) + '\')">Спросить</button>' +
+            '</div>'
+          : '') +
+
         (stickerOpen
           ? '<div class="tg-stickers">' +
               '<div class="tg-stickers__head">' +
-                '<span>Стикеры · школьные мемы</span>' +
-                '<button class="link-btn small" onclick="SH.views.chats.toggleStickers()">Закрыть</button>' +
+                '<span>Стикеры' + (stickerErr ? ' · ' + e(stickerErr) : '') + '</span>' +
+                '<span class="tg-stickers__acts">' +
+                  '<button class="link-btn small" onclick="SH.views.chats.newPack()">+ Пак</button>' +
+                  '<button class="link-btn small" onclick="SH.views.chats.toggleGif()">GIF</button>' +
+                  '<button class="link-btn small" onclick="SH.views.chats.toggleStickers()">Закрыть</button>' +
+                '</span>' +
               '</div>' +
-              '<div class="tg-stickers__grid">' +
-                MEME_STICKERS.map((st) =>
-                  '<button class="tg-sticker-pick" onclick="SH.views.chats.sendSticker(\'' + e(c.id) + '\',\'' + st.id + '\')" title="' + e(st.top + ' ' + st.bot) + '">' +
-                    stickerSvg(st, 82) +
-                  '</button>'
-                ).join('') +
-              '</div>' +
+              (stickerPacksLoading
+                ? '<div class="tg-stickers__grid"><div class="small muted" style="padding:10px">Загружаю паки…</div></div>'
+                : '<div class="tg-stickers__grid">' +
+                    MEME_STICKERS.map((st) =>
+                      '<button class="tg-sticker-pick" onclick="SH.views.chats.sendSticker(\'' + e(c.id) + '\',\'' + st.id + '\')" title="' + e(st.top + ' ' + st.bot) + '">' +
+                        stickerSvg(st, 82) +
+                      '</button>'
+                    ).join('') +
+                    (stickerPacks || []).map((pack) =>
+                      '<div class="tg-pack-row">' +
+                        '<div class="tg-pack-title">' + e(pack.title) + (pack.system ? ' · системный' : '') + '</div>' +
+                        '<div class="tg-pack-grid">' +
+                          (pack.items || []).map((it, i) => {
+                            if (pack.atlas) {
+                              const cols = pack.cols || 4, rws = pack.rows || 1;
+                              const cx = (i % cols) * (100 / cols), cy = Math.floor(i / cols) * (100 / rws);
+                              return '<button class="tg-sticker-pick tg-sticker-pick--sprite" title="' + e(it.label || '') + '" ' +
+                                'style="background-image:url(' + "'" + e(pack.atlas) + "'" + ');background-size:' + (cols * 100) + '% ' + (rws * 100) + '%;background-position:' + cx + '% ' + cy + '%" ' +
+                                'onclick="SH.views.chats.sendPackSticker(\'' + e(c.id) + '\',\'' + e(pack.id) + '\',' + i + ')"></button>';
+                            }
+                            return '<button class="tg-sticker-pick tg-sticker-pick--emoji" title="' + e(it.label || '') + '" ' +
+                              'onclick="SH.views.chats.sendPackSticker(\'' + e(c.id) + '\',\'' + e(pack.id) + '\',' + i + ')">' + e(it.e || '🙂') + '</button>';
+                          }).join('') +
+                        '</div>' +
+                      '</div>'
+                    ).join('') +
+                  '</div>') +
+            '</div>'
+          : '') +
+
+        (gifOpen
+          ? '<div class="tg-gif-bar">' +
+              '<input class="inp" id="gif-url" placeholder="Вставьте ссылку на гифку (https://…gif)" style="flex:1">' +
+              '<button class="btn btn--brand btn--xs" onclick="SH.views.chats.sendGif(\'' + e(c.id) + '\')">Отправить</button>' +
+              '<button class="link-btn small" onclick="SH.views.chats.toggleGif()">Закрыть</button>' +
             '</div>'
           : '') +
 
@@ -13759,7 +13935,32 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
   function renderAttachment(att) {
     if (!att || typeof att !== 'object') return '';
+    if (att.kind === 'ai') {
+      const modeLabel = att.mode === 'tasks' ? 'Задачи для роадмапа' : att.mode === 'ask' ? 'Ответ ИИ' : 'Саммари переписки';
+      return '<div class="tg-att-ai">' +
+        '<div class="tg-att-ai__head">🤖 ИИ · ' + e(modeLabel) + (att.model ? ' <span class="tg-att-ai__model">' + e(att.model) + '</span>' : '') + '</div>' +
+        (att.tasks && att.tasks.length
+          ? '<div class="tg-att-ai__tasks">' + att.tasks.map((t) =>
+              '<button class="tg-ai-task" onclick="SH.views.chats.addAiTask(\'' + e(att.chatId || '') + '\',' + JSON.stringify(JSON.stringify(t)) + ')">+ ' + e(t.title) + (t.date ? ' · ' + e(t.date) : '') + '</button>'
+            ).join('') + '</div>'
+          : '') +
+      '</div>';
+    }
+    if (att.kind === 'gif') {
+      return '<div class="tg-att-gif"><img src="' + e(att.url || '') + '" alt="гифка" loading="lazy"></div>';
+    }
     if (att.kind === 'sticker') {
+      if (att.packId && att.emoji && !att.stickerId) {
+        const pack = (stickerPacks || []).find((x) => x.id === att.packId);
+        if (pack && pack.atlas) {
+          const cols = pack.cols || 4, rws = pack.rows || 1;
+          const cw = 100 / cols, ch = 100 / rws;
+          const i = Number(att.index) || 0;
+          const cx = (i % cols) * cw, cy = Math.floor(i / cols) * ch;
+          return '<div class="tg-att-sticker"><div class="tg-sprite" style="width:148px;height:148px;background-image:url(' + "'" + e(pack.atlas) + "'" + ');background-size:' + (cols * 100) + '% ' + (rws * 100) + '%;background-position:' + cx + '% ' + cy + '%"></div></div>';
+        }
+        return '<div class="tg-att-sticker"><div class="tg-emoji-sticker">' + e(att.emoji) + '</div></div>';
+      }
       return '<div class="tg-att-sticker">' + stickerSvg(att, 148) + '</div>';
     }
     if (att.kind === 'image' && att.dataUrl) {
@@ -14257,6 +14458,22 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       const val = ceRead(input).trim();
       if (!val) return;
 
+      /* v1.29: команды ИИ прямо в поле ввода, как у бота в Telegram */
+      const cmd = val.match(/^\/(sum|summary|саммари|tasks|задачи|ask|спросить)(?:\s+([\s\S]*))?$/i);
+      if (cmd) {
+        ceWrite(input, '');
+        const kind = cmd[1].toLowerCase();
+        if (/^(sum|summary|саммари)$/.test(kind)) { actions.aiRun(id, 'summary'); return; }
+        if (/^(tasks|задачи)$/.test(kind)) { actions.aiRun(id, 'tasks'); return; }
+        const q = String(cmd[2] || '').trim();
+        if (!q) { actions.aiAsk(id); return; }
+        ui.toast('ИИ думает…');
+        SH.api.chatAi(id, { mode: 'ask', prompt: q })
+          .then(() => syncOpen(id, true))
+          .catch((err) => ui.toast('ИИ: ' + err.message));
+        return;
+      }
+
       if (stickerOpen) {
         stickerOpen = false;
         const stBox = document.querySelector('.tg-stickers');
@@ -14298,7 +14515,184 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
     toggleStickers() {
       stickerOpen = !stickerOpen;
+      if (stickerOpen) loadStickerPacks();
       SH.app.render();
+    },
+
+    toggleGif() {
+      gifOpen = !gifOpen;
+      if (gifOpen) stickerOpen = false;
+      SH.app.render();
+    },
+
+    /* ── v1.30: отправка стикера из пака ── */
+    sendPackSticker(chatId, packId, index) {
+      const pack = (stickerPacks || []).find((x) => x.id === packId);
+      const item = pack && pack.items ? pack.items[index] : null;
+      if (!pack || !item) { ui.toast('Стикер не найден'); return; }
+      stickerOpen = false;
+      const att = withActiveReply(chatId, {
+        kind: 'sticker', packId, index, emoji: item.e || '🙂', label: item.label || pack.title
+      });
+      const sent = store.sendMessage(chatId, '', att);
+      syncOpen(chatId, true);
+      SH.app.render();
+      if (sent && sent.then) sent.then((res) => { if (res && res.queued) ui.toast('Нет связи: отправится позже'); });
+    },
+
+    async sendGif(chatId) {
+      const el = document.getElementById('gif-url');
+      const url = el ? el.value.trim() : '';
+      if (!/^https?:\/\//.test(url)) { ui.toast('Нужна ссылка http(s) на гифку'); return; }
+      gifOpen = false;
+      const att = withActiveReply(chatId, { kind: 'gif', url });
+      const sent = store.sendMessage(chatId, '', att);
+      syncOpen(chatId, true);
+      SH.app.render();
+      if (sent && sent.then) sent.then((res) => { if (res && res.queued) ui.toast('Нет связи: отправится позже'); });
+    },
+
+    /* ── v1.30: загрузка своего пака (атлас + JSON) ── */
+    newPack() {
+      ui.sheet({
+        title: 'Новый стикер-пак',
+        subtitle: 'Картинка-сетка + список эмодзи. Порядок в списке = порядок клеток в сетке',
+        body:
+          '<label class="fl">НАЗВАНИЕ<input class="inp" id="sp-title" placeholder="Мои мемы"></label>' +
+          '<label class="fl" style="margin-top:10px">ЭМОДЗИ (через запятую)' +
+            '<input class="inp" id="sp-emoji" placeholder="😀, 🔥, 🎯, 💡"></label>' +
+          '<div class="row" style="gap:8px;margin-top:10px">' +
+            '<label class="fl" style="flex:1">КОЛОНОК<input class="inp" id="sp-cols" type="number" min="1" max="8" value="4"></label>' +
+            '<label class="fl" style="flex:1">СТРОК<input class="inp" id="sp-rows" type="number" min="1" max="8" value="1"></label>' +
+          '</div>' +
+          '<label class="fl" style="margin-top:10px">КАРТИНКА-АТЛАС (необязательно)' +
+            '<input class="inp" id="sp-atlas" type="file" accept="image/*"></label>' +
+          '<p class="small muted mt-12">Атлас — одна картинка, нарезанная сеткой. Без атласа пак будет из эмодзи.</p>' +
+          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.savePack()">Создать пак</button>'
+      });
+    },
+
+    savePack() {
+      const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+      const emojis = val('sp-emoji').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 40);
+      const fileEl = document.getElementById('sp-atlas');
+      const file = fileEl && fileEl.files && fileEl.files[0];
+      const finish = (atlas) => {
+        const items = emojis.map((x) => ({ e: x, label: x }));
+        SH.api.addStickerPack({
+          title: val('sp-title') || 'Мой пак',
+          emoji: emojis[0] || '🙂',
+          cols: Number(val('sp-cols')) || 4,
+          rows: Number(val('sp-rows')) || 1,
+          atlas: atlas || '',
+          items
+        }).then(() => {
+          ui.closeSheet();
+          ui.toast('Пак создан');
+          loadStickerPacks(true);
+        }).catch((err) => ui.toast('Не удалось: ' + err.message));
+      };
+      if (!file) { finish(''); return; }
+      if (file.size > 900 * 1024) { ui.toast('Картинка больше 900 КБ — сожмите'); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const MAX = 640;
+          let w = img.width, h = img.height;
+          if (w > MAX || h > MAX) { if (w >= h) { h = Math.round(h * MAX / w); w = MAX; } else { w = Math.round(w * MAX / h); h = MAX; } }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          finish(c.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = () => finish('');
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    },
+
+    /* ── v1.29: ИИ в чате ── */
+    aiRun(chatId, mode) {
+      const chat = store.chat(chatId);
+      ui.toast(mode === 'tasks' ? 'ИИ собирает задачи…' : 'ИИ читает переписку…');
+      SH.api.chatAi(chatId, { mode })
+        .then((res) => {
+          if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
+          ui.toast(res.model ? 'Готово · ' + res.model : 'Готово');
+          if (mode === 'tasks' && res.tasks && res.tasks.length) {
+            ui.sheet({
+              title: 'Задачи для общего роадмапа',
+              subtitle: 'ИИ предложил ' + res.tasks.length + ' — выберите, что добавить',
+              body: res.tasks.map((t, i) =>
+                '<label class="row" style="gap:8px;padding:8px 0;border-bottom:1px solid var(--line)">' +
+                  '<input type="checkbox" id="ai-task-' + i + '" checked>' +
+                  '<span style="flex:1">' + e(t.title) + (t.date ? ' <span class="small muted">· ' + e(t.date) + '</span>' : '') + '</span>' +
+                '</label>'
+              ).join('') +
+              '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.addAiTasks(\'' + e(chatId) + '\',' + JSON.stringify(JSON.stringify(res.tasks)) + ')">Добавить в роадмап</button>'
+            });
+          }
+          syncOpen(chatId, true);
+        })
+        .catch((err) => ui.toast('ИИ: ' + err.message));
+    },
+
+    aiAsk(chatId) {
+      ui.sheet({
+        title: 'Спросить ИИ по чату',
+        subtitle: 'ИИ ответит, опираясь на последние сообщения',
+        body:
+          '<label class="fl">ВОПРОС<input class="inp" id="ai-ask-q" placeholder="Что мы решили по срокам?"></label>' +
+          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.aiAskSend(\'' + e(chatId) + '\')">Спросить</button>'
+      });
+    },
+
+    aiAskSend(chatId) {
+      const el = document.getElementById('ai-ask-q');
+      const q = el ? el.value.trim() : '';
+      if (!q) { ui.toast('Напишите вопрос'); return; }
+      ui.closeSheet();
+      ui.toast('ИИ думает…');
+      SH.api.chatAi(chatId, { mode: 'ask', prompt: q })
+        .then((res) => {
+          if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
+          syncOpen(chatId, true);
+        })
+        .catch((err) => ui.toast('ИИ: ' + err.message));
+    },
+
+    /* добавить одну задачу ИИ в общий роадмап команды */
+    addAiTask(chatId, taskJson) {
+      let task = null;
+      try { task = JSON.parse(taskJson); } catch (e) { task = null; }
+      if (!task || !task.title) { ui.toast('Задача не распознана'); return; }
+      SH.api.addPlanItem({
+        chatId, title: task.title, kind: 'task',
+        startAt: task.date ? task.date + 'T09:00:00.000Z' : new Date().toISOString()
+      }).then(() => {
+        ui.toast('Добавлено в роадмап');
+        if (store.pullServer) store.pullServer();
+      }).catch((err) => ui.toast('Не добавлено: ' + err.message));
+    },
+
+    addAiTasks(chatId, tasksJson) {
+      let tasks = [];
+      try { tasks = JSON.parse(tasksJson) || []; } catch (e) { tasks = []; }
+      const picked = tasks.filter((t, i) => {
+        const el = document.getElementById('ai-task-' + i);
+        return el ? el.checked : true;
+      });
+      if (!picked.length) { ui.toast('Ничего не выбрано'); return; }
+      Promise.all(picked.map((t) => SH.api.addPlanItem({
+        chatId, title: t.title, kind: 'task',
+        startAt: t.date ? t.date + 'T09:00:00.000Z' : new Date().toISOString()
+      }))).then(() => {
+        ui.closeSheet();
+        ui.toast('В роадмап добавлено: ' + picked.length);
+        if (store.pullServer) store.pullServer();
+        SH.app.render();
+      }).catch((err) => ui.toast('Ошибка: ' + err.message));
     },
 
     sendSticker(chatId, stickerId) {
@@ -14722,6 +15116,44 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   let mentorCardFor = '';
   let mentorCardLoading = false;
   let pickedImportance = 'middle';
+
+  /* v1.32: уведомления ученика (в т.ч. таргет по профилю от организаций) */
+  let notifData = null;
+  let notifLoading = false;
+
+  function loadNotifications(force) {
+    const u = store.currentUser || {};
+    if (!u.id || u.role !== 'student') return Promise.resolve(null);
+    if (notifData && !force) return Promise.resolve(notifData);
+    if (notifLoading || !SH.api || !SH.api.enabled()) return Promise.resolve(notifData);
+    notifLoading = true;
+    return SH.api.notifications()
+      .then((d) => {
+        notifData = d && d.ok ? d : { unread: 0, items: [] };
+        notifLoading = false;
+        if (SH.app) SH.app.render();
+        return notifData;
+      })
+      .catch(() => { notifLoading = false; notifData = { unread: 0, items: [] }; return notifData; });
+  }
+
+  function notificationsBlock() {
+    if (!notifData) { loadNotifications(); return ''; }
+    const items = notifData.items || [];
+    if (!items.length) return '';
+    return '<section class="pf-open-sec">' +
+      '<div class="pf-sec-head">' +
+        '<h2 class="pf-sec-title">Уведомления' + (notifData.unread ? ' · ' + notifData.unread : '') + '</h2>' +
+        (notifData.unread ? '<button class="link-btn small" onclick="SH.views.profile.readAllNotifications()">Прочитать все</button>' : '') +
+      '</div>' +
+      items.slice(0, 6).map((n) =>
+        '<div class="pf-notif' + (n.read ? '' : ' pf-notif--new') + '" onclick="SH.views.profile.openNotification(\'' + e(n.id) + '\',\'' + (n.link || '') + '\')">' +
+          '<div class="pf-notif__title">' + e(n.title) + '</div>' +
+          '<div class="small muted">' + e(n.body || '') + '</div>' +
+        '</div>'
+      ).join('') +
+    '</section>';
+  }
 
   function loadMentorCard(force) {
     const u = store.currentUser || {};
@@ -15218,6 +15650,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     const saved = store.savedEvents();
     const achCount = countAchievements(u);
     loadMentorCard();
+    loadNotifications();
 
     return (
       '<div class="screen screen--flush pf-canvas">' +
@@ -15269,6 +15702,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
                 '</div></div>'
             : '') +
 
+          notificationsBlock() +
           mentorCardBlock() +
 
           unifiedTags(u, true) +
@@ -16158,6 +16592,19 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     },
 
     /* ── Бронирование слота созвона с ментором ── */
+    openNotification(id, link) {
+      SH.api.notificationsRead(id).then(() => { notifData = null; loadNotifications(true); }).catch(() => {});
+      if (link) SH.app.go(link);
+    },
+
+    readAllNotifications() {
+      SH.api.notificationsRead().then(() => {
+        ui.toast('Все уведомления прочитаны');
+        notifData = null;
+        loadNotifications(true);
+      }).catch((err) => ui.toast('Не удалось: ' + err.message));
+    },
+
     async mentorCallBookingSheet(preselectedSlotId) {
       await loadMentorCard(true);
       const openSlots = (mentorCard && Array.isArray(mentorCard.openSlots)) ? mentorCard.openSlots
@@ -19100,7 +19547,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           ['students', 'person', 'Ученики', pref + '/students'],
           ['templates', 'layers', 'Шаблоны', pref + '/templates'],
           ['calendar', 'calendar', 'Календарь', pref + '/calendar'],
-          ['tags', 'filter', 'Теги', pref + '/tags']
+          ['tags', 'filter', 'Теги', pref + '/tags'],
+          ['posts', 'send', 'Посты и реклама', pref + '/posts']
         ];
 
     const meTags = (data && data.meMentor && Array.isArray(data.meMentor.tags) && data.meMentor.tags.length)
@@ -20744,6 +21192,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     if (p === 'report') return reportView(arg(1));
     if (p === 'calendar') return calendarView();
     if (p === 'tags') return tagsView();
+    if (p === 'posts') return SH.views.orgposts.postsPage();
     return overviewView();
   }
 
@@ -22098,6 +22547,365 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   SH.views.org = Object.assign(actions, { html, mount, kkSidebar });
 })(window.SH = window.SH || {});
 
+/* ==========================================================================
+   v1.31–v1.32. Организации как авторы + монетизация.
+   · Публичная страница организации (#/orgview/:id) — «как инстаграм»:
+     аватар, описание, все мероприятия, менторы.
+   · Раздел кабинета «Посты и реклама» (#/org/<id>/posts): свои посты,
+     публикация/редактирование/удаление, продвижение (закрепление),
+     аналитика по ЦА и таргет-рассылка уведомлений.
+   ========================================================================== */
+(function (SH) {
+  'use strict';
+  const { ui, store, icon, api } = SH;
+  const e = ui.esc;
+
+  /* ─────────────────────────── публичная страница ─────────────────────────── */
+
+  let pub = null;          // { org, events, mentors, stats, all }
+  let pubFor = '';
+  let pubLoading = false;
+  let pubErr = '';
+
+  function loadPublic(id, force) {
+    if (!id) return Promise.resolve(null);
+    if (!force && pubFor === id && pub) return Promise.resolve(pub);
+    if (pubLoading && !force) return Promise.resolve(pub);
+    pubFor = id;
+    pubLoading = true;
+    return SH.api.orgPublic(id)
+      .then((d) => {
+        pub = d && d.ok ? d : null;
+        pubErr = d && d.ok ? '' : ((d && d.error) || 'Организация не найдена');
+        pubLoading = false;
+        if (SH.app) SH.app.render();
+        return pub;
+      })
+      .catch((err) => {
+        pubLoading = false;
+        pub = null;
+        pubErr = err.message || 'Не удалось загрузить организацию';
+        if (SH.app) SH.app.render();
+        return null;
+      });
+  }
+
+  const evCard = (ev) => (
+    '<button class="orgp-ev" onclick="SH.app.go(\'#/event/' + e(ev.id) + '\')">' +
+      '<div class="orgp-ev__cat">' + e(ev.category || 'Событие') + (ev.priority ? ' · <b>закреплено</b>' : '') + '</div>' +
+      '<div class="orgp-ev__title">' + e(ev.title) + '</div>' +
+      (ev.shortPitch ? '<div class="orgp-ev__pitch">' + e(ev.shortPitch) + '</div>' : '') +
+      '<div class="orgp-ev__meta">' +
+        (ev.deadline ? '<span>до ' + e(ui.shortDate ? ui.shortDate(ev.deadline) : ev.deadline) + '</span>' : '<span>без дедлайна</span>') +
+        '<span>· ' + (ev.views || 0) + ' просм.</span>' +
+      '</div>' +
+    '</button>'
+  );
+
+  function publicPage(id) {
+    const me = store.currentUser || {};
+    loadPublic(id);
+    const head = (org, stats) => (
+      '<div class="orgp-hero">' +
+        '<div class="orgp-av">' + e(ui.initials(org.name || 'Орг')) + '</div>' +
+        '<div class="orgp-hero__body">' +
+          '<h1 class="orgp-name">' + e(org.name) + '</h1>' +
+          '<div class="orgp-sub">' +
+            e([org.city, org.plan === 'school' ? 'школа' : 'агентство', 'на платформе с ' + (org.createdAt ? String(org.createdAt).slice(0, 10) : '—')].filter(Boolean).join(' · ')) +
+          '</div>' +
+          (org.note ? '<p class="orgp-note">' + e(org.note) + '</p>' : '') +
+          '<div class="orgp-stats">' +
+            '<div class="orgp-stat"><b>' + (stats.published || 0) + '</b><span>мероприятий</span></div>' +
+            '<div class="orgp-stat"><b>' + (stats.views || 0) + '</b><span>просмотров</span></div>' +
+            '<div class="orgp-stat"><b>' + (stats.applicants || 0) + '</b><span>заявок</span></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="orgp-actions">' +
+          '<button class="btn btn--soft btn--xs" onclick="SH.app.go(\'#/explore\')">' + icon('arrowLeft', 13) + 'В ленту</button>' +
+          (me.orgId === org.id || me.role === 'root' || me.role === 'admin'
+            ? '<button class="btn btn--brand btn--xs" onclick="SH.app.go(\'#/org/' + e(org.id) + '/posts\')">Управление</button>'
+            : '') +
+        '</div>' +
+      '</div>'
+    );
+
+    if (pubLoading && !pub) {
+      return '<div class="screen screen--chat"><div class="orgp-wrap">' + ui.skeletonList(3) + '</div></div>';
+    }
+    if (!pub) {
+      return '<div class="screen screen--chat"><div class="orgp-wrap">' +
+        ui.empty('alert', 'Организация не открылась', pubErr || 'Попробуйте позже',
+          '<button class="btn btn--soft" onclick="SH.app.go(\'#/explore\')">Назад в ленту</button>') +
+        '</div></div>';
+    }
+
+    const { org, events, mentors, stats } = pub;
+    return '<div class="screen screen--chat">' +
+      '<div class="orgp-wrap">' +
+        head(org, stats) +
+        '<div class="orgp-sec">' +
+          '<div class="orgp-sec__head"><h2>Мероприятия</h2><span class="small muted">' + (events || []).length + '</span></div>' +
+          ((events || []).length
+            ? '<div class="orgp-grid">' + events.map(evCard).join('') + '</div>'
+            : '<div class="small muted" style="padding:14px 0">Организация пока ничего не публиковала.</div>') +
+        '</div>' +
+        ((mentors || []).length
+          ? '<div class="orgp-sec">' +
+              '<div class="orgp-sec__head"><h2>Команда</h2><span class="small muted">' + mentors.length + '</span></div>' +
+              '<div class="orgp-mentors">' + mentors.map((m) =>
+                '<div class="orgp-mentor">' + ui.avatar(m, 36) +
+                  '<div><div style="font-weight:700;font-size:13.5px">' + e(m.name) + '</div>' +
+                  '<div class="small muted">' + e(m.position || 'ментор') + '</div></div>' +
+                '</div>').join('') + '</div>' +
+            '</div>'
+          : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ─────────────────────── кабинет: «Посты и реклама» ─────────────────────── */
+
+  let feed = [];           // свои посты
+  let an = null;           // аналитика
+  let loadedFor = '';
+  let loading = false;
+  let err = '';
+  let busy = '';
+
+  function loadCabinet(force) {
+    const me = store.currentUser || {};
+    const key = me.orgId || 'x';
+    if (!force && loadedFor === key && (feed.length || an)) return Promise.resolve();
+    if (loading) return Promise.resolve();
+    loading = true;
+    return Promise.all([
+      SH.api.orgFeedEvents().catch(() => ({ ok: false, events: [] })),
+      SH.api.orgAnalytics().catch(() => ({ ok: false }))
+    ]).then(([f, a]) => {
+      feed = (f && f.events) || [];
+      an = (a && a.ok) ? a : null;
+      err = f && f.ok === false ? (f.error || 'Не удалось загрузить посты') : '';
+      loadedFor = key;
+      loading = false;
+      if (SH.app) SH.app.render();
+    }).catch((ex) => {
+      loading = false;
+      err = ex.message || 'Ошибка загрузки';
+      if (SH.app) SH.app.render();
+    });
+  }
+
+  const statusChip = (st) => {
+    const map = { published: ['Published', 'ok'], draft: ['Черновик', 'muted'], expired: ['Завершено', 'muted'] };
+    const [label, tone] = map[st] || ['—', 'muted'];
+    return '<span class="orgp-chip orgp-chip--' + tone + '">' + e(label) + '</span>';
+  };
+
+  const evById = (id) => (feed || []).find((x) => x.id === id);
+  const anById = (id) => an && an.events ? an.events.find((x) => x.id === id) : null;
+
+  function postsPage() {
+    const me = store.currentUser || {};
+    loadCabinet();
+    const isAdmin = !(me.orgRole === 'mentor');
+
+    const head =
+      '<div class="orgp-cab-head">' +
+        '<div>' +
+          '<h1 class="orgp-h1">Посты и реклама</h1>' +
+          '<div class="small muted">Публикуйте мероприятия от имени организации, закрепляйте в ленте и смотрите, кто из учеников в целевой аудитории</div>' +
+        '</div>' +
+        '<div class="row" style="gap:8px">' +
+          '<button class="btn btn--soft btn--xs" onclick="SH.views.orgposts.reload()">Обновить</button>' +
+          (isAdmin ? '<button class="btn btn--brand btn--sm" onclick="SH.views.orgposts.form()">' + icon('plus', 15) + 'Новый пост</button>' : '') +
+        '</div>' +
+      '</div>';
+
+    if (loading && !feed.length) return head + '<div class="kk-card">' + ui.skeletonList(3) + '</div>';
+    if (err) return head + '<div class="kk-card small">' + e(err) + '</div>';
+
+    const totals = (an && an.totals) || { posts: feed.length, published: 0, views: 0, applicants: 0, audienceSum: 0, students: 0 };
+    const kpi =
+      '<div class="orgp-kpi">' +
+        [['Постов', totals.posts], ['Опубликовано', totals.published], ['Просмотры', totals.views],
+         ['Заявки', totals.applicants], ['Учеников в базе', totals.students]]
+          .map(([k, v]) => '<div class="orgp-kpi__cell"><b>' + e(String(v)) + '</b><span>' + e(k) + '</span></div>').join('') +
+        '<div class="orgp-kpi__cell orgp-kpi__cell--note"><b>бета</b><span>продвижение бесплатно</span></div>' +
+      '</div>';
+
+    if (!feed.length) {
+      return head + kpi +
+        '<div class="kk-card">' + ui.empty('send', 'Постов пока нет',
+          'Опубликуйте первое мероприятие — оно сразу появится в ленте Explore и на странице организации.',
+          isAdmin ? '<button class="btn btn--brand" onclick="SH.views.orgposts.form()">Создать пост</button>' : '') + '</div>';
+    }
+
+    const rows = feed.map((ev) => {
+      const stat = anById(ev.id) || {};
+      const pinned = ev.pinnedUntil && ev.pinnedUntil > new Date().toISOString();
+      return '<div class="orgp-post">' +
+        '<div class="orgp-post__main">' +
+          '<div class="orgp-post__title">' + e(ev.title) + ' ' + statusChip(ev.status) +
+            (pinned ? ' <span class="orgp-chip orgp-chip--pin">закреплён до ' + e(String(ev.pinnedUntil).slice(0, 10)) + '</span>' : '') +
+          '</div>' +
+          '<div class="small muted">' + e([ev.category, ev.format, ev.deadline ? 'до ' + String(ev.deadline).slice(0, 10) : ''].filter(Boolean).join(' · ')) + '</div>' +
+          '<div class="orgp-post__nums">' +
+            '<span>' + (stat.views != null ? stat.views : ev.views || 0) + ' просм.</span>' +
+            '<span>' + (stat.applicants != null ? stat.applicants : ev.applicants || 0) + ' заявок</span>' +
+            '<span>ЦА: ' + (stat.audience != null ? stat.audience : '—') + (stat.audiencePct != null ? ' / ' + stat.audiencePct + '%' : '') + '</span>' +
+            (stat.price ? '<span>оценка показа: ' + stat.price + ' ₸</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="orgp-post__acts">' +
+          (isAdmin
+            ? '<button class="btn btn--soft btn--xs" onclick="SH.views.orgposts.form(\'' + e(ev.id) + '\')">' + icon('edit', 13) + 'Изменить</button>' +
+              '<button class="btn btn--soft btn--xs" onclick="SH.views.orgposts.promote(\'' + e(ev.id) + '\')">' + icon('sparkles', 13) + 'Продвинуть</button>' +
+              '<button class="btn btn--soft btn--xs" onclick="SH.views.orgposts.notify(\'' + e(ev.id) + '\')">' + icon('bell', 13) + 'Уведомить ЦА</button>' +
+              (ev.status !== 'published'
+                ? '<button class="btn btn--soft btn--xs" onclick="SH.views.orgposts.setStatus(\'' + e(ev.id) + '\',\'published\')">Опубликовать</button>'
+                : '<button class="btn btn--soft btn--xs" onclick="SH.views.orgposts.setStatus(\'' + e(ev.id) + '\',\'draft\')">В черновик</button>') +
+              '<button class="icon-btn icon-btn--plain" style="width:30px;height:30px;color:var(--danger)" onclick="SH.views.orgposts.remove(\'' + e(ev.id) + '\')">' + icon('trash', 15) + '</button>'
+            : '<span class="small muted">только просмотр</span>') +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    return head + kpi + rows;
+  }
+
+  /* ─────────────────────────────── действия ─────────────────────────────── */
+
+  const actions = {
+    reload() {
+      loadedFor = '';
+      loadCabinet(true);
+    },
+
+    form(id) {
+      const ev = id ? evById(id) : null;
+      const cats = ['Hackathon', 'Olympiad', 'Competition', 'Summer Program', 'Course', 'Volunteering', 'Internship', 'Conference', 'Fellowship'];
+      const opts = (cur) => cats.map((c) => '<option' + (c === cur ? ' selected' : '') + '>' + c + '</option>').join('');
+      ui.sheet({
+        title: ev ? 'Изменить пост' : 'Новый пост организации',
+        subtitle: 'Публикуется от имени организации в ленту Explore',
+        body:
+          ui.field('op-title', 'Название', { value: ev ? ev.title : '', placeholder: 'Хакатон «AI для школы»' }) +
+          '<label class="fl" style="margin-top:10px">КАТЕГОРИЯ<select class="inp" id="op-cat">' + opts(ev ? ev.category : 'Hackathon') + '</select></label>' +
+          ui.field('op-tags', 'Теги через запятую', { value: ev ? (ev.subTags || []).join(', ') : '', placeholder: 'AI, Python, школа', style: 'margin-top:10px' }) +
+          ui.field('op-pitch', 'Короткое описание', { value: ev ? ev.shortPitch : '', placeholder: 'Одна строка для карточки', style: 'margin-top:10px' }) +
+          '<div class="row" style="gap:8px;margin-top:10px">' +
+            '<label class="fl" style="flex:1">ФОРМАТ<select class="inp" id="op-format">' + ['Online', 'Offline', 'Hybrid'].map((f) =>
+              '<option' + (ev && ev.format === f ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></label>' +
+            '<label class="fl" style="flex:1">КЛАССЫ<input class="inp" id="op-grades" value="' + e(ev ? ev.eligibilityGrade : '') + '" placeholder="9-11"></label>' +
+          '</div>' +
+          '<div class="row" style="gap:8px;margin-top:10px">' +
+            '<label class="fl" style="flex:1">ДЕДЛАЙН<input class="inp" id="op-deadline" type="date" value="' + e(ev && ev.deadline ? String(ev.deadline).slice(0, 10) : '') + '"></label>' +
+            '<label class="fl" style="flex:1">СТАТУС<select class="inp" id="op-status">' +
+              ['draft', 'published'].map((s) => '<option value="' + s + '"' + (ev && ev.status === s ? ' selected' : '') + '>' + (s === 'draft' ? 'черновик' : 'опубликован') + '</option>').join('') +
+            '</select></label>' +
+          '</div>' +
+          ui.field('op-url', 'Ссылка на регистрацию', { value: ev ? ev.applyUrl : '', placeholder: 'https://…', style: 'margin-top:10px' }) +
+          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.orgposts.save(' + (ev ? "'" + e(ev.id) + "'" : 'null') + ')">' +
+            (ev ? 'Сохранить' : 'Создать пост') + '</button>'
+      });
+    },
+
+    save(id) {
+      const val = (f) => { const el = document.getElementById(f); return el ? el.value.trim() : ''; };
+      const payload = {
+        title: val('op-title'),
+        category: val('op-cat'),
+        subTags: val('op-tags').split(',').map((x) => x.trim()).filter(Boolean),
+        shortPitch: val('op-pitch'),
+        format: val('op-format'),
+        eligibilityGrade: val('op-grades'),
+        deadline: val('op-deadline'),
+        status: val('op-status'),
+        applyUrl: val('op-url')
+      };
+      if (!payload.title) { ui.toast('Укажите название'); return; }
+      const p = id ? SH.api.orgFeedEventEdit(id, payload) : SH.api.orgFeedEventAdd(payload);
+      p.then(() => {
+        ui.closeSheet();
+        ui.toast(id ? 'Пост обновлён' : 'Пост создан');
+        actions.reload();
+      }).catch((ex) => ui.toast('Ошибка: ' + ex.message));
+    },
+
+    setStatus(id, status) {
+      SH.api.orgFeedEventEdit(id, { status }).then(() => {
+        ui.toast(status === 'published' ? 'Опубликовано' : 'В черновик');
+        actions.reload();
+      }).catch((ex) => ui.toast('Ошибка: ' + ex.message));
+    },
+
+    remove(id) {
+      const ev = evById(id);
+      ui.confirmSheet('Удалить пост?', '«' + ((ev && ev.title) || 'Пост') + '» исчезнет из ленты и со страницы организации.',
+        'Удалить', () => {
+          SH.api.orgFeedEventDelete(id).then(() => {
+            ui.toast('Пост удалён');
+            actions.reload();
+          }).catch((ex) => ui.toast('Ошибка: ' + ex.message));
+        });
+    },
+
+    promote(id) {
+      const ev = evById(id);
+      ui.sheet({
+        title: 'Продвинуть пост',
+        subtitle: 'Пост поднимется в топ ленты и будет закреплён на странице организации',
+        body:
+          '<p class="small muted" style="margin:0 0 12px">Сейчас продвижение бесплатное (бета). После запуска рекламы цена будет считаться по числу заинтересованных учеников.</p>' +
+          '<label class="fl">НА СКОЛЬКО ДНЕЙ<select class="inp" id="op-days">' +
+            [3, 7, 14, 30].map((d) => '<option value="' + d + '"' + (d === 7 ? ' selected' : '') + '>' + d + ' дн.</option>').join('') +
+          '</select></label>' +
+          '<p class="small muted mt-12">«' + e(ev ? ev.title : '') + '»</p>' +
+          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.orgposts.promoteGo(\'' + e(id) + '\')">Закрепить в ленте</button>'
+      });
+    },
+
+    promoteGo(id) {
+      const el = document.getElementById('op-days');
+      const days = el ? Number(el.value) : 7;
+      SH.api.orgPromote(id, days).then((res) => {
+        ui.closeSheet();
+        ui.toast('Закреплено до ' + String((res && res.pinnedUntil) || '').slice(0, 10));
+        actions.reload();
+      }).catch((ex) => ui.toast('Ошибка: ' + ex.message));
+    },
+
+    notify(id) {
+      const stat = anById(id) || {};
+      const el = document.createElement('div');
+      el.className = 'hidden-visually';
+      ui.sheet({
+        title: 'Уведомить целевую аудиторию',
+        subtitle: 'Уведомление получат только ученики, у которых в профиле есть теги этого события',
+        body:
+          '<div class="orgp-kpi" style="margin-bottom:12px">' +
+            '<div class="orgp-kpi__cell"><b>' + (stat.audience != null ? stat.audience : '—') + '</b><span>в целевой аудитории</span></div>' +
+            '<div class="orgp-kpi__cell"><b>' + (stat.audiencePct != null ? stat.audiencePct + '%' : '—') + '</b><span>от базы учеников</span></div>' +
+            '<div class="orgp-kpi__cell"><b>' + (stat.price || '—') + ' ₸</b><span>оценка показа</span></div>' +
+          '</div>' +
+          '<p class="small muted" style="margin:0 0 10px">Уведомление появится в приложении у ученика: «' +
+            e((evById(id) && evById(id).organizer) || 'Организация') + ' проводит: …»</p>' +
+          '<button class="btn btn--brand btn--block" onclick="SH.views.orgposts.notifyGo(\'' + e(id) + '\')">Отправить уведомления</button>'
+      });
+    },
+
+    notifyGo(id) {
+      SH.api.eventNotifyAudience(id, false).then((res) => {
+        ui.closeSheet();
+        ui.toast('Отправлено: ' + ((res && res.audience) || 0) + ' ученикам');
+      }).catch((ex) => ui.toast('Ошибка: ' + ex.message));
+    }
+  };
+
+  SH.views = SH.views || {};
+  SH.views.orgposts = Object.assign({ publicPage, postsPage, loadPublic, loadCabinet }, actions);
+})(window.SH = window.SH || {});
+
 /* Установка PWA — та самая «инструкция в 3 шага» */
 (function (SH) {
   'use strict';
@@ -22395,6 +23203,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       case 'user': return { html: SH.views.profile.user(p1) };
       case 'admin': return { html: SH.views.admin.html(), wide: true, mount: () => SH.views.admin.mount() };
       case 'org': return { html: SH.views.org.html(), wide: true, mount: () => SH.views.org.mount() };
+      case 'orgview': return { html: SH.views.orgposts.publicPage(p1) };
       default: return { html: SH.views.explore.html(), mount: SH.views.explore.mount };
     }
   }
@@ -22431,7 +23240,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     // жёсткое разделение ролей: никакой «франкенштейн»-смеси интерфейса ученика и организации
     if (store.isAuthed) {
       if (isOrgStaff()) {
-        const orgAllowed = ['org', 'install'];
+        const orgAllowed = ['org', 'orgview', 'install'];
         if (orgAllowed.indexOf(route.name) === -1) {
           setHash('#/org');
           route = { name: 'org', params: [] };
