@@ -14834,18 +14834,58 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     const myBookings = Array.isArray(mentorCard.myBookings) ? mentorCard.myBookings
       : (Array.isArray(mentorCard.myCallBookings) ? mentorCard.myCallBookings : []);
 
-    return '<div class="card" style="padding:12px 14px;margin-bottom:12px;border-radius:18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
-      ui.avatar(m, 38) +
-      '<div style="flex:1;min-width:170px">' +
-        '<div style="font-weight:800;font-size:14px">Ментор: ' + e(m.name) + '</div>' +
-        '<div class="small muted">' +
-          (myBookings.length
-            ? 'Ближайший созвон: ' + e(fmtMentorDay(myBookings[0].date) + ' в ' + myBookings[0].time) + ' · ' + e(myBookings[0].topic || 'Созвон')
-            : (openSlots.length ? 'Свободных окон для созвона: ' + openSlots.length : 'Свободных слотов пока нет — напишите в чат')) +
+    /* v1.28: окна ментора бронируются прямо из роадмапа — чипы «на этой неделе».
+       Решение по открытому вопросу: показываем компактно в роадмапе (in_week),
+       а «все окна» открывают ту же шторку — то есть и in_week, и everywhere для записи. */
+    const todayKey = (function () {
+      const d = new Date();
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    })();
+    const weekEnd = (function () {
+      const d = new Date();
+      const dow = (d.getDay() + 6) % 7;
+      const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (7 - dow));
+      return end.getFullYear() + '-' + ('0' + (end.getMonth() + 1)).slice(-2) + '-' + ('0' + end.getDate()).slice(-2);
+    })();
+    const slotDate = (s) => String(s.date || s.slot_date || s.slotDate || '').slice(0, 10);
+    const slotTime = (s) => String(s.time || s.slot_time || s.slotTime || '');
+    const upcoming = openSlots
+      .filter((s) => slotDate(s) >= todayKey)
+      .sort((a, b) => (slotDate(a) + slotTime(a)).localeCompare(slotDate(b) + slotTime(b)));
+    const thisWeek = upcoming.filter((s) => slotDate(s) <= weekEnd);
+    const shown = (thisWeek.length ? thisWeek : upcoming).slice(0, 4);
+
+    return '<div class="card" style="padding:12px 14px;margin-bottom:12px;border-radius:18px">' +
+      '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+        ui.avatar(m, 38) +
+        '<div style="flex:1;min-width:170px">' +
+          '<div style="font-weight:800;font-size:14px">Ментор: ' + e(m.name) + '</div>' +
+          '<div class="small muted">' +
+            (myBookings.length
+              ? 'Ближайший созвон: ' + e(fmtMentorDay(myBookings[0].date) + ' в ' + myBookings[0].time) + ' · ' + e(myBookings[0].topic || 'Созвон')
+              : (openSlots.length ? 'Свободных окон для созвона: ' + openSlots.length : 'Свободных слотов пока нет — напишите в чат')) +
+          '</div>' +
         '</div>' +
+        '<button class="btn btn--brand btn--xs" onclick="SH.views.profile.mentorCallBookingSheet()">' + icon('video', 14) + (openSlots.length ? 'Записаться (' + openSlots.length + ')' : 'Записаться') + '</button>' +
+        '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.openWith(\'' + e(m.id) + '\')">' + icon('chat', 14) + 'Чат</button>' +
       '</div>' +
-      '<button class="btn btn--brand btn--xs" onclick="SH.views.profile.mentorCallBookingSheet()">' + icon('video', 14) + (openSlots.length ? 'Записаться (' + openSlots.length + ')' : 'Записаться') + '</button>' +
-      '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.openWith(\'' + e(m.id) + '\')">' + icon('chat', 14) + 'Чат</button>' +
+      (shown.length
+        ? '<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(20,22,31,.08)">' +
+            '<div class="small muted" style="font-weight:700;margin-bottom:6px">' +
+              (thisWeek.length ? 'Свободно на этой неделе — запишитесь в один клик:' : 'Ближайшие свободные окна ментора:') +
+            '</div>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px">' +
+              shown.map((s) =>
+                '<button class="btn btn--soft btn--xs" onclick="SH.views.profile.mentorCallBookingSheet(\'' + e(s.id) + '\')">' +
+                  icon('clock', 13) + e(fmtMentorDay(slotDate(s)) + ' · ' + slotTime(s)) +
+                '</button>'
+              ).join('') +
+              (upcoming.length > shown.length
+                ? '<button class="btn btn--soft btn--xs" onclick="SH.views.profile.mentorCallBookingSheet()">ещё ' + (upcoming.length - shown.length) + ' →</button>'
+                : '') +
+            '</div>' +
+          '</div>'
+        : '') +
     '</div>';
   }
 
