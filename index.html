@@ -8174,6 +8174,12 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 .tg-bar-cmd{width:32px;height:32px;border-radius:10px;border:1px solid #dbe3fb;background:#eef3ff;color:#2b53c8;font-weight:800;font-size:15px;line-height:1;cursor:pointer;margin-right:4px}
 .tg-bar-cmd.is-on{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
 
+/* ═══════════════ v1.34: бот-исполнитель (/ai) ═══════════════ */
+.tg-agent-examples{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.tg-agent-ex{border:1px solid #dbe3fb;background:#f4f7ff;color:#2b53c8;font-size:12px;font-weight:650;border-radius:999px;padding:6px 11px;cursor:pointer;text-align:left}
+.tg-agent-ex:hover{background:#eaf0ff}
+.tg-att-ai__done{margin-top:6px;font-size:12px;font-weight:750;color:#0f9f6e}
+
 </style>
 </head>
 <body>
@@ -13639,12 +13645,19 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   const COMMANDS = [
     { cmd: '/sum', mode: 'summary', title: 'Саммари переписки', hint: 'кратко: о чём договорились, кто что взял, сроки' },
     { cmd: '/tasks', mode: 'tasks', title: 'Задачи в роадмап', hint: 'ИИ предложит шаги — добавим в план кнопкой' },
+    { cmd: '/ai', mode: 'agent', title: 'Задача боту словами', hint: 'например: добавь в роадмап созвон в 12:00' },
     { cmd: '/ask', mode: 'ask', title: 'Спросить ИИ', hint: 'вопрос по этой переписке' },
     { cmd: '/sticker', mode: 'sticker', title: 'Стикеры', hint: 'открыть паки стикеров' },
     { cmd: '/gif', mode: 'gif', title: 'Гифка', hint: 'вставить ссылку на гифку' }
   ];
   let cmdOpen = false;
   let cmdQuery = '';
+  let pendingTasks = [];   // задачи из шторки ИИ — без JSON внутри onclick
+
+  function chatMsgById(chatId, msgId) {
+    const c = store.chat(chatId);
+    return c && c.messages ? c.messages.find((m) => m.id === msgId) : null;
+  }
 
   function cmdMatches(q) {
     const s = String(q || '').replace(/^\//, '').toLowerCase();
@@ -13701,7 +13714,9 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
   function attachmentPreviewText(att) {
     if (!att || typeof att !== 'object') return '';
-    if (att.kind === 'ai') return '🤖 ИИ · ' + (att.mode === 'tasks' ? 'задачи для роадмапа' : att.mode === 'ask' ? 'ответ на вопрос' : 'саммари переписки');
+    if (att.kind === 'ai') return '🤖 ИИ · ' + (att.mode === 'tasks' ? 'задачи для роадмапа'
+      : att.mode === 'plan' ? 'задачи добавлены в роадмап'
+      : att.mode === 'ask' ? 'ответ на вопрос' : 'саммари переписки');
     if (att.kind === 'gif') return '🎞 Гифка';
     if (att.kind === 'sticker') return '🎭 Стикер · ' + (att.label || '');
     if (att.kind === 'image') return '🖼 Фотография';
@@ -13995,16 +14010,19 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     );
   }
 
-  function renderAttachment(att) {
+  function renderAttachment(att, mid) {
     if (!att || typeof att !== 'object') return '';
     if (att.kind === 'ai') {
-      const modeLabel = att.mode === 'tasks' ? 'Задачи для роадмапа' : att.mode === 'ask' ? 'Ответ ИИ' : 'Саммари переписки';
+      const modeLabel = att.mode === 'tasks' ? 'Задачи для роадмапа' : att.mode === 'ask' ? 'Ответ ИИ' : att.mode === 'plan' ? 'Бот · задачи в роадмап' : 'Саммари переписки';
       return '<div class="tg-att-ai">' +
         '<div class="tg-att-ai__head">🤖 ИИ · ' + e(modeLabel) + (att.model ? ' <span class="tg-att-ai__model">' + e(att.model) + '</span>' : '') + '</div>' +
         (att.tasks && att.tasks.length
-          ? '<div class="tg-att-ai__tasks">' + att.tasks.map((t) =>
-              '<button class="tg-ai-task" onclick="SH.views.chats.addAiTask(\'' + e(att.chatId || '') + '\',' + JSON.stringify(JSON.stringify(t)) + ')">+ ' + e(t.title) + (t.date ? ' · ' + e(t.date) : '') + '</button>'
+          ? '<div class="tg-att-ai__tasks">' + att.tasks.map((t, i) =>
+              '<button class="tg-ai-task" onclick="SH.views.chats.addAiTask(\'' + e(att.chatId || '') + '\',\'' + e(mid || '') + '\',' + i + ')">+ ' + e(t.title) + (t.date ? ' · ' + e(t.date) : '') + '</button>'
             ).join('') + '</div>'
+          : '') +
+        (att.created && att.created.length
+          ? '<div class="tg-att-ai__done">✓ В роадмапе: ' + att.created.map((c) => e(c.title)).join(', ') + '</div>'
           : '') +
       '</div>';
     }
@@ -14105,6 +14123,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     const att = m.attachment || null;
     const hasMeta = !!(att && (att.replyTo || att.forwardedFrom));
     const isStickerOnly = att && att.kind === 'sticker' && !m.text && !hasMeta;
+    const attMid = m.id;
     const rxBar = renderReactionsBar(c.id, m, me.id);
 
     return (
@@ -14118,7 +14137,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           (isStickerOnly
             ? '<div class="tg-sticker-wrap" data-msg-surface="1">' +
                 (!own && isGroup ? '<div class="tg-sender">' + e(author.name.split(' ')[0]) + '</div>' : '') +
-                renderAttachment(att) +
+                renderAttachment(att, attMid) +
                 rxBar +
                 '<div class="tg-sticker-time">' +
                   e(msgClock(m.editedAt || m.at)) +
@@ -14129,7 +14148,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             : '<div class="chat-bubble tg-bubble tg-bubble--' + (own ? 'own' : 'other') + '" data-msg-surface="1">' +
                 (!own && isGroup ? '<div class="tg-sender">' + e(author.name) + '</div>' : '') +
                 renderQuoteAndForward(att) +
-                (att ? renderAttachment(att) : '') +
+                (att ? renderAttachment(att, attMid) : '') +
                 (m.text ? '<span class="chat-text tg-text">' + e(m.text) + '</span>' : '') +
                 '<div class="tg-foot">' +
                   rxBar +
@@ -14542,12 +14561,26 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       if (!val) return;
 
       /* v1.29: команды ИИ прямо в поле ввода, как у бота в Telegram */
-      const cmd = val.match(/^\/(sum|summary|саммари|tasks|задачи|ask|спросить)(?:\s+([\s\S]*))?$/i);
+      const cmd = val.match(/^\/(sum|summary|саммари|tasks|задачи|ask|спросить|ai|bot|бот)(?:\s+([\s\S]*))?$/i);
       if (cmd) {
         ceWrite(input, '');
         const kind = cmd[1].toLowerCase();
         if (/^(sum|summary|саммари)$/.test(kind)) { actions.aiRun(id, 'summary'); return; }
         if (/^(tasks|задачи)$/.test(kind)) { actions.aiRun(id, 'tasks'); return; }
+        if (/^(ai|bot|бот)$/.test(kind)) {
+          const task = String(cmd[2] || '').trim();
+          if (!task) { actions.aiAgentSheet(id); return; }
+          ui.toast('Бот выполняет…');
+          SH.api.chatAi(id, { mode: 'agent', prompt: task })
+            .then((res) => {
+              if (!res || !res.ok) { ui.toast((res && res.error) || 'Бот не ответил'); return; }
+              ui.toast(res.created && res.created.length ? 'В роадмап добавлено: ' + res.created.length : 'Готово');
+              if (res.created && res.created.length && store.pullServer) store.pullServer();
+              syncOpen(id, true);
+            })
+            .catch((err) => ui.toast('Бот: ' + err.message));
+          return;
+        }
         const q = String(cmd[2] || '').trim();
         if (!q) { actions.aiAsk(id); return; }
         ui.toast('ИИ думает…');
@@ -14609,6 +14642,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
     runCmd(cmd) {
       const id = currentChatId();
       if (!id) return;
+      if (cmd === '/ai') { cmdOpen = false; cmdSync(); actions.aiAgentSheet(id); return; }
       if (cmd === '/ask') {
         cmdOpen = false;
         cmdSync();
@@ -14736,6 +14770,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
           ui.toast(res.model ? 'Готово · ' + res.model : 'Готово');
           if (mode === 'tasks' && res.tasks && res.tasks.length) {
+            pendingTasks = res.tasks.slice();
             ui.sheet({
               title: 'Задачи для общего роадмапа',
               subtitle: 'ИИ предложил ' + res.tasks.length + ' — выберите, что добавить',
@@ -14745,12 +14780,58 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
                   '<span style="flex:1">' + e(t.title) + (t.date ? ' <span class="small muted">· ' + e(t.date) + '</span>' : '') + '</span>' +
                 '</label>'
               ).join('') +
-              '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.addAiTasks(\'' + e(chatId) + '\',' + JSON.stringify(JSON.stringify(res.tasks)) + ')">Добавить в роадмап</button>'
+              '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.addAiTasks(\'' + e(chatId) + '\')">Добавить в роадмап</button>'
             });
           }
           syncOpen(chatId, true);
         })
         .catch((err) => ui.toast('ИИ: ' + err.message));
+    },
+
+    /* v1.34: бот-исполнитель — пишешь задачу словами */
+    aiAgentSheet(chatId) {
+      ui.sheet({
+        title: 'Что сделать?',
+        subtitle: 'Бот поймёт просьбу и сделает: добавит в роадмап или сделает саммари',
+        body:
+          '<label class="fl">ЗАДАЧА БОТУ' +
+            '<input class="inp" id="ai-agent-q" placeholder="добавь в роадмап созвон в 12:00">' +
+          '</label>' +
+          '<div class="tg-agent-examples">' +
+            ['добавь в роадмап созвон в 12:00',
+             'добавь задачи: подготовить презентацию к пятнице, собрать команду',
+             'сделай саммари что мы решили про амбассадоров',
+             'что осталось сделать по проекту?'].map((ex) =>
+              '<button class="tg-agent-ex" onclick="SH.views.chats.aiAgentFill(\'' + e(ex.replace(/'/g, '’')) + '\')">' + e(ex) + '</button>'
+            ).join('') +
+          '</div>' +
+          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.aiAgentSend(\'' + e(chatId) + '\')">Отправить боту</button>'
+      });
+    },
+
+    aiAgentFill(text) {
+      const el = document.getElementById('ai-agent-q');
+      if (el) { el.value = text; el.focus(); }
+    },
+
+    aiAgentSend(chatId) {
+      const el = document.getElementById('ai-agent-q');
+      const q = el ? el.value.trim() : '';
+      if (!q) { ui.toast('Напишите задачу'); return; }
+      ui.closeSheet();
+      ui.toast('Бот выполняет…');
+      SH.api.chatAi(chatId, { mode: 'agent', prompt: q })
+        .then((res) => {
+          if (!res || !res.ok) { ui.toast((res && res.error) || 'Бот не ответил'); return; }
+          if (res.created && res.created.length) {
+            ui.toast('В роадмап добавлено: ' + res.created.length);
+            if (store.pullServer) store.pullServer();
+          } else {
+            ui.toast('Готово');
+          }
+          syncOpen(chatId, true);
+        })
+        .catch((err) => ui.toast('Бот: ' + err.message));
     },
 
     aiAsk(chatId) {
@@ -14777,10 +14858,11 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         .catch((err) => ui.toast('ИИ: ' + err.message));
     },
 
-    /* добавить одну задачу ИИ в общий роадмап команды */
-    addAiTask(chatId, taskJson) {
-      let task = null;
-      try { task = JSON.parse(taskJson); } catch (e) { task = null; }
+    /* добавить одну задачу ИИ в роадмап: ищем её в самом сообщении по индексу */
+    addAiTask(chatId, msgId, index) {
+      const msg = chatMsgById(chatId, msgId);
+      const list = (msg && msg.attachment && msg.attachment.tasks) || pendingTasks || [];
+      const task = list[index];
       if (!task || !task.title) { ui.toast('Задача не распознана'); return; }
       const team = (store.chat(chatId) || {}).kind && (store.chat(chatId) || {}).kind !== 'direct';
       SH.api.addPlanItem({
@@ -14793,9 +14875,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       }).catch((err) => ui.toast('Не добавлено: ' + err.message));
     },
 
-    addAiTasks(chatId, tasksJson) {
-      let tasks = [];
-      try { tasks = JSON.parse(tasksJson) || []; } catch (e) { tasks = []; }
+    addAiTasks(chatId) {
+      const tasks = pendingTasks || [];
       const picked = tasks.filter((t, i) => {
         const el = document.getElementById('ai-task-' + i);
         return el ? el.checked : true;
