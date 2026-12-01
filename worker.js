@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-01 17:44 · 8af1e0e0
+   Сборка: 2026-12-01 18:38 · 0e9fb010
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-01 17:44 · 8af1e0e0';
+const BUILD = '2026-12-01 18:38 · 0e9fb010';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -5230,8 +5230,85 @@ async function api(request, env, url, origin) {
         'Верни ТОЛЬКО список, каждая строка в формате «Название задачи | YYYY-MM-DD» (если срок не звучал — ' +
         'оставь только название). От 2 до 6 строк, без нумерации, без пояснений, без пустых строк.';
     }
+    if (mode === 'agent') {
+      const now = nowISO();
+      return head + '\n\n' + ctx + '\n\nСейчас: ' + now + ' (UTC). Часовой пояс команды — Москва (UTC+3).' +
+        '\nУчастник просит: «' + (question || '') + '»' +
+        '\n\nТы умеешь три вещи и обязан ответить ТОЛЬКО одним валидным JSON-объектом: без markdown, ' +
+        'без пояснений, без текста до и после. Ключи и значения — только в двойных кавычках, между ключом и ' +
+        'значением строго двоеточие, между элементами — запятая. Пример правильного ответа: ' +
+        '{"action":"plan","items":[{"title":"Созвон с ментором","when":"2026-12-02T12:00"}]}' +
+        '\n{"action":"plan","items":[{"title":"…","when":"YYYY-MM-DDTHH:MM"}]} — если просят добавить в роадмап ' +
+        'задачу, созвон, дедлайн, встречу. title — короткое дело, when — когда (если время не названо — пустая строка).' +
+        '\n{"action":"summary","text":"…"} — если просят саммари/итоги. Если в просьбе названа тема ' +
+        '(например «про амбассадоров») — суммируй ТОЛЬКО сообщения про эту тему и добавь в конце ' +
+        'строку «Сообщений по теме: N».' +
+        '\n{"action":"answer","text":"…"} — на любой другой вопрос.' +
+        '\nПравил: не выдумывай факты, которых нет в переписке; 1–6 пунктов; по-русски; без эмодзи.';
+    }
     return head + '\n\n' + ctx + '\n\nВопрос участника: ' + (question || 'Что важно не забыть по этому проекту?') +
       '\nОтветь по существу, опираясь на переписку. Максимум 6 предложений.';
+  }
+
+  /* ответ бота в режиме agent: строгий JSON → действие */
+  function parseAgentAnswer(raw) {
+    const text = String(raw || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+    const a = text.indexOf('{');
+    const b = text.lastIndexOf('}');
+    if (a < 0 || b <= a) return { action: 'answer', text: text || 'Не понял просьбу — переформулируйте.' };
+    let obj = null;
+    try { obj = JSON.parse(text.slice(a, b + 1)); } catch (e) { obj = null; }
+    if (!obj || typeof obj !== 'object') {
+      const salv = salvageAgent(text);
+      if (salv) return salv;
+      return { action: 'answer', text: text.slice(0, 1200) };
+    }
+    const action = ['plan', 'summary', 'answer'].includes(obj.action) ? obj.action : 'answer';
+    if (action === 'plan') {
+      const items = (Array.isArray(obj.items) ? obj.items : (obj.title ? [{ title: obj.title, when: obj.when }] : []))
+        .slice(0, 8)
+        .map((it) => ({ title: str(it && it.title, 160).trim(), when: str(it && it.when, 40).trim() }))
+        .filter((it) => it.title);
+      return { action: 'plan', items };
+    }
+    return { action, text: str(obj.text, 1500) || 'Готово.' };
+  }
+
+  /* v1.34.1: модель иногда отдаёт кривой JSON (лишнее двоеточие вместо items) — спасаем содержимое */
+  function salvageAgent(text) {
+    const unesc = (v) => String(v || '')
+      .replace(/\\n/g, ' ')
+      .replace(/\\"/g, '"')
+      .replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
+      .trim();
+    const items = [];
+    const re = /"title"\s*:\s*"((?:[^"\\]|\\.)*)"(?:\s*,\s*"when"\s*:\s*"((?:[^"\\]|\\.)*)")?/g;
+    let mm;
+    while ((mm = re.exec(text)) && items.length < 8) {
+      const title = unesc(mm[1]);
+      if (title) items.push({ title: title.slice(0, 160), when: unesc(mm[2]).slice(0, 40) });
+    }
+    if (items.length) return { action: 'plan', items };
+    const tm = text.match(/"text"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if (tm && unesc(tm[1])) {
+      const isSum = /"action"\s*:\s*"summary"|саммари/i.test(text);
+      return { action: isSum ? 'summary' : 'answer', text: unesc(tm[1]).slice(0, 1500) };
+    }
+    return null;
+  }
+
+
+  function planStartFrom(when) {
+    const w = String(when || '').trim();
+    if (!w) return nowISO();
+    const m = w.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+    if (!m) return nowISO();
+    const iso = m[1] + '-' + m[2] + '-' + m[3] + 'T' + (m[4] || '09') + ':' + (m[5] || '00') + ':00.000Z';
+    return iso;
+  }
+
+  function chainKind(chatRow) {
+    return (chatRow && chatRow.kind) ? String(chatRow.kind) : 'group';
   }
 
   async function chatContextLines(chatId, limit) {
@@ -5261,8 +5338,8 @@ async function api(request, env, url, origin) {
     if (!me) return notAuth();
     const member = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(m[1], me.id).first();
     if (!member) return json({ ok: false, error: 'Нет доступа к чату' }, 403, origin);
-    const chatRow = await db.prepare('select id,title from chats where id=?').bind(m[1]).first();
-    const mode = ['summary', 'tasks', 'ask'].includes(str(body.mode, 20)) ? str(body.mode, 20) : 'summary';
+    const chatRow = await db.prepare('select id,title,kind from chats where id=?').bind(m[1]).first();
+    const mode = ['summary', 'tasks', 'ask', 'agent'].includes(str(body.mode, 20)) ? str(body.mode, 20) : 'summary';
     const lines = await chatContextLines(m[1], body.limit);
     if (lines.length < 2) {
       return json({ ok: false, error: 'В чате слишком мало сообщений для анализа' }, 400, origin);
@@ -5277,14 +5354,50 @@ async function api(request, env, url, origin) {
     if (!answer) return json({ ok: false, error: 'ИИ вернул пустой ответ' }, 502, origin);
     const mid = uid('m');
     const at = nowISO();
-    const att = JSON.stringify({ kind: 'ai', mode, model: res.model || '', askedBy: me.id });
+    let att = JSON.stringify({ kind: 'ai', mode, model: res.model || '', askedBy: me.id });
+    const chatKind = chainKind(chatRow);
+    const teamChat = chatKind !== 'direct';
+    let finalText = answer;
+    let created = [];
+
+    /* v1.34: свободная команда — бот сам решает, что сделать */
+    if (mode === 'agent') {
+      const plan = parseAgentAnswer(answer);
+      if (plan.action === 'plan' && plan.items.length) {
+        for (const it of plan.items) {
+          const pid = uid('p');
+          await db.prepare(
+            'insert into plan_items (id,user_id,chat_id,kind,title,note,start_at,end_at,done,event_id,checklist,color,created_at,updated_at) ' +
+            'values (?,?,?,?,?,?,?,?,0,?,?,?,?,?)'
+          ).bind(pid, me.id, teamChat ? m[1] : null, 'task', it.title,
+            'Добавил бот по просьбе участника', planStartFrom(it.when), '',
+            null, '[]', 'sky', nowISO(), nowISO()).run();
+          created.push({ id: pid, title: it.title, when: it.when || '' });
+        }
+        finalText = 'Добавил в роадмап: ' + created.map((c) => c.title).join('; ') +
+          '. Когда: ' + created.map((c) => (c.when ? c.when.replace('T', ' ') : 'без срока')).join('; ') + '.';
+        att = JSON.stringify({ kind: 'ai', mode: 'plan', model: res.model || '', askedBy: me.id, created });
+      } else if (plan.action === 'summary') {
+        finalText = plan.text;
+        att = JSON.stringify({ kind: 'ai', mode: 'summary', model: res.model || '', askedBy: me.id, partial: true });
+      } else {
+        finalText = plan.text;
+        /* v1.35: если модель всё же отдала сырой JSON — не показываем его в чате */
+        if (/^\s*[\[{]/.test(finalText) && /"?(action|title|items)"?\s*:/.test(finalText)) {
+          finalText = 'Не разобрал просьбу. Скажите короче: «добавь в роадмап созвон в 12:00» или «саммари по теме амбассадоров».';
+        }
+        att = JSON.stringify({ kind: 'ai', mode: 'ask', model: res.model || '', askedBy: me.id });
+      }
+    }
+
     await db.prepare('insert into messages (id,chat_id,author_id,text,attachment,created_at) values (?,?,?,?,?,?)')
-      .bind(mid, m[1], me.id, answer.slice(0, 3000), att, at).run();
+      .bind(mid, m[1], me.id, String(finalText).slice(0, 3000), att, at).run();
     await db.prepare('update chats set last_at=? where id=?').bind(at, m[1]).run();
-    await audit(env, me.id, 'ai.chat.' + mode, m[1], answer.slice(0, 80));
+    await audit(env, me.id, 'ai.chat.' + mode, m[1], String(finalText).slice(0, 80));
     return json({
-      ok: true, messageId: mid, at, text: answer.slice(0, 3000),
+      ok: true, messageId: mid, at, text: String(finalText).slice(0, 3000),
       model: res.model || '', mode,
+      created,
       tasks: mode === 'tasks' ? parseTaskLines(answer) : []
     }, 200, origin);
   }

@@ -8180,6 +8180,26 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 .tg-agent-ex:hover{background:#eaf0ff}
 .tg-att-ai__done{margin-top:6px;font-size:12px;font-weight:750;color:#0f9f6e}
 
+/* ═══════════════ v1.35: панель ИИ и ввод не ломаются при открытой клавиатуре ═══════════════ */
+.screen--chat{display:flex;flex-direction:column;min-height:0}
+.screen--chat > .tg-scroll{flex:1 1 auto!important;min-height:0!important}
+.screen--chat > .tg-ai-bar,
+.screen--chat > .tg-stickers,
+.screen--chat > .tg-composer,
+.screen--chat > .tg-pinbar,
+.screen--chat > .tg-compose-ctx{flex:0 0 auto}
+.tg-ai-bar{padding:6px 12px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.tg-ai-bar .tg-ai-chip{flex:0 0 auto;line-height:1.25}
+/* клавиатура открыта — полоску чипов убираем, команды доступны кнопкой «/» */
+html.kb-open .tg-ai-bar{display:none!important}
+/* подсказка «бот поймёт» под полем ввода */
+.tg-tag-hint{display:flex;align-items:center;gap:6px;margin:0 10px;padding:6px 10px;border-radius:12px 12px 0 0;
+  background:#eef3ff;border:1px solid #dbe3fb;border-bottom:0;font-size:12px;font-weight:700;color:#2b53c8}
+.tg-tag-hint b{font-weight:800}
+.tg-tag-hint--sum{background:#eefaf3;border-color:#cdeedd;color:#0f7a56}
+.tg-tag-hint--tasks{background:#fff6e9;border-color:#f3e0c2;color:#a3671a}
+.tg-cmd__tag{display:block;font-style:normal;font-size:10px;font-weight:700;color:#5b647f;margin-top:2px}
+
 </style>
 </head>
 <body>
@@ -13643,10 +13663,10 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
   /* ── v1.33: меню команд как в Telegram (кнопка + автоподсказка по «/») ── */
   const COMMANDS = [
-    { cmd: '/sum', mode: 'summary', title: 'Саммари переписки', hint: 'кратко: о чём договорились, кто что взял, сроки' },
-    { cmd: '/tasks', mode: 'tasks', title: 'Задачи в роадмап', hint: 'ИИ предложит шаги — добавим в план кнопкой' },
-    { cmd: '/ai', mode: 'agent', title: 'Задача боту словами', hint: 'например: добавь в роадмап созвон в 12:00' },
-    { cmd: '/ask', mode: 'ask', title: 'Спросить ИИ', hint: 'вопрос по этой переписке' },
+    { cmd: '/sum', mode: 'summary', tag: '#sum', title: 'Саммари переписки', hint: '#sum — кратко: о чём договорились, сроки' },
+    { cmd: '/tasks', mode: 'tasks', tag: '#tasks', title: 'Задачи в роадмап', hint: '#tasks — ИИ предложит шаги, добавим кнопкой' },
+    { cmd: '/ai', mode: 'agent', tag: '#ai', title: 'Задача боту словами', hint: '#ai добавь в роадмап созвон в 12:00' },
+    { cmd: '/ask', mode: 'ask', tag: '#ask', title: 'Спросить ИИ', hint: '#ask что решили по срокам?' },
     { cmd: '/sticker', mode: 'sticker', title: 'Стикеры', hint: 'открыть паки стикеров' },
     { cmd: '/gif', mode: 'gif', title: 'Гифка', hint: 'вставить ссылку на гифку' }
   ];
@@ -13660,7 +13680,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   }
 
   function cmdMatches(q) {
-    const s = String(q || '').replace(/^\//, '').toLowerCase();
+    const s = String(q || '').replace(/^[\/#]/, '').toLowerCase();
     if (!s) return COMMANDS;
     return COMMANDS.filter((c) => c.cmd.slice(1).startsWith(s) || c.title.toLowerCase().includes(s));
   }
@@ -13668,16 +13688,44 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   function cmdMenuInner(q) {
     const list = cmdMatches(q);
     if (!list.length) {
-      return '<div class="tg-cmd__empty">Нет такой команды — попробуйте /sum, /tasks или /ask</div>';
+      return '<div class="tg-cmd__empty">Нет такой команды — попробуйте #ai, /sum или /tasks</div>';
     }
-    return '<div class="tg-cmd__head"><span>Команды</span>' +
+    return '<div class="tg-cmd__head"><span>Команды · вызываются через / или #</span>' +
         '<button class="link-btn small" onclick="SH.views.chats.toggleCmd()">Закрыть</button></div>' +
       list.map((c) =>
         '<button class="tg-cmd__row" onclick="SH.views.chats.runCmd(\'' + c.cmd + '\')">' +
-          '<span class="tg-cmd__name">' + e(c.cmd) + '</span>' +
+          '<span class="tg-cmd__name">' + e(c.cmd) + (c.tag ? '<i class="tg-cmd__tag">' + e(c.tag) + '</i>' : '') + '</span>' +
           '<span class="tg-cmd__body"><b>' + e(c.title) + '</b><span>' + e(c.hint) + '</span></span>' +
         '</button>'
       ).join('');
+  }
+
+  /* v1.35: подсказка «бот поймёт» над полем ввода, когда набрана команда-хештег */
+  function tagHint(input, raw) {
+    const v = String(raw || '');
+    const host = input && input.closest ? input.closest('.tg-composer') : null;
+    let box = document.querySelector('.tg-tag-hint');
+    const m = v.match(/^[\/#](\S*)\s+([\s\S]+)$/);
+    const kind = m ? m[1].toLowerCase() : '';
+    const isAgent = /^(ai|bot|бот)$/.test(kind);
+    const isSum = /^(sum|summary|саммари)$/.test(kind);
+    const isTasks = /^(tasks|задачи)$/.test(kind);
+    const isAsk = /^(ask|спросить)$/.test(kind);
+    if (!m || !(isAgent || isSum || isTasks || isAsk) || !host) {
+      if (box) box.remove();
+      return;
+    }
+    const label = isAgent ? '🤖 Бот выполнит: ' + m[2].trim().slice(0, 60)
+      : isSum ? '🤖 Бот сделает саммари переписки'
+      : isTasks ? '🤖 Бот предложит задачи в роадмап'
+      : '🤖 Бот ответит на вопрос по переписке';
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'tg-tag-hint';
+      host.parentNode.insertBefore(box, host);
+    }
+    box.className = 'tg-tag-hint' + (isSum ? ' tg-tag-hint--sum' : isTasks ? ' tg-tag-hint--tasks' : '');
+    box.innerHTML = '<b>#</b> ' + e(label) + ' · отправить ➤';
   }
 
   function cmdSync() {
@@ -14460,7 +14508,10 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       cmdInput.__cmdBound = true;
       const onType = () => {
         const v = ceRead(cmdInput);
-        const want = v.startsWith('/');
+        /* v1.35: команда вызывается и слэшем, и хештегом (#ai, #sum…); меню живёт,
+           пока набирается только имя команды — после пробела оно убирается */
+        const want = /^[\/#]\S*$/.test(v);
+        tagHint(cmdInput, v);
         const q = want ? v.split('\n')[0].trim() : '';
         if (want !== cmdOpen || q !== cmdQuery) {
           cmdOpen = want;
@@ -14561,9 +14612,10 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       if (!val) return;
 
       /* v1.29: команды ИИ прямо в поле ввода, как у бота в Telegram */
-      const cmd = val.match(/^\/(sum|summary|саммари|tasks|задачи|ask|спросить|ai|bot|бот)(?:\s+([\s\S]*))?$/i);
+      const cmd = val.match(/^[\/#](sum|summary|саммари|tasks|задачи|ask|спросить|ai|bot|бот)(?:\s+([\s\S]*))?$/i);
       if (cmd) {
         ceWrite(input, '');
+        tagHint(input, '');
         const kind = cmd[1].toLowerCase();
         if (/^(sum|summary|саммари)$/.test(kind)) { actions.aiRun(id, 'summary'); return; }
         if (/^(tasks|задачи)$/.test(kind)) { actions.aiRun(id, 'tasks'); return; }
@@ -14571,7 +14623,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
           const task = String(cmd[2] || '').trim();
           if (!task) { actions.aiAgentSheet(id); return; }
           ui.toast('Бот выполняет…');
-          SH.api.chatAi(id, { mode: 'agent', prompt: task })
+          /* v1.35: просьба остаётся в переписке обычным сообщением, бот отвечает следом */
+          Promise.resolve(store.sendMessage(id, val)).catch(() => {}).then(() => SH.api.chatAi(id, { mode: 'agent', prompt: task }))
             .then((res) => {
               if (!res || !res.ok) { ui.toast((res && res.error) || 'Бот не ответил'); return; }
               ui.toast(res.created && res.created.length ? 'В роадмап добавлено: ' + res.created.length : 'Готово');
