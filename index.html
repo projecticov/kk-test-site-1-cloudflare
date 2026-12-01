@@ -8157,6 +8157,23 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 .pf-notif--new{border-color:#c9d9fb;background:#f5f9ff}
 .pf-notif__title{font-weight:750;font-size:13.5px;margin-bottom:2px}
 
+/* ═══════════════ v1.33: меню команд как в Telegram ═══════════════ */
+.tg-cmd-menu{display:none;background:#fff;border-top:1px solid var(--line,#E6E8F1);max-height:44vh;overflow:auto;box-shadow:0 -8px 22px rgba(17,20,39,.06)}
+.tg-cmd-menu.is-open{display:block}
+.tg-cmd__head{display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8087a0}
+.tg-cmd__row{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 14px;background:none;border:0;border-top:1px solid #f1f3f9;text-align:left;cursor:pointer}
+.tg-cmd__row:hover,.tg-cmd__row:active{background:#f4f7ff}
+.tg-cmd__name{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;font-weight:800;color:#3e6cf4;min-width:64px}
+.tg-cmd__body{display:flex;flex-direction:column;gap:1px;min-width:0}
+.tg-cmd__body b{font-size:13.5px;font-weight:750;color:#111427}
+.tg-cmd__body span{font-size:12px;color:#8087a0}
+.tg-cmd__empty{padding:14px;font-size:13px;color:#8087a0}
+.tg-ai-bar .tg-ai-chip{border:1px solid #dbe3fb;background:#eef3ff;color:#2b53c8;font-weight:750;font-size:12px;border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.tg-ai-bar .tg-ai-chip.is-on{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
+.tg-ai-bar .tg-ai-chip--soft{background:#fff;color:#4a5068;border-color:var(--line,#E6E8F1)}
+.tg-bar-cmd{width:32px;height:32px;border-radius:10px;border:1px solid #dbe3fb;background:#eef3ff;color:#2b53c8;font-weight:800;font-size:15px;line-height:1;cursor:pointer;margin-right:4px}
+.tg-bar-cmd.is-on{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
+
 </style>
 </head>
 <body>
@@ -13618,6 +13635,45 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   let stickerErr = '';
   let gifOpen = false;
 
+  /* ── v1.33: меню команд как в Telegram (кнопка + автоподсказка по «/») ── */
+  const COMMANDS = [
+    { cmd: '/sum', mode: 'summary', title: 'Саммари переписки', hint: 'кратко: о чём договорились, кто что взял, сроки' },
+    { cmd: '/tasks', mode: 'tasks', title: 'Задачи в роадмап', hint: 'ИИ предложит шаги — добавим в план кнопкой' },
+    { cmd: '/ask', mode: 'ask', title: 'Спросить ИИ', hint: 'вопрос по этой переписке' },
+    { cmd: '/sticker', mode: 'sticker', title: 'Стикеры', hint: 'открыть паки стикеров' },
+    { cmd: '/gif', mode: 'gif', title: 'Гифка', hint: 'вставить ссылку на гифку' }
+  ];
+  let cmdOpen = false;
+  let cmdQuery = '';
+
+  function cmdMatches(q) {
+    const s = String(q || '').replace(/^\//, '').toLowerCase();
+    if (!s) return COMMANDS;
+    return COMMANDS.filter((c) => c.cmd.slice(1).startsWith(s) || c.title.toLowerCase().includes(s));
+  }
+
+  function cmdMenuInner(q) {
+    const list = cmdMatches(q);
+    if (!list.length) {
+      return '<div class="tg-cmd__empty">Нет такой команды — попробуйте /sum, /tasks или /ask</div>';
+    }
+    return '<div class="tg-cmd__head"><span>Команды</span>' +
+        '<button class="link-btn small" onclick="SH.views.chats.toggleCmd()">Закрыть</button></div>' +
+      list.map((c) =>
+        '<button class="tg-cmd__row" onclick="SH.views.chats.runCmd(\'' + c.cmd + '\')">' +
+          '<span class="tg-cmd__name">' + e(c.cmd) + '</span>' +
+          '<span class="tg-cmd__body"><b>' + e(c.title) + '</b><span>' + e(c.hint) + '</span></span>' +
+        '</button>'
+      ).join('');
+  }
+
+  function cmdSync() {
+    const box = document.getElementById('tg-cmd-menu');
+    if (!box) return;
+    box.innerHTML = cmdMenuInner(cmdQuery);
+    box.classList.toggle('is-open', cmdOpen);
+  }
+
   function loadStickerPacks(force) {
     if (stickerPacksLoading) return Promise.resolve(stickerPacks);
     if (stickerPacks && !force) return Promise.resolve(stickerPacks);
@@ -13639,6 +13695,9 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         return [];
       });
   }
+
+  let openChatId = '';
+  function currentChatId() { return openChatId || (composerCtx && composerCtx.chatId) || ''; }
 
   function attachmentPreviewText(att) {
     if (!att || typeof att !== 'object') return '';
@@ -13789,6 +13848,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
   }
 
   function thread(id) {
+    openChatId = id || '';
     const c = store.chat(id);
     if (!c) {
       return '<div class="screen">' + ui.empty('chat', 'Чат не найден', 'Возможно, переписка недоступна.',
@@ -13842,14 +13902,13 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             : '<div class="tg-empty-pill">Пока нет сообщений — напишите или отправьте мем-стикер 👋</div>') +
         '</div>' +
 
-        (isGroup
-          ? '<div class="tg-ai-bar">' +
-              '<span class="tg-ai-bar__lbl">🤖 ИИ</span>' +
-              '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.aiRun(\'' + e(c.id) + '\',\'summary\')">Саммари</button>' +
-              '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.aiRun(\'' + e(c.id) + '\',\'tasks\')">Задачи в роадмап</button>' +
-              '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.aiAsk(\'' + e(c.id) + '\')">Спросить</button>' +
-            '</div>'
-          : '') +
+        '<div class="tg-ai-bar">' +
+          '<button class="tg-ai-chip' + (cmdOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleCmd()">' +
+            '🤖 ИИ и команды' +
+          '</button>' +
+          '<button class="tg-ai-chip tg-ai-chip--soft" onclick="SH.views.chats.aiRun(\'' + e(c.id) + '\',\'summary\')">Саммари</button>' +
+          '<button class="tg-ai-chip tg-ai-chip--soft" onclick="SH.views.chats.aiRun(\'' + e(c.id) + '\',\'tasks\')">Задачи в роадмап</button>' +
+        '</div>' +
 
         (stickerOpen
           ? '<div class="tg-stickers">' +
@@ -13891,6 +13950,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
             '</div>'
           : '') +
 
+        '<div class="tg-cmd-menu" id="tg-cmd-menu">' + cmdMenuInner(cmdQuery) + '</div>' +
+
         (gifOpen
           ? '<div class="tg-gif-bar">' +
               '<input class="inp" id="gif-url" placeholder="Вставьте ссылку на гифку (https://…gif)" style="flex:1">' +
@@ -13923,6 +13984,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
               (ctx && ctx.mode === 'edit' ? 'Измените текст сообщения…' : 'Сообщение…') + '">' +
               e(ctx && ctx.draft ? ctx.draft : '') +
             '</div>' +
+            '<button class="tg-bar-cmd' + (cmdOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleCmd()" title="Команды ИИ" aria-label="Команды">/</button>' +
             '<button class="tg-bar-sticker' + (stickerOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleStickers()" title="Мем-стикеры" aria-label="Стикеры">🎭</button>' +
           '</div>' +
           '<button class="icon-btn icon-btn--brand tg-send-btn" type="button" onpointerdown="event.preventDefault()" onmousedown="event.preventDefault()" onclick="SH.views.chats.send(\'' + e(c.id) + '\')" aria-label="' + (ctx && ctx.mode === 'edit' ? 'Сохранить' : 'Отправить') + '">' +
@@ -14373,6 +14435,25 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       }
     }
 
+    // v1.33: набирает «/» — открывается меню команд с фильтрацией
+    const cmdInput = root.querySelector('#msg-input');
+    if (cmdInput && !cmdInput.__cmdBound) {
+      cmdInput.__cmdBound = true;
+      const onType = () => {
+        const v = ceRead(cmdInput);
+        const want = v.startsWith('/');
+        const q = want ? v.split('\n')[0].trim() : '';
+        if (want !== cmdOpen || q !== cmdQuery) {
+          cmdOpen = want;
+          cmdQuery = q;
+          if (want) { stickerOpen = false; gifOpen = false; }
+          cmdSync();
+        }
+      };
+      cmdInput.addEventListener('input', onType);
+      cmdInput.addEventListener('keyup', onType);
+    }
+
     // Не даём кнопке отправки сбивать фокус с поля на iOS (иначе клавиатура дёргается)
     const sendBtn = root.querySelector('.tg-send-btn');
     if (sendBtn && !sendBtn.__sendBound) {
@@ -14392,6 +14473,8 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         ev.preventDefault();
       }, { passive: false });
     });
+
+    cmdSync();
 
     const scroller = root.querySelector('.chat-scroll');
     if (scroller) {
@@ -14511,6 +14594,38 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       if (sent && sent.then) {
         sent.then((res) => { if (res && res.queued) ui.toast('Нет связи: сообщение уйдёт при подключении'); });
       }
+    },
+
+    toggleCmd() {
+      cmdOpen = !cmdOpen;
+      if (cmdOpen) { stickerOpen = false; gifOpen = false; }
+      cmdQuery = '';
+      cmdSync();
+      const inp = document.getElementById('msg-input');
+      if (cmdOpen && inp) inp.blur();
+    },
+
+    /* запуск команды из меню: сразу выполняем или подставляем аргумент */
+    runCmd(cmd) {
+      const id = currentChatId();
+      if (!id) return;
+      if (cmd === '/ask') {
+        cmdOpen = false;
+        cmdSync();
+        ui.sheet({
+          title: '/ask — вопрос ИИ',
+          subtitle: 'ИИ ответит, опираясь на последние сообщения этого чата',
+          body:
+            '<label class="fl">ВОПРОС<input class="inp" id="ai-ask-q" placeholder="Что решили по срокам?"></label>' +
+            '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.aiAskSend(\'' + e(id) + '\')">Спросить</button>'
+        });
+        return;
+      }
+      if (cmd === '/sticker') { cmdOpen = false; stickerOpen = true; loadStickerPacks(); SH.app.render(); return; }
+      if (cmd === '/gif') { cmdOpen = false; gifOpen = true; SH.app.render(); return; }
+      cmdOpen = false;
+      cmdSync();
+      actions.aiRun(id, cmd === '/tasks' ? 'tasks' : 'summary');
     },
 
     toggleStickers() {
@@ -14667,8 +14782,10 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
       let task = null;
       try { task = JSON.parse(taskJson); } catch (e) { task = null; }
       if (!task || !task.title) { ui.toast('Задача не распознана'); return; }
+      const team = (store.chat(chatId) || {}).kind && (store.chat(chatId) || {}).kind !== 'direct';
       SH.api.addPlanItem({
-        chatId, title: task.title, kind: 'task',
+        title: task.title, kind: 'task',
+        chatId: team ? chatId : undefined,
         startAt: task.date ? task.date + 'T09:00:00.000Z' : new Date().toISOString()
       }).then(() => {
         ui.toast('Добавлено в роадмап');
@@ -14684,8 +14801,11 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
         return el ? el.checked : true;
       });
       if (!picked.length) { ui.toast('Ничего не выбрано'); return; }
+      const kindOf = (store.chat(chatId) || {}).kind;
+      const teamChat = kindOf && kindOf !== 'direct';
       Promise.all(picked.map((t) => SH.api.addPlanItem({
-        chatId, title: t.title, kind: 'task',
+        title: t.title, kind: 'task',
+        chatId: teamChat ? chatId : undefined,
         startAt: t.date ? t.date + 'T09:00:00.000Z' : new Date().toISOString()
       }))).then(() => {
         ui.closeSheet();
