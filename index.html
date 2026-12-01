@@ -8200,6 +8200,13 @@ html.kb-open .tg-ai-bar{display:none!important}
 .tg-tag-hint--tasks{background:#fff6e9;border-color:#f3e0c2;color:#a3671a}
 .tg-cmd__tag{display:block;font-style:normal;font-size:10px;font-weight:700;color:#5b647f;margin-top:2px}
 
+/* ═══════════════ v1.36: поле ввода растёт вместе с текстом ═══════════════ */
+/* было height:42px — вторая строка текста вылезала за панель и её не было видно */
+.tg-inp-wrap{height:auto!important;min-height:42px;align-items:center;border-radius:21px;padding-top:5px;padding-bottom:5px}
+.tg-inp-wrap .tg-ce{max-height:88px;overflow-y:auto}
+.tg-composer{align-items:flex-end}
+.tg-composer .tg-bar-btn,.tg-composer .tg-bar-cmd,.tg-composer .tg-bar-sticker,.tg-composer .tg-send-btn{margin-bottom:1px}
+
 </style>
 </head>
 <body>
@@ -23675,6 +23682,34 @@ html.kb-open .tg-ai-bar{display:none!important}
        maxSeenH хранит полную высоту экрана в текущей ориентации и НИКОГДА
        не уменьшается при focusout / перерисовке, чтобы kb-open не мигал,
        а шапка и поле ввода не улетали вверх при отправке сообщения. */
+    /* v1.36: страховка — если поле ввода всё-таки вылезло за пределы видимой
+       области (клавиатура, safe-area, скачок visualViewport), подтягиваем
+       экран чата вверх ровно настолько, чтобы поле ввода было целиком видно. */
+    function fitComposer() {
+      const root = document.documentElement;
+      const comp = document.querySelector('.tg-composer');
+      const app = document.querySelector('.app--chat');
+      const reset = () => {
+        if (root.style.getPropertyValue('--fit-shift')) root.style.removeProperty('--fit-shift');
+        if (app) app.style.transform = '';
+      };
+      if (!comp || !app) { reset(); return; }
+      const vv = window.visualViewport;
+      const visTop = vv ? Math.round(vv.offsetTop) : 0;
+      const visH = vv ? Math.round(vv.height) : (window.innerHeight || 0);
+      const visBottom = visTop + visH;
+      const r = comp.getBoundingClientRect();
+      const overflow = Math.round(r.bottom - visBottom);
+      const prev = parseInt(root.style.getPropertyValue('--fit-shift') || '0', 10) || 0;
+      let next = prev;
+      if (overflow > 2) next = Math.min(prev + overflow, Math.round(visH * 0.5)); /* поле ниже видимой области — поднимаем */
+      else if (prev > 0 && overflow < -2) next = Math.max(0, prev + overflow);    /* места хватает — возвращаем */
+      if (next !== prev) {
+        root.style.setProperty('--fit-shift', next + 'px');
+        app.style.transform = next ? 'translate3d(0,' + (-next) + 'px,0)' : '';
+      }
+    }
+
     function trackKeyboard() {
       const vv = window.visualViewport;
       const root = document.documentElement;
@@ -23684,10 +23719,16 @@ html.kb-open .tg-ai-bar{display:none!important}
       const apply = () => {
         const winH = window.innerHeight || document.documentElement.clientHeight || 0;
         const scale = vv && vv.scale ? vv.scale : 1;
-        const h = vv ? Math.round(vv.height) : winH;
+        /* v1.36: высота visualViewport иногда приходит больше окна (iOS отдаёт
+           «полную» высоту в момент фокуса) — из-за этого поле ввода уезжало под
+           клавиатуру. Больше окна не бывает. */
+        const h = Math.min(vv ? Math.round(vv.height) : winH, winH);
         const top = (vv && scale <= 1.02) ? Math.max(0, Math.round(vv.offsetTop)) : 0;
 
         if (Math.max(winH, h) > maxSeenH) maxSeenH = Math.max(winH, h);
+        /* v1.36: не даём «полной высоте» раздуться (iOS иногда отдаёт высоту с клавиатурой
+           при старте) — иначе приложение навсегда считает клавиатуру открытой */
+        maxSeenH = Math.min(maxSeenH, Math.max(winH, h, 320));
 
         root.style.setProperty('--vvh', h + 'px');
         root.style.setProperty('--vvt', top + 'px');
@@ -23699,6 +23740,8 @@ html.kb-open .tg-ai-bar{display:none!important}
         if (window.innerWidth < 900 && document.querySelector('.app--chat') && !isKbOpen && window.scrollY !== 0) {
           window.scrollTo(0, 0);
         }
+
+        fitComposer();
 
         document.dispatchEvent(new CustomEvent('sh:viewport', { detail: { height: h, top, keyboard: isKbOpen } }));
       };
@@ -23722,8 +23765,15 @@ html.kb-open .tg-ai-bar{display:none!important}
         vv.addEventListener('scroll', scheduleApply);
       }
       document.addEventListener('focusin', (ev) => {
-        if (isTextControl(ev.target)) burstApply();
+        if (isTextControl(ev.target)) {
+          burstApply();
+          setTimeout(fitComposer, 400);
+          setTimeout(fitComposer, 900);
+        }
       });
+      document.addEventListener('input', (ev) => {
+        if (isTextControl(ev.target)) setTimeout(fitComposer, 120);
+      }, true);
       document.addEventListener('focusout', () => {
         setTimeout(() => {
           if (!isTextControl(document.activeElement) && window.innerWidth < 900) {
