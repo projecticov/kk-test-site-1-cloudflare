@@ -8207,6 +8207,72 @@ html.kb-open .tg-ai-bar{display:none!important}
 .tg-composer{align-items:flex-end}
 .tg-composer .tg-bar-btn,.tg-composer .tg-bar-cmd,.tg-composer .tg-bar-sticker,.tg-composer .tg-send-btn{margin-bottom:1px}
 
+/* ═══════════════ v1.37: компактный мессенджер (по разбору UX) ═══════════════ */
+
+/* 1) Поле ввода: слева скрепка, по центру поле, справа одна кнопка ИИ и отправка */
+.tg-bar-cmd{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;padding:0;
+  background:#eef3ff;border:1px solid #dbe3fb;color:#3e6cf4}
+.tg-bar-cmd__ico{font-size:15px;line-height:1}
+.tg-bar-cmd.is-on{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
+.tg-bar-cmd:active{transform:scale(0.94)}
+.tg-inp-wrap{padding-right:4px;gap:6px}
+.tg-composer{gap:6px;padding:6px 8px calc(6px + var(--safe-b)) !important}
+.tg-send-btn{width:42px;height:42px;flex:0 0 42px;border-radius:50%}
+.tg-bar-btn{width:36px;height:36px;flex:0 0 36px}
+
+/* 2) Шапка: название не обрезается, мета в одну строку, плашка роадмапа компактная */
+.tg-head{gap:6px;padding:8px 10px}
+.tg-head__peer{min-width:0;flex:1 1 auto;gap:8px}
+.tg-head__meta{min-width:0;flex:1 1 auto}
+.tg-head__title{font-size:15px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tg-head__sub{font-size:11.5px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.tg-head__acts{gap:4px;flex:0 0 auto}
+.tg-rm-btn{padding:6px 9px;font-size:12px;gap:4px;border-radius:10px}
+@media (max-width: 430px){
+  .tg-rm-btn span{display:none}
+  .tg-rm-btn{padding:7px 8px}
+  /* название чата может занять две строки — обрезки больше нет */
+  .tg-head__title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.18}
+  .tg-head__peer .avatar--40{width:36px;height:36px}
+}
+@media (max-width: 360px){ .tg-head__title{font-size:14px} }
+
+/* 3) Пузырь: время и галочки в одну строку с текстом, а не отдельным блоком */
+.tg-bubble{position:relative;padding-bottom:8px}
+.tg-foot{float:right;display:inline-flex;align-items:center;gap:4px;margin:0 0 -3px 10px;
+  line-height:1;opacity:.9}
+.tg-bubble .tg-meta{font-size:10.5px}
+.tg-bubble .chat-time{font-size:10.5px}
+.tg-text{display:inline}
+
+/* 4) Карточка ИИ: компактная, модель в тултипе, длинный ответ сворачивается */
+.tg-att-ai{display:flex;flex-direction:column;gap:4px;margin:0 0 2px;padding:0}
+.tg-att-ai__head{display:flex;align-items:center;gap:6px;min-height:20px}
+.tg-att-ai__badge{background:#efe9ff;color:#5a3bd6;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.tg-att-ai__kind{font-size:11.5px;font-weight:700;color:#5b647f;white-space:nowrap}
+.tg-att-ai__model{width:15px;height:15px;border-radius:50%;background:#e7e9f3;color:#7b8199;font-size:10px;font-weight:800;
+  display:inline-grid;place-items:center;cursor:help}
+.tg-att-ai__toggle{margin-left:auto;border:0;background:none;color:#3e6cf4;font-size:11px;font-weight:750;padding:2px 0;cursor:pointer}
+.tg-bubble.is-clamped .tg-text{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.tg-bubble .tg-att-ai + .tg-text{margin-top:2px}
+.tg-att-ai__done{margin-top:2px;font-size:12px}
+.tg-ai-task{font-size:12px;padding:5px 9px}
+
+/* 5) Тег @ai в тексте сообщения — цветная плашка */
+.tg-tag{display:inline-block;background:#eef3ff;color:#2b53c8;font-weight:800;border-radius:6px;padding:0 4px;margin-right:2px}
+
+/* 6) Пока клавиатура открыта — компактнее: шапка без лишнего, меню ИИ доступно кнопкой ✦ */
+html.kb-open .tg-head__sub{display:none}
+html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
+
+/* 7) Карточка подтверждения правки роадмапа */
+.tg-ai-confirm{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.tg-ai-confirm button{border-radius:10px;font-size:12px;font-weight:750;padding:6px 12px;border:1px solid #dbe3fb;background:#fff;color:#2b53c8;cursor:pointer}
+.tg-ai-confirm .is-apply{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
+.tg-ai-confirm .is-cancel{background:#fff;color:#5b647f}
+.tg-ai-confirm__done{font-size:12px;font-weight:750;color:#0f9f6e;margin-top:6px}
+.tg-ai-confirm{margin-top:6px;margin-bottom:2px}
+
 </style>
 </head>
 <body>
@@ -8882,6 +8948,12 @@ html.kb-open .tg-ai-bar{display:none!important}
     /* ── v1.29: ИИ в чатах ── */
     chatAi(chatId, payload) {
       return this.request('POST', '/api/chats/' + encodeURIComponent(chatId) + '/ai', payload || {}, 60000);
+    },
+
+    /* v1.37: подтверждение правки роадмапа, предложенной ботом */
+    chatAiApply(chatId, messageId, decision) {
+      return this.request('POST', '/api/chats/' + encodeURIComponent(chatId) + '/ai/apply',
+        { messageId: messageId, decision: decision }, 30000);
     },
 
     /* ── v1.30: стикеры и гифки ── */
@@ -13687,7 +13759,7 @@ html.kb-open .tg-ai-bar{display:none!important}
   }
 
   function cmdMatches(q) {
-    const s = String(q || '').replace(/^[\/#]/, '').toLowerCase();
+    const s = String(q || '').replace(/^[\/#@]/, '').toLowerCase();
     if (!s) return COMMANDS;
     return COMMANDS.filter((c) => c.cmd.slice(1).startsWith(s) || c.title.toLowerCase().includes(s));
   }
@@ -13697,7 +13769,7 @@ html.kb-open .tg-ai-bar{display:none!important}
     if (!list.length) {
       return '<div class="tg-cmd__empty">Нет такой команды — попробуйте #ai, /sum или /tasks</div>';
     }
-    return '<div class="tg-cmd__head"><span>Команды · вызываются через / или #</span>' +
+    return '<div class="tg-cmd__head"><span>Команды · через / , # или @</span>' +
         '<button class="link-btn small" onclick="SH.views.chats.toggleCmd()">Закрыть</button></div>' +
       list.map((c) =>
         '<button class="tg-cmd__row" onclick="SH.views.chats.runCmd(\'' + c.cmd + '\')">' +
@@ -13712,7 +13784,7 @@ html.kb-open .tg-ai-bar{display:none!important}
     const v = String(raw || '');
     const host = input && input.closest ? input.closest('.tg-composer') : null;
     let box = document.querySelector('.tg-tag-hint');
-    const m = v.match(/^[\/#](\S*)\s+([\s\S]+)$/);
+    const m = v.match(/^[\/#@](\S*)\s+([\s\S]+)$/);
     const kind = m ? m[1].toLowerCase() : '';
     const isAgent = /^(ai|bot|бот)$/.test(kind);
     const isSum = /^(sum|summary|саммари)$/.test(kind);
@@ -14054,8 +14126,7 @@ html.kb-open .tg-ai-bar{display:none!important}
               (ctx && ctx.mode === 'edit' ? 'Измените текст сообщения…' : 'Сообщение…') + '">' +
               e(ctx && ctx.draft ? ctx.draft : '') +
             '</div>' +
-            '<button class="tg-bar-cmd' + (cmdOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleCmd()" title="Команды ИИ" aria-label="Команды">/</button>' +
-            '<button class="tg-bar-sticker' + (stickerOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleStickers()" title="Мем-стикеры" aria-label="Стикеры">🎭</button>' +
+            '<button class="tg-bar-cmd' + (cmdOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleCmd()" title="ИИ и команды — нажмите, чтобы открыть меню" aria-label="ИИ и команды" data-tip="ИИ"><span class="tg-bar-cmd__ico">✦</span></button>' +
           '</div>' +
           '<button class="icon-btn icon-btn--brand tg-send-btn" type="button" onpointerdown="event.preventDefault()" onmousedown="event.preventDefault()" onclick="SH.views.chats.send(\'' + e(c.id) + '\')" aria-label="' + (ctx && ctx.mode === 'edit' ? 'Сохранить' : 'Отправить') + '">' +
             icon(ctx && ctx.mode === 'edit' ? 'check' : 'send', 18) +
@@ -14068,9 +14139,14 @@ html.kb-open .tg-ai-bar{display:none!important}
   function renderAttachment(att, mid) {
     if (!att || typeof att !== 'object') return '';
     if (att.kind === 'ai') {
-      const modeLabel = att.mode === 'tasks' ? 'Задачи для роадмапа' : att.mode === 'ask' ? 'Ответ ИИ' : att.mode === 'plan' ? 'Бот · задачи в роадмап' : 'Саммари переписки';
+      const modeLabel = att.mode === 'tasks' ? 'задачи в роадмап' : att.mode === 'ask' ? 'ответ' : att.mode === 'plan' ? 'бот · роадмап' : att.mode === 'edit' ? 'правка роадмапа' : 'саммари';
       return '<div class="tg-att-ai">' +
-        '<div class="tg-att-ai__head">🤖 ИИ · ' + e(modeLabel) + (att.model ? ' <span class="tg-att-ai__model">' + e(att.model) + '</span>' : '') + '</div>' +
+        '<div class="tg-att-ai__head">' +
+          '<span class="tg-att-ai__badge">✦ ИИ</span>' +
+          '<span class="tg-att-ai__kind">' + e(modeLabel) + '</span>' +
+          (att.model ? '<span class="tg-att-ai__model" title="Модель: ' + e(att.model) + '">i</span>' : '') +
+          '<button class="tg-att-ai__toggle" onclick="SH.views.chats.toggleAiCard(\'' + e(mid || '') + '\')" aria-label="Свернуть или развернуть">Свернуть</button>' +
+        '</div>' +
         (att.tasks && att.tasks.length
           ? '<div class="tg-att-ai__tasks">' + att.tasks.map((t, i) =>
               '<button class="tg-ai-task" onclick="SH.views.chats.addAiTask(\'' + e(att.chatId || '') + '\',\'' + e(mid || '') + '\',' + i + ')">+ ' + e(t.title) + (t.date ? ' · ' + e(t.date) : '') + '</button>'
@@ -14079,6 +14155,8 @@ html.kb-open .tg-ai-bar{display:none!important}
         (att.created && att.created.length
           ? '<div class="tg-att-ai__done">✓ В роадмапе: ' + att.created.map((c) => e(c.title)).join(', ') + '</div>'
           : '') +
+        (att.proposal && att.applied ? '<div class="tg-ai-confirm__done">✓ Изменения применены</div>' : '') +
+        (att.proposal && att.cancelled ? '<div class="tg-ai-confirm__done" style="color:#8a90a6">Отменено</div>' : '') +
       '</div>';
     }
     if (att.kind === 'gif') {
@@ -14171,6 +14249,24 @@ html.kb-open .tg-ai-bar{display:none!important}
     );
   }
 
+  /* v1.37: «@ai добавь созвон» — тег в сообщении подсвечиваем, как в телеграме */
+  function tagifyText(text) {
+    const raw = String(text || '');
+    const m = raw.match(/^([\/#@][A-Za-zА-Яа-яЁё]+)(\s+)?/);
+    if (!m) return e(raw);
+    const rest = raw.slice(m[0].length);
+    return '<span class="tg-tag">' + e(m[1]) + '</span>' + (rest ? ' ' + e(rest) : '');
+  }
+
+  /* кнопки «Применить / Отменить» под текстом предложения бота */
+  function proposalActions(att, mid) {
+    if (!att || !att.proposal || att.applied || att.cancelled) return '';
+    return '<div class="tg-ai-confirm">' +
+        '<button class="is-apply" onclick="SH.views.chats.aiApply(\'\',\'' + e(mid || '') + '\',\'apply\')">Применить</button>' +
+        '<button class="is-cancel" onclick="SH.views.chats.aiApply(\'\',\'' + e(mid || '') + '\',\'cancel\')">Отменить</button>' +
+      '</div>';
+  }
+
   function messageRow(c, m, me) {
     const own = m.authorId === me.id;
     const author = store.userById(m.authorId);
@@ -14200,11 +14296,13 @@ html.kb-open .tg-ai-bar{display:none!important}
                     (m.failed ? '!' : (m.pending ? '⏳' : '✓✓')) + '</span>' : '') +
                 '</div>' +
               '</div>'
-            : '<div class="chat-bubble tg-bubble tg-bubble--' + (own ? 'own' : 'other') + '" data-msg-surface="1">' +
+            : '<div class="chat-bubble tg-bubble tg-bubble--' + (own ? 'own' : 'other') +
+                ((att && att.kind === 'ai' && (m.text || '').length > 190) ? ' is-clamped' : '') + '" data-msg-surface="1">' +
                 (!own && isGroup ? '<div class="tg-sender">' + e(author.name) + '</div>' : '') +
                 renderQuoteAndForward(att) +
                 (att ? renderAttachment(att, attMid) : '') +
-                (m.text ? '<span class="chat-text tg-text">' + e(m.text) + '</span>' : '') +
+                (m.text ? '<span class="chat-text tg-text">' + tagifyText(m.text) + '</span>' : '') +
+                (att && att.proposal ? proposalActions(att, attMid) : '') +
                 '<div class="tg-foot">' +
                   rxBar +
                   '<span class="tg-meta">' +
@@ -14517,7 +14615,7 @@ html.kb-open .tg-ai-bar{display:none!important}
         const v = ceRead(cmdInput);
         /* v1.35: команда вызывается и слэшем, и хештегом (#ai, #sum…); меню живёт,
            пока набирается только имя команды — после пробела оно убирается */
-        const want = /^[\/#]\S*$/.test(v);
+        const want = /^[\/#@]\S*$/.test(v);
         tagHint(cmdInput, v);
         const q = want ? v.split('\n')[0].trim() : '';
         if (want !== cmdOpen || q !== cmdQuery) {
@@ -14619,7 +14717,7 @@ html.kb-open .tg-ai-bar{display:none!important}
       if (!val) return;
 
       /* v1.29: команды ИИ прямо в поле ввода, как у бота в Telegram */
-      const cmd = val.match(/^[\/#](sum|summary|саммари|tasks|задачи|ask|спросить|ai|bot|бот)(?:\s+([\s\S]*))?$/i);
+      const cmd = val.match(/^[\/#@](sum|summary|саммари|tasks|задачи|ask|спросить|ai|bot|бот)(?:\s+([\s\S]*))?$/i);
       if (cmd) {
         ceWrite(input, '');
         tagHint(input, '');
@@ -15040,6 +15138,30 @@ html.kb-open .tg-ai-bar{display:none!important}
       p.then(() => {
         syncOpen(chatId);
       });
+    },
+
+    /* v1.37: применение/отмена правки роадмапа, предложенной ботом */
+    aiApply(chatId, messageId, decision) {
+      const id = chatId || currentChatId();
+      if (!id || !messageId) return;
+      SH.api.chatAiApply(id, messageId, decision)
+        .then((res) => {
+          if (!res || !res.ok) { ui.toast((res && res.error) || 'Не получилось'); return; }
+          ui.toast(decision === 'apply' ? 'Роадмап обновлён' : 'Отменено');
+          if (store.pullServer) store.pullServer();
+          syncOpen(id, true);
+        })
+        .catch((err) => ui.toast('Ошибка: ' + err.message));
+    },
+
+    /* v1.37: свернуть/развернуть длинный ответ ИИ */
+    toggleAiCard(mid) {
+      const row = document.querySelector('[data-msg="' + mid + '"]');
+      if (!row) return;
+      const bubble = row.querySelector('.tg-bubble') || row;
+      const on = bubble.classList.toggle('is-clamped');
+      const btn = row.querySelector('.tg-att-ai__toggle');
+      if (btn) btn.textContent = on ? 'Развернуть' : 'Свернуть';
     },
 
     togglePin(chatId, messageId) {

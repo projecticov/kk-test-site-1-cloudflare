@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-01 19:57 · 0e9fb010
+   Сборка: 2026-12-03 19:49 · e9763693
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-01 19:57 · 0e9fb010';
+const BUILD = '2026-12-03 19:49 · e9763693';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -5243,7 +5243,11 @@ async function api(request, env, url, origin) {
         '\n{"action":"summary","text":"…"} — если просят саммари/итоги. Если в просьбе названа тема ' +
         '(например «про амбассадоров») — суммируй ТОЛЬКО сообщения про эту тему и добавь в конце ' +
         'строку «Сообщений по теме: N».' +
+        '\n{"action":"edit","items":[{"op":"move|rename|delete","title":"точное название задачи из роадмапа",' +
+        '"when":"YYYY-MM-DDTHH:MM","newTitle":"новое название"}]} — если просят перенести, переименовать ' +
+        'или удалить УЖЕ существующую задачу. Новая задача — это всегда plan, не edit.' +
         '\n{"action":"answer","text":"…"} — на любой другой вопрос.' +
+        '\nНе предлагай то, что уже есть в роадмапе (список выше) — дубли запрещены.' +
         '\nПравил: не выдумывай факты, которых нет в переписке; 1–6 пунктов; по-русски; без эмодзи.';
     }
     return head + '\n\n' + ctx + '\n\nВопрос участника: ' + (question || 'Что важно не забыть по этому проекту?') +
@@ -5263,7 +5267,17 @@ async function api(request, env, url, origin) {
       if (salv) return salv;
       return { action: 'answer', text: text.slice(0, 1200) };
     }
-    const action = ['plan', 'summary', 'answer'].includes(obj.action) ? obj.action : 'answer';
+    const action = ['plan', 'summary', 'answer', 'edit'].includes(obj.action) ? obj.action : 'answer';
+    if (action === 'edit') {
+      const arr = Array.isArray(obj.items) ? obj.items : (obj.title ? [obj] : []);
+      const items = arr.slice(0, 4).map((it) => ({
+        op: ['move', 'rename', 'delete'].includes(str(it && it.op, 12)) ? str(it.op, 12) : 'move',
+        title: str(it && it.title, 160).trim(),
+        newTitle: str(it && it.newTitle, 160).trim(),
+        when: str(it && it.when, 40).trim()
+      })).filter((it) => it.title);
+      return { action: 'edit', items };
+    }
     if (action === 'plan') {
       const items = (Array.isArray(obj.items) ? obj.items : (obj.title ? [{ title: obj.title, when: obj.when }] : []))
         .slice(0, 8)
@@ -5298,6 +5312,24 @@ async function api(request, env, url, origin) {
   }
 
 
+  function editPhrase(op) {
+    return op === 'delete' ? 'удалить' : op === 'rename' ? 'переименовать' : 'перенести';
+  }
+
+  /* ищем задачу роадмапа по названию (терпим к регистру и кавычкам) */
+  async function findPlanTarget(chatId, teamChat, userId, title) {
+    const want = String(title || '').toLowerCase().replace(/[«»"']/g, '').trim();
+    if (!want) return null;
+    const rows = teamChat
+      ? await db.prepare("select id,title from plan_items where chat_id=? and coalesce(done,0)=0 order by start_at limit 100").bind(chatId).all()
+      : await db.prepare("select id,title from plan_items where user_id=? and chat_id is null and coalesce(done,0)=0 order by start_at limit 100").bind(userId).all();
+    const list = rows.results || [];
+    const norm = (v) => String(v || '').toLowerCase().replace(/[«»"']/g, '').trim();
+    return list.find((r) => norm(r.title) === want)
+      || list.find((r) => norm(r.title).includes(want) || want.includes(norm(r.title)))
+      || null;
+  }
+
   function planStartFrom(when) {
     const w = String(when || '').trim();
     if (!w) return nowISO();
@@ -5309,6 +5341,29 @@ async function api(request, env, url, origin) {
 
   function chainKind(chatRow) {
     return (chatRow && chatRow.kind) ? String(chatRow.kind) : 'group';
+  }
+
+  /* v1.37: паспорт команды и текущий роадмап — чтобы ИИ не переспрашивал
+     и не предлагал дубли уже существующих задач */
+  async function chatPassport(chatId, chatRow, teamChat, userId) {
+    const parts = [];
+    parts.push('Проект: «' + ((chatRow && chatRow.title) || 'Команда') + '»');
+    try {
+      const mem = await db.prepare(
+        'select u.name from chat_members cm left join users u on u.id=cm.user_id where cm.chat_id=? limit 20'
+      ).bind(chatId).all();
+      const names = (mem.results || []).map((r) => r.name).filter(Boolean);
+      if (names.length) parts.push('Участники: ' + names.join(', '));
+    } catch (e) {}
+    try {
+      const rows = teamChat
+        ? await db.prepare("select title,start_at,done from plan_items where chat_id=? and coalesce(done,0)=0 order by start_at limit 30").bind(chatId).all()
+        : await db.prepare("select title,start_at,done from plan_items where user_id=? and chat_id is null and coalesce(done,0)=0 order by start_at limit 30").bind(userId).all();
+      const items = (rows.results || []).map((r) =>
+        '• ' + String(r.title || '').slice(0, 80) + (r.start_at ? ' — ' + String(r.start_at).slice(0, 10) : ''));
+      parts.push(items.length ? ('Уже в роадмапе:\n' + items.join('\n')) : 'Роадмап пока пустой.');
+    } catch (e) {}
+    return parts.join('\n');
   }
 
   async function chatContextLines(chatId, limit) {
@@ -5344,9 +5399,18 @@ async function api(request, env, url, origin) {
     if (lines.length < 2) {
       return json({ ok: false, error: 'В чате слишком мало сообщений для анализа' }, 400, origin);
     }
+    const teamChat0 = !(chatRow && chatRow.kind === 'direct');
+    let passport = '';
+    if (mode === 'agent') {
+      try { passport = await chatPassport(m[1], chatRow, teamChat0, me.id); } catch (e) { passport = ''; }
+    }
     let res;
     try {
-      res = await callGemini(env, aiChatPrompt(mode, chatRow ? chatRow.title : 'Команда', lines, str(body.prompt, 600)));
+      const promptText = passport
+        ? aiChatPrompt(mode, chatRow ? chatRow.title : 'Команда',
+            [passport, '', 'Последние сообщения:'].concat(lines), str(body.prompt, 600))
+        : aiChatPrompt(mode, chatRow ? chatRow.title : 'Команда', lines, str(body.prompt, 600));
+      res = await callGemini(env, promptText);
     } catch (e) {
       return json({ ok: false, error: 'ИИ не ответил: ' + String(e && e.message || e).slice(0, 160) }, 502, origin);
     }
@@ -5377,6 +5441,22 @@ async function api(request, env, url, origin) {
         finalText = 'Добавил в роадмап: ' + created.map((c) => c.title).join('; ') +
           '. Когда: ' + created.map((c) => (c.when ? c.when.replace('T', ' ') : 'без срока')).join('; ') + '.';
         att = JSON.stringify({ kind: 'ai', mode: 'plan', model: res.model || '', askedBy: me.id, created });
+      } else if (plan.action === 'edit' && plan.items.length) {
+        const target = await findPlanTarget(m[1], teamChat, me.id, plan.items[0].title);
+        if (!target) {
+          finalText = 'Не нашёл в роадмапе задачу «' + String(plan.items[0].title || '').slice(0, 80) +
+            '». Если нужно — напишите: «добавь в роадмап ' + String(plan.items[0].title || '').slice(0, 60) + '».';
+          att = JSON.stringify({ kind: 'ai', mode: 'ask', model: res.model || '', askedBy: me.id });
+        } else {
+          const it = plan.items[0];
+          const op = ['move', 'rename', 'delete'].includes(it.op) ? it.op : 'move';
+          const proposal = { op, targetId: target.id, targetTitle: target.title, title: it.newTitle || '', when: it.when || '' };
+          finalText = 'Предлагаю ' + editPhrase(op) + ' задачу «' + target.title + '»' +
+            (op === 'move' && proposal.when ? ' на ' + proposal.when.replace('T', ' ') : '') +
+            (op === 'rename' && proposal.title ? ' → «' + proposal.title + '»' : '') +
+            '. Применить?';
+          att = JSON.stringify({ kind: 'ai', mode: 'edit', model: res.model || '', askedBy: me.id, proposal });
+        }
       } else if (plan.action === 'summary') {
         finalText = plan.text;
         att = JSON.stringify({ kind: 'ai', mode: 'summary', model: res.model || '', askedBy: me.id, partial: true });
@@ -5400,6 +5480,37 @@ async function api(request, env, url, origin) {
       created,
       tasks: mode === 'tasks' ? parseTaskLines(answer) : []
     }, 200, origin);
+  }
+
+  /* v1.37: подтверждение правки роадмапа — «Применить» / «Отменить» */
+  m = path.match(/^\/chats\/([^/]+)\/ai\/apply$/);
+  if (m && method === 'POST') {
+    if (!me) return notAuth();
+    const member = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(m[1], me.id).first();
+    if (!member) return json({ ok: false, error: 'Нет доступа к чату' }, 403, origin);
+    const msgId = str(body.messageId, 60);
+    const decision = str(body.decision, 10) === 'cancel' ? 'cancel' : 'apply';
+    const row = await db.prepare('select id,attachment,text from messages where id=? and chat_id=?').bind(msgId, m[1]).first();
+    if (!row) return json({ ok: false, error: 'Сообщение не найдено' }, 404, origin);
+    const att = P(row.attachment, null) || {};
+    if (!att.proposal || att.mode !== 'edit') return json({ ok: false, error: 'Нет предложения по правке' }, 400, origin);
+    if (att.applied || att.cancelled) return json({ ok: true, already: true }, 200, origin);
+    const pr = att.proposal;
+    if (decision === 'apply') {
+      if (pr.op === 'delete') {
+        await db.prepare('delete from plan_items where id=?').bind(pr.targetId).run();
+      } else if (pr.op === 'rename' && pr.title) {
+        await db.prepare('update plan_items set title=?, updated_at=? where id=?').bind(String(pr.title).slice(0, 160), nowISO(), pr.targetId).run();
+      } else if (pr.op === 'move' && pr.when) {
+        await db.prepare('update plan_items set start_at=?, updated_at=? where id=?').bind(planStartFrom(pr.when), nowISO(), pr.targetId).run();
+      }
+      att.applied = true;
+    } else {
+      att.cancelled = true;
+    }
+    await db.prepare('update messages set attachment=? where id=?').bind(JSON.stringify(att), msgId).run();
+    await audit(env, me.id, 'ai.apply.' + decision, m[1], String(pr.op + ' ' + pr.targetTitle).slice(0, 80));
+    return json({ ok: true, applied: decision === 'apply', op: pr.op }, 200, origin);
   }
 
   /* ═══════════════ v1.30.0 — стикеры и гифки ═══════════════ */
