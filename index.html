@@ -17214,7 +17214,8 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
   /* локальный кэш админских данных */
   const cache = {
     users: [], aiKeys: [], audit: [], moderation: [], prompts: [], orgs: [], loaded: {},
-    auditTotal: 0, auditError: '', aiKeysError: '', auditLoading: false, aiKeysLoading: false
+    auditTotal: 0, auditError: '', aiKeysError: '', auditLoading: false, aiKeysLoading: false,
+    authLost: false
   };
   const adminMount = { pending: false };
 
@@ -17794,9 +17795,13 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 
       (cache.aiKeysError
         ? '<div class="panel"><div class="panel__body">' +
-            '<p class="small" style="margin:0 0 10px;color:var(--danger)"><b>Не удалось загрузить ключи:</b> ' + e(cache.aiKeysError) + '</p>' +
-            '<p class="small muted" style="margin:0 0 12px">Ключи не пропали — просто сервер не ответил. Нажмите «Повторить».</p>' +
-            '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.retryAiKeys()">Повторить</button>' +
+            (cache.authLost
+              ? '<p class="small" style="margin:0 0 10px;color:var(--danger)"><b>Нужен вход заново.</b> Сессия на сервере закончилась — поэтому ключи и журнал не открываются.</p>' +
+                '<p class="small muted" style="margin:0 0 12px">Ключи из базы не удалились: они видны сразу после повторного входа.</p>' +
+                '<button class="btn btn--brand btn--sm" onclick="SH.store.forceLogout(\'Нужно войти заново\')">Войти заново</button>'
+              : '<p class="small" style="margin:0 0 10px;color:var(--danger)"><b>Не удалось загрузить ключи:</b> ' + e(cache.aiKeysError) + '</p>' +
+                '<p class="small muted" style="margin:0 0 12px">Ключи не пропали — просто сервер не ответил. Нажмите «Повторить».</p>' +
+                '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.retryAiKeys()">Повторить</button>') +
           '</div></div>'
         : '') +
       '<div class="panel panel--flush">' +
@@ -18126,9 +18131,13 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     const auditNotice =
       (cache.auditError
         ? '<div class="panel mb-16" style="border-color:var(--danger)"><div class="panel__body">' +
-            '<p class="small" style="margin:0 0 10px;color:var(--danger)"><b>Журнал не загрузился:</b> ' + e(cache.auditError) + '</p>' +
-            '<p class="small muted" style="margin:0 0 12px">Записи не пропали — сервер не ответил. Нажмите «Повторить».</p>' +
-            '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.retryAudit()">Повторить</button>' +
+            (cache.authLost
+              ? '<p class="small" style="margin:0 0 10px;color:var(--danger)"><b>Нужен вход заново.</b> Сервер не признал сессию — журнал поэтому пустой.</p>' +
+                '<p class="small muted" style="margin:0 0 12px">Записи никуда не делись: они в базе, откроются сразу после входа.</p>' +
+                '<button class="btn btn--brand btn--sm" onclick="SH.store.forceLogout(\'Нужно войти заново\')">Войти заново</button>'
+              : '<p class="small" style="margin:0 0 10px;color:var(--danger)"><b>Журнал не загрузился:</b> ' + e(cache.auditError) + '</p>' +
+                '<p class="small muted" style="margin:0 0 12px">Записи не пропали — сервер не ответил. Нажмите «Повторить».</p>' +
+                '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.retryAudit()">Повторить</button>') +
           '</div></div>'
         : (cache.auditLoading && !rawLog.length
             ? '<div class="panel mb-16"><div class="panel__body"><p class="small muted" style="margin:0">Загружаем журнал…</p></div></div>'
@@ -18416,6 +18425,7 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     repaint();
     return SH.api.adminAiKeys()
       .then((r) => {
+        cache.authLost = false;
         cache.envKeys = r.envKeys || 0;
         cache.aiModels = r.models || [];
         cache.envModels = r.envModels || [];
@@ -18424,6 +18434,7 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
         cache.loaded.aiKeys = true;
       })
       .catch((err) => {
+        if ((err && err.status) === 401) cache.authLost = true;
         cache.aiKeysError = (err && err.message) || 'Сервер не ответил';
       })
       .then(() => {
@@ -18440,12 +18451,14 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     repaint();
     return SH.api.adminAudit({ limit: 300, offset: start })
       .then((r) => {
+        cache.authLost = false;
         const rows = r.log || [];
         cache.audit = start === 0 ? rows : (cache.audit || []).concat(rows);
         cache.auditTotal = typeof r.total === 'number' ? r.total : cache.audit.length;
         cache.loaded.audit = true;
       })
       .catch((err) => {
+        if ((err && err.status) === 401) cache.authLost = true;
         cache.auditError = (err && err.message) || 'Сервер не ответил';
       })
       .then(() => {
@@ -24093,6 +24106,13 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 
     // сессия по сохранённому токену + данные из D1
     if (SH.api && SH.api.enabled()) {
+      /* v1.38.1: профиль в памяти/localStorage мог остаться, а токена уже нет
+         (Safari чистит storage, сессия истекла). Иначе приложение выглядит
+         «как в своём акке», а каждый запрос получает 401 «Нужен вход». */
+      if (store.isAuthed && !SH.api.token()) {
+        store.forceLogout('Нужно войти заново — сессия на сервере закончилась');
+        render();
+      }
       store.restoreSession().then((restored) => {
         if (restored) render();
         // без сессии данные не запрашиваем: база закрыта токеном
