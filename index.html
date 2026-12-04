@@ -8884,7 +8884,13 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 
     adminModeration() { return this.request('GET', '/api/admin/moderation'); },
     adminCleanup(days) { return this.request('POST', '/api/admin/moderation/cleanup', { days }); },
-    adminAudit() { return this.request('GET', '/api/admin/audit'); },
+    adminAudit(params) {
+      const p = params || {};
+      const qs = [];
+      if (p.limit) qs.push('limit=' + encodeURIComponent(p.limit));
+      if (p.offset) qs.push('offset=' + encodeURIComponent(p.offset));
+      return this.request('GET', '/api/admin/audit' + (qs.length ? '?' + qs.join('&') : ''));
+    },
 
     /* ── владелец: вход в аккаунт, массовые операции, бэкап ── */
     impersonate(id) { return this.request('POST', '/api/admin/users/' + id + '/impersonate', {}); },
@@ -17206,10 +17212,14 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
   const e = ui.esc;
 
   /* локальный кэш админских данных */
-  const cache = { users: [], aiKeys: [], audit: [], moderation: [], prompts: [], orgs: [], loaded: {} };
+  const cache = {
+    users: [], aiKeys: [], audit: [], moderation: [], prompts: [], orgs: [], loaded: {},
+    auditTotal: 0, auditError: '', aiKeysError: '', auditLoading: false, aiKeysLoading: false
+  };
   const adminMount = { pending: false };
 
   let section = 'overview';
+  const getSection = () => section;
   let query = '';
   let adminTagFilter = '';
   let auditFilter = 'all';
@@ -17782,7 +17792,17 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 
       aiModelsPanel() +
 
+      (cache.aiKeysError
+        ? '<div class="panel"><div class="panel__body">' +
+            '<p class="small" style="margin:0 0 10px;color:var(--danger)"><b>Не удалось загрузить ключи:</b> ' + e(cache.aiKeysError) + '</p>' +
+            '<p class="small muted" style="margin:0 0 12px">Ключи не пропали — просто сервер не ответил. Нажмите «Повторить».</p>' +
+            '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.retryAiKeys()">Повторить</button>' +
+          '</div></div>'
+        : '') +
       '<div class="panel panel--flush">' +
+        (cache.aiKeysLoading && !keys.length
+          ? '<div class="panel__body"><p class="small muted" style="margin:0">Загружаем ключи…</p></div>'
+          : '') +
         (keys.length
           ? keys.map((k) =>
               '<div class="rowline" style="align-items:flex-start">' +
@@ -17814,7 +17834,9 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
                 '<button class="icon-btn icon-btn--plain" style="width:30px;height:30px;color:var(--danger)" onclick="SH.views.admin.deleteKey(\'' + k.id + '\')">' + icon('trash', 15) + '</button>' +
               '</div>'
             ).join('')
-          : '<div class="panel__body"><p class="small muted" style="margin:0">Ключей в базе нет. Добавьте хотя бы один — без него ИИ работает в локальном режиме.</p></div>') +
+          : (cache.aiKeysLoading || cache.aiKeysError
+              ? ''
+              : '<div class="panel__body"><p class="small muted" style="margin:0">Ключей в базе нет. Добавьте хотя бы один — без него ИИ работает в локальном режиме.</p></div>')) +
       '</div>' +
 
       '<div class="ai-note mt-16">' + icon('info') +
@@ -18101,6 +18123,22 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 
   function auditSection() {
     const rawLog = cache.audit || [];
+    const auditNotice =
+      (cache.auditError
+        ? '<div class="panel mb-16" style="border-color:var(--danger)"><div class="panel__body">' +
+            '<p class="small" style="margin:0 0 10px;color:var(--danger)"><b>Журнал не загрузился:</b> ' + e(cache.auditError) + '</p>' +
+            '<p class="small muted" style="margin:0 0 12px">Записи не пропали — сервер не ответил. Нажмите «Повторить».</p>' +
+            '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.retryAudit()">Повторить</button>' +
+          '</div></div>'
+        : (cache.auditLoading && !rawLog.length
+            ? '<div class="panel mb-16"><div class="panel__body"><p class="small muted" style="margin:0">Загружаем журнал…</p></div></div>'
+            : '')) +
+      ((cache.auditTotal || 0) > rawLog.length
+        ? '<div class="mb-16" style="display:flex;justify-content:center">' +
+            '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.moreAudit()">' +
+              (cache.auditLoading ? 'Загружаем…' : 'Показать ещё ' + Math.min(300, (cache.auditTotal || 0) - rawLog.length) + ' из ' + ((cache.auditTotal || 0) - rawLog.length)) +
+            '</button></div>'
+        : '');
     const enriched = rawLog.map((r) => {
       const meta = clientFallbackAudit(r);
       return Object.assign({}, r, { _meta: meta, _dayKey: localDateKey(r.created_at) });
@@ -18131,6 +18169,21 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
         }
       });
       if (r._meta.role) rolesSet[r._meta.role] = (rolesSet[r._meta.role] || 0) + 1;
+    });
+
+    /* v1.38: журнал постраничный — роли для фильтра берём ещё и из справочника
+       пользователей, иначе «Ментор»/«Админ компании» пропадают с первой страницы */
+    const roleRuOf = (u) => {
+      if (!u) return '';
+      if (u.role === 'root') return 'Владелец';
+      if (u.role === 'admin') return 'Администратор';
+      if (u.role === 'org') return u.org_role === 'mentor' ? 'Ментор' : 'Админ компании';
+      if (u.org_role === 'mentor') return 'Ментор';
+      return 'Ученик';
+    };
+    (cache.users || []).forEach((u) => {
+      const rl = roleRuOf(u);
+      if (rl && rolesSet[rl] === undefined) rolesSet[rl] = 0;
     });
 
     const liveNames = new Set((cache.users || []).map((u) => u.name));
@@ -18204,11 +18257,15 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     ];
 
     const roleOrder = ['Владелец', 'Администратор', 'Админ компании', 'Ментор', 'Ученик', 'Удалённый аккаунт', 'Система'];
-    const availableRoles = roleOrder.filter((rl) => rolesSet[rl]);
+    const availableRoles = roleOrder.filter((rl) => rolesSet[rl] !== undefined);
 
+    const totalAll = Math.max(cache.auditTotal || 0, rawLog.length);
+    const loadedNote = totalAll > rawLog.length ? ' · загружено ' + rawLog.length : '';
     return pageHead(
       'Журнал действий',
-      'Показано ' + filtered.length + ' из ' + rawLog.length + ' ' + ui.plural(rawLog.length, 'записи', 'записей', 'записей') +
+      (cache.auditError
+        ? 'Не удалось загрузить журнал: ' + cache.auditError
+        : 'Показано ' + filtered.length + ' из ' + totalAll + ' ' + ui.plural(totalAll, 'записи', 'записей', 'записей') + loadedNote) +
         (auditGroupRepeats && displayRows.length !== filtered.length ? ' (строк после склейки: ' + displayRows.length + ')' : ''),
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
         (hasActiveAuditFilters()
@@ -18224,6 +18281,7 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
         '</button>' +
       '</div>'
     ) +
+    auditNotice +
     '<div class="audit-toolbar">' +
       '<div class="pill-row" style="margin:0;flex-wrap:wrap">' +
         tabs.map(([id, label, cnt]) =>
@@ -18276,7 +18334,7 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
           '<select id="audit-f-role" onchange="SH.views.admin.setAuditParam(\'role\', this.value)">' +
             '<option value="all">Все роли</option>' +
             availableRoles.map((rl) =>
-              '<option value="' + e(rl) + '"' + (auditRole === rl ? ' selected' : '') + '>' + e(rl) + ' (' + rolesSet[rl] + ')</option>'
+              '<option value="' + e(rl) + '"' + (auditRole === rl ? ' selected' : '') + '>' + e(rl) + (rolesSet[rl] ? ' (' + rolesSet[rl] + ')' : '') + '</option>'
             ).join('') +
           '</select>' +
         '</label>' +
@@ -18344,27 +18402,80 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     return '<span class="tag">ученик</span>';
   }
 
+  /* v1.38: каждая секция грузится и рисуется сама по себе. Раньше всё ждало
+     тяжёлый журнал (1000 записей) — на телефоне он не успевал, и админка
+     показывала «0 записей» и «ключей нет», хотя данные есть. */
+  function repaint() {
+    if (getSection() === section) SH.app.render();
+  }
+
+  function loadAiKeys(force) {
+    if (!force && cache.loaded.aiKeys) return Promise.resolve();
+    cache.aiKeysLoading = true;
+    cache.aiKeysError = '';
+    repaint();
+    return SH.api.adminAiKeys()
+      .then((r) => {
+        cache.envKeys = r.envKeys || 0;
+        cache.aiModels = r.models || [];
+        cache.envModels = r.envModels || [];
+        cache.defaultModel = r.defaultModel || 'gemini-flash-latest';
+        cache.aiKeys = r.keys || [];
+        cache.loaded.aiKeys = true;
+      })
+      .catch((err) => {
+        cache.aiKeysError = (err && err.message) || 'Сервер не ответил';
+      })
+      .then(() => {
+        cache.aiKeysLoading = false;
+        repaint();
+      });
+  }
+
+  function loadAudit(force, offset) {
+    const start = offset === undefined ? 0 : offset;
+    if (!force && start === 0 && cache.loaded.audit) return Promise.resolve();
+    cache.auditLoading = true;
+    if (start === 0) cache.auditError = '';
+    repaint();
+    return SH.api.adminAudit({ limit: 300, offset: start })
+      .then((r) => {
+        const rows = r.log || [];
+        cache.audit = start === 0 ? rows : (cache.audit || []).concat(rows);
+        cache.auditTotal = typeof r.total === 'number' ? r.total : cache.audit.length;
+        cache.loaded.audit = true;
+      })
+      .catch((err) => {
+        cache.auditError = (err && err.message) || 'Сервер не ответил';
+      })
+      .then(() => {
+        cache.auditLoading = false;
+        repaint();
+      });
+  }
+
   async function loadData(force) {
     if (!isAdminLike()) return;
     const jobs = [];
     const load = (name, fn) => {
       if (!force && cache.loaded[name]) return;
-      jobs.push(fn().then((r) => { cache[name] = r; cache.loaded[name] = true; }).catch(() => {}));
+      jobs.push(fn().then((r) => {
+        cache[name] = r;
+        cache.loaded[name] = true;
+        /* v1.38: справочник пользователей нужен для списка ролей в фильтре журнала —
+           перерисовываем, когда он доехал позже журнала */
+        if (name === 'users' && getSection() === 'audit') repaint();
+      }).catch(() => {}));
     };
 
     load('users', () => SH.api.adminUsers().then((r) => r.users || []));
     load('feedEvents', () => SH.api.adminFeedEvents().then((r) => r.events || []));
     load('moderation', () => SH.api.adminModeration().then((r) => r.posts || []));
-    load('aiKeys', () => SH.api.adminAiKeys().then((r) => {
-      cache.envKeys = r.envKeys || 0;
-      cache.aiModels = r.models || [];
-      cache.envModels = r.envModels || [];
-      cache.defaultModel = r.defaultModel || 'gemini-flash-latest';
-      return r.keys || [];
-    }));
     load('prompts', () => SH.api.adminPrompts().then((r) => r.prompts || []));
-    load('audit', () => SH.api.adminAudit().then((r) => r.log || []));
     load('orgs', () => SH.api.adminOrgs().then((r) => r.orgs || []));
+    jobs.push(loadAiKeys(force));
+    /* журнал тянем только когда он реально нужен */
+    if (force || section === 'audit') jobs.push(loadAudit(force));
 
     await Promise.all(jobs);
   }
@@ -18420,14 +18531,23 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     },
 
     async refreshAudit() {
-      try {
-        cache.audit = await SH.api.adminAudit().then((r) => r.log || []);
-        cache.loaded.audit = true;
-        SH.app.render();
-        ui.toast('Журнал обновлён');
-      } catch (err) {
-        ui.toast('Ошибка обновления: ' + err.message);
-      }
+      await loadAudit(true);
+      if (cache.auditError) ui.toast('Ошибка обновления: ' + cache.auditError);
+      else ui.toast('Журнал обновлён');
+    },
+
+    /* v1.38: догрузить следующую страницу журнала */
+    moreAudit() {
+      loadAudit(true, (cache.audit || []).length);
+    },
+
+    /* v1.38: повторить загрузку ИИ-ключей, если сервер не ответил */
+    retryAiKeys() {
+      loadAiKeys(true);
+    },
+
+    retryAudit() {
+      loadAudit(true, 0);
     },
 
     // вызывается роутером после каждой отрисовки: догружаем недостающее один раз
@@ -18436,13 +18556,24 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
       mountNavScroll();
       mountRestore();
       if (adminMount.pending) return;
-      const missing = ['users', 'moderation', 'aiKeys', 'prompts', 'audit', 'orgs']
-        .filter((n) => !cache.loaded[n]);
+      /* v1.38: если запрос уже падал — не крутим бесконечный авторетрай
+         (иначе «Загружаем…» висело вечно и плашка ошибки не появлялась);
+         повтор — только по кнопке «Повторить» */
+      const need = ['users', 'moderation', 'aiKeys', 'prompts', 'orgs'];
+      if (section === 'audit') need.push('audit');
+      const missing = need.filter((n) => {
+        if (cache.loaded[n]) return false;
+        if (n === 'audit' && cache.auditError) return false;
+        if (n === 'aiKeys' && cache.aiKeysError) return false;
+        if (n === 'audit' && cache.auditLoading) return false;
+        if (n === 'aiKeys' && cache.aiKeysLoading) return false;
+        return true;
+      });
       if (!missing.length) return;
       adminMount.pending = true;
       loadData().then(() => {
         adminMount.pending = false;
-        if (SH.views.admin.getSection() === section) SH.app.render();
+        if (getSection() === section) SH.app.render();
       });
     },
 

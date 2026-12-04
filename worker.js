@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-03 19:49 · e9763693
+   Сборка: 2026-12-04 22:56 · f8f06887
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-03 19:49 · e9763693';
+const BUILD = '2026-12-04 22:56 · f8f06887';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -4830,11 +4830,14 @@ async function api(request, env, url, origin) {
   /* ── журнал ── */
   if (path === '/admin/audit' && method === 'GET') {
     const g = notAdmin(); if (g) return g;
+    /* v1.38: журнал отдаём страницами — 1000 записей одним ответом вешали админку на телефоне */
+    const jLimit = Math.min(500, Math.max(20, Number(url.searchParams.get('limit')) || 300));
+    const jOffset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
     const safeQ = (sql) => db.prepare(sql).all().catch(() => ({ results: [] }));
     const [
       list, histNames, userRows, orgRows, eventRows, tplRows, slotRows, pfRows, promptRows, postRows
     ] = await Promise.all([
-      db.prepare('select * from audit_log order by created_at desc limit 1000').all(),
+      db.prepare('select * from audit_log order by created_at desc, id desc limit ? offset ?').bind(jLimit, jOffset).all(),
       safeQ("select target, detail from audit_log where target is not null and detail is not null and action in ('register','login','login.otp','logout','user.delete','org.mentor.delete','org.mentor.remove','user.update','user.password','user.impersonate')"),
       safeQ('select id, name, email, role, org_role, org_id from users'),
       safeQ('select id, name from organizations'),
@@ -5182,7 +5185,8 @@ async function api(request, env, url, origin) {
       };
     });
 
-    return json({ ok: true, log }, 200, origin);
+    const totalRow = await db.prepare('select count(*) as n from audit_log').first().catch(() => ({ n: 0 }));
+    return json({ ok: true, log, total: (totalRow && totalRow.n) || 0, limit: jLimit, offset: jOffset, shuffled: false }, 200, origin);
   }
 
   /* ── профиль пользователя (чтение с сертификатами / редактирование) ── */
