@@ -1,5 +1,5 @@
 /* Service worker: офлайн-режим и мгновенный запуск */
-const VERSION = 'v1.38.1';
+const VERSION = 'v1.39.0';
 const CACHE = 'studenthub-' + VERSION;
 
 const PRECACHE = [

@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-04 23:17 · f8f06887
+   Сборка: 2026-12-04 23:45 · ee17d8dd
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-04 23:17 · f8f06887';
+const BUILD = '2026-12-04 23:45 · ee17d8dd';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -1389,6 +1389,21 @@ const toPost = (r) => ({
 /* ───────────────────────── сессии и OTP ───────────────────────── */
 
 const SESSION_DAYS = 30;
+/* v1.39: сессия «скользящая» — пока человек заходит, срок отодвигается.
+   Продлеваем не на каждом запросе (это лишняя запись в D1), а когда до конца
+   осталось меньше SESSION_RENEW_BELOW — то есть примерно раз в 10 дней. */
+const SESSION_RENEW_BELOW = (SESSION_DAYS - 10) * 864e5;
+
+/* продлить сессию, если она подходит к концу; вернуть актуальный срок */
+async function touchSession(env, sid, expiresAt) {
+  const left = Date.parse(expiresAt) - Date.now();
+  if (!Number.isFinite(left) || left >= SESSION_RENEW_BELOW) return expiresAt;
+  const next = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
+  try {
+    await env.DB.prepare('update sessions set expires_at=? where id=?').bind(next, sid).run();
+  } catch (e) { /* продление не критично: сессия ещё жива */ }
+  return next;
+}
 
 async function createSession(env, userId, ua) {
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -1398,11 +1413,20 @@ async function createSession(env, userId, ua) {
   return { token, expires };
 }
 
-async function currentUser(request, env) {
+async function sessionRow(request, env) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return null;
+  const sid = await sha256(token);
   const row = await env.DB.prepare('select * from sessions where id=? and expires_at > ?')
-    .bind(await sha256(token), nowISO()).first();
+    .bind(sid, nowISO()).first();
+  if (!row) return null;
+  /* v1.39: скользящий срок — активный пользователь не вылетает */
+  row.expires_at = await touchSession(env, sid, row.expires_at);
+  return row;
+}
+
+async function currentUser(request, env) {
+  const row = await sessionRow(request, env);
   if (!row) return null;
   const user = await env.DB.prepare('select * from users where id=?').bind(row.user_id).first();
   if (!user || user.blocked) return null;
@@ -1781,7 +1805,12 @@ async function api(request, env, url, origin) {
 
   if (path === '/auth/me') {
     if (!me) return json({ ok: false, error: 'Сессия истекла' }, 401, origin);
-    return json({ ok: true, user: publicUser(me, true) }, 200, origin);
+    const sess = await sessionRow(request, env).catch(() => null);
+    const daysLeft = sess && sess.expires_at
+      ? Math.max(0, Math.round((Date.parse(sess.expires_at) - Date.now()) / 864e5))
+      : null;
+    return json({ ok: true, user: publicUser(me, true),
+      session: { expiresAt: (sess && sess.expires_at) || null, daysLeft } }, 200, origin);
   }
 
   if (path === '/auth/password/send-code' && method === 'POST') {
@@ -2401,13 +2430,28 @@ async function api(request, env, url, origin) {
     if (!member) return json({ ok: false, error: 'Нет доступа к чату' }, 403, origin);
 
     const after = url.searchParams.get('after') || '';
-    const rows = await db.prepare(
-      `select id, chat_id, author_id, text, attachment, reactions, created_at, edited_at, updated_at from messages
-        where chat_id=? and (created_at>=? or coalesce(edited_at,'')>=? or coalesce(updated_at,'')>=?)
-        order by created_at asc limit 100`
-    ).bind(m[1], after, after, after).all();
+    /* v1.39: раньше отдавались ПЕРВЫЕ 100 сообщений — в длинном чате новые
+       не доезжали. Теперь без ?after берём последние N (по умолчанию 200),
+       с ?after — инкремент, и в обоих случаях отдаём total. */
+    const mTotal = await db.prepare('select count(*) as n from messages where chat_id=?').bind(m[1]).first();
+    const mLimit = Math.min(500, Math.max(20, Number(url.searchParams.get('limit')) || 200));
+    let rows;
+    if (after) {
+      rows = await db.prepare(
+        `select id, chat_id, author_id, text, attachment, reactions, created_at, edited_at, updated_at from messages
+          where chat_id=? and (created_at>=? or coalesce(edited_at,'')>=? or coalesce(updated_at,'')>=?)
+          order by created_at asc limit ?`
+      ).bind(m[1], after, after, after, mLimit).all();
+    } else {
+      rows = await db.prepare(
+        `select * from (
+           select id, chat_id, author_id, text, attachment, reactions, created_at, edited_at, updated_at from messages
+             where chat_id=? order by created_at desc limit ?)
+         order by created_at asc`
+      ).bind(m[1], mLimit).all();
+    }
 
-    return json({ ok: true, messages: (rows.results || []).map((r) => ({
+    return json({ ok: true, total: (mTotal && mTotal.n) || 0, limit: mLimit, messages: (rows.results || []).map((r) => ({
       id: r.id, chatId: r.chat_id, authorId: r.author_id, text: r.text,
       attachment: P(r.attachment, null),
       reactions: P(r.reactions, null),
