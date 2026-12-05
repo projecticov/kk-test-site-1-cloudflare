@@ -8273,6 +8273,43 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 .tg-ai-confirm__done{font-size:12px;font-weight:750;color:#0f9f6e;margin-top:6px}
 .tg-ai-confirm{margin-top:6px;margin-bottom:2px}
 
+
+/* ── v1.40: клавиатура на iPhone и все поля ввода ────────────────────────────
+   1) iOS Safari приближает страницу к любому полю со шрифтом меньше 16px —
+      именно это и выглядит как «клавиатура летает». Ставим нижнюю границу 16px.
+   2) Убираем «отскок» документа на чате: он двигает position: fixed элементы,
+      из-за чего шапка и панель ввода дёргаются при каждом касании.
+   3) Никаких transform-подтягиваний: оболочка чата уже позиционируется ровно по
+      visualViewport (--vvt/--vvh), панель ввода всегда стоит над клавиатурой. */
+@media (max-width: 899px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select,
+  [contenteditable="true"] {
+    font-size: 16px !important;      /* iOS не зумит поля с 16px и больше */
+  }
+
+  html:has(.app--chat),
+  html:has(.app--chat) body {
+    overscroll-behavior-y: none;     /* без резинового отскока — fixed не гуляет */
+  }
+
+  .tg-composer,
+  .tg-bar-btn,
+  .tg-send-btn,
+  .btn,
+  .chip-btn,
+  .pill {
+    touch-action: manipulation;      /* без 300 мс задержки и «прыжка» по тапу */
+  }
+
+  /* пока клавиатура открыта, лента сообщений заканчивается точно у панели */
+  html.kb-open .tg-scroll {
+    padding-bottom: 8px !important;
+    scroll-padding-bottom: calc(var(--kb, 0px) + 8px);
+  }
+}
+
 </style>
 </head>
 <body>
@@ -23943,116 +23980,151 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
       };
     }
 
-    /* Клавиатура на телефоне (iOS 26 Safari / PWA / Android):
-       пишем в --vvh и --vvt точный прямоугольник visualViewport.
-       maxSeenH хранит полную высоту экрана в текущей ориентации и НИКОГДА
-       не уменьшается при focusout / перерисовке, чтобы kb-open не мигал,
-       а шапка и поле ввода не улетали вверх при отправке сообщения. */
-    /* v1.36: страховка — если поле ввода всё-таки вылезло за пределы видимой
-       области (клавиатура, safe-area, скачок visualViewport), подтягиваем
-       экран чата вверх ровно настолько, чтобы поле ввода было целиком видно. */
-    function fitComposer() {
-      const root = document.documentElement;
-      const comp = document.querySelector('.tg-composer');
-      const app = document.querySelector('.app--chat');
-      const reset = () => {
-        if (root.style.getPropertyValue('--fit-shift')) root.style.removeProperty('--fit-shift');
-        if (app) app.style.transform = '';
-      };
-      if (!comp || !app) { reset(); return; }
-      const vv = window.visualViewport;
-      const visTop = vv ? Math.round(vv.offsetTop) : 0;
-      const visH = vv ? Math.round(vv.height) : (window.innerHeight || 0);
-      const visBottom = visTop + visH;
-      const r = comp.getBoundingClientRect();
-      const overflow = Math.round(r.bottom - visBottom);
-      const prev = parseInt(root.style.getPropertyValue('--fit-shift') || '0', 10) || 0;
-      let next = prev;
-      if (overflow > 2) next = Math.min(prev + overflow, Math.round(visH * 0.5)); /* поле ниже видимой области — поднимаем */
-      else if (prev > 0 && overflow < -2) next = Math.max(0, prev + overflow);    /* места хватает — возвращаем */
-      if (next !== prev) {
-        root.style.setProperty('--fit-shift', next + 'px');
-        app.style.transform = next ? 'translate3d(0,' + (-next) + 'px,0)' : '';
-      }
-    }
+    /* ── Клавиатура на телефоне (v1.40) ─────────────────────────────────────
+       Как это устроено в iOS (и почему раньше «летало»):
+       • клавиатура НЕ меняет layout viewport — она уменьшает только visualViewport;
+       • чтобы показать поле, Safari ПАНОРАМИРУЕТ видимую область вниз, тогда
+         visualViewport.offsetTop > 0;
+       • position: fixed привязан к layout viewport, поэтому панель «уезжает» под
+         клавиатуру, а если компенсировать панорамирование transform'ом — получаем
+         двойную компенсацию и дёрганье на каждом событии/нажатии клавиши;
+       • iOS 26 иногда не сбрасывает offsetTop/height после закрытия клавиатуры
+         (webkit bug 297779) — панели остаются смещёнными до перезапуска.
 
+       Поэтому: одна точка правды, один замер на кадр, БЕЗ transform-хаков.
+       Пишем в CSS-переменные и позиционируем оболочку ровно по видимой области. */
     function trackKeyboard() {
-      const vv = window.visualViewport;
       const root = document.documentElement;
-      let maxSeenH = Math.max(window.innerHeight || 0, vv ? Math.round(vv.height) : 0);
+      const vv = window.visualViewport;
+      const isText = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
       let rafId = 0;
+      let kbOpen = false;
+      let shellMax = Math.max(window.innerHeight || 0, vv ? Math.round(vv.height) : 0);
+      let healTimer = 0;
 
-      const apply = () => {
-        const winH = window.innerHeight || document.documentElement.clientHeight || 0;
-        const scale = vv && vv.scale ? vv.scale : 1;
-        /* v1.36: высота visualViewport иногда приходит больше окна (iOS отдаёт
-           «полную» высоту в момент фокуса) — из-за этого поле ввода уезжало под
-           клавиатуру. Больше окна не бывает. */
+      function geometry() {
+        const winH = window.innerHeight || root.clientHeight || 0;
+        const scale = (vv && vv.scale) || 1;
         const h = Math.min(vv ? Math.round(vv.height) : winH, winH);
-        const top = (vv && scale <= 1.02) ? Math.max(0, Math.round(vv.offsetTop)) : 0;
-
-        if (Math.max(winH, h) > maxSeenH) maxSeenH = Math.max(winH, h);
-        /* v1.36: не даём «полной высоте» раздуться (iOS иногда отдаёт высоту с клавиатурой
-           при старте) — иначе приложение навсегда считает клавиатуру открытой */
-        maxSeenH = Math.min(maxSeenH, Math.max(winH, h, 320));
-
-        root.style.setProperty('--vvh', h + 'px');
-        root.style.setProperty('--vvt', top + 'px');
-
-        const kb = scale > 1.02 ? 0 : Math.max(0, maxSeenH - h);
-        const isKbOpen = kb > 105;
-        root.classList.toggle('kb-open', isKbOpen);
-
-        if (window.innerWidth < 900 && document.querySelector('.app--chat') && !isKbOpen && window.scrollY !== 0) {
-          window.scrollTo(0, 0);
-        }
-
-        fitComposer();
-
-        document.dispatchEvent(new CustomEvent('sh:viewport', { detail: { height: h, top, keyboard: isKbOpen } }));
-      };
-
-      const scheduleApply = () => {
-        apply();
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = requestAnimationFrame(() => { rafId = 0; apply(); });
-      };
-
-      const burstApply = () => {
-        scheduleApply();
-        setTimeout(apply, 60);
-        setTimeout(apply, 180);
-        setTimeout(apply, 360);
-      };
-
-      apply();
-      if (vv) {
-        vv.addEventListener('resize', scheduleApply);
-        vv.addEventListener('scroll', scheduleApply);
+        const top = scale > 1.02 ? 0 : Math.max(0, Math.round(vv ? vv.offsetTop : 0));
+        /* сколько пикселей реально закрыто клавиатурой */
+        const inset = scale > 1.02 ? 0 : Math.max(0, winH - h - top);
+        return { winH, h, top, inset, scale };
       }
-      document.addEventListener('focusin', (ev) => {
-        if (isTextControl(ev.target)) {
-          burstApply();
-          setTimeout(fitComposer, 400);
-          setTimeout(fitComposer, 900);
+
+      /* подтянуть сфокусированное поле в видимую область (важно для анкет/форм) */
+      function revealField(el, h, top) {
+        if (!isText(el) || !el.getBoundingClientRect) return;
+        const visTop = top;
+        const visBottom = top + h - 10;
+        const r = el.getBoundingClientRect();
+        let delta = 0;
+        if (r.bottom > visBottom) delta = r.bottom - visBottom;
+        else if (r.top < visTop + 10) delta = r.top - visTop - 10;
+        if (!delta) return;
+        let box = el.parentElement;
+        while (box && box !== document.body) {
+          const st = getComputedStyle(box);
+          if (/(auto|scroll)/.test(st.overflowY) && box.scrollHeight > box.clientHeight + 4) break;
+          box = box.parentElement;
         }
-      });
-      document.addEventListener('input', (ev) => {
-        if (isTextControl(ev.target)) setTimeout(fitComposer, 120);
+        if (box && box !== document.body) box.scrollTop += delta;
+        else window.scrollBy(0, delta);
+      }
+
+      function measure() {
+        const g = geometry();
+        const focused = isText(document.activeElement);
+        /* v1.40: раньше порог был 80px — оболочка «прыгала» на середине анимации.
+           Теперь достаточно фокуса и любого реального перекрытия. */
+        const open = focused && g.inset > 8;
+
+        /* «полная» высота экрана обновляется только когда клавиатуры точно нет:
+           иначе iOS-овские промежуточные значения навсегда уменьшают оболочку */
+        if (!open) shellMax = Math.max(shellMax, g.h, g.winH);
+        kbOpen = open;
+
+        root.style.setProperty('--vvh', g.h + 'px');
+        root.style.setProperty('--vvt', g.top + 'px');
+        root.style.setProperty('--kb', (open ? g.inset : 0) + 'px');
+        root.style.setProperty('--vvh-max', Math.max(shellMax, g.h) + 'px');
+        root.classList.toggle('kb-open', open);
+        root.classList.toggle('kb-focus', focused);
+
+        if (open) revealField(document.activeElement, g.h, g.top);
+
+        document.dispatchEvent(new CustomEvent('sh:viewport', {
+          detail: { height: g.h, top: g.top, keyboard: open, inset: open ? g.inset : 0 }
+        }));
+      }
+
+      const schedule = () => {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => { rafId = 0; measure(); });
+      };
+
+      /* клавиатура «доезжает» ~300 мс, а iOS 26 отдаёт первые события с опазданием —
+         добираем замеры в коротком окне после фокуса и не дёргаем их на каждый ввод */
+      function settle() {
+        measure();
+        [50, 120, 240, 420, 650, 900].forEach((ms) => setTimeout(measure, ms));
+      }
+
+      /* iOS 26: после закрытия клавиатуры visualViewport может остаться «сжатым»
+         (offsetTop ≠ 0 или height < innerHeight) — панели висят криво до перезапуска.
+         Лечим принудительной перекомпоновкой полноэкранной оболочки. */
+      function heal() {
+        clearTimeout(healTimer);
+        healTimer = setTimeout(() => {
+          if (kbOpen || isText(document.activeElement)) return;
+          const g = geometry();
+          const stuck = (g.winH - g.h - g.top) > 12 || g.top > 12 || (g.winH - g.h) > 12;
+          if (!stuck) return;
+          const app = document.querySelector('.app') || document.body;
+          const prev = app.getAttribute('style') || '';
+          app.style.display = 'none';
+          void app.offsetHeight;               /* синхронный reflow */
+          app.setAttribute('style', prev);
+          if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+          requestAnimationFrame(measure);
+        }, 380);
+      }
+
+      measure();
+      if (vv) {
+        vv.addEventListener('resize', schedule);
+        /* панорамирование приходит как scroll — без него панели «уезжают» */
+        vv.addEventListener('scroll', schedule);
+      }
+      window.addEventListener('resize', schedule);
+      window.addEventListener('scroll', schedule, { passive: true });
+
+      document.addEventListener('focusin', (ev) => {
+        if (!isText(ev.target)) return;
+        settle();
       }, true);
-      document.addEventListener('focusout', () => {
+      document.addEventListener('focusout', (ev) => {
+        if (!isText(ev.target)) return;
         setTimeout(() => {
-          if (!isTextControl(document.activeElement) && window.innerWidth < 900) {
-            if (window.scrollY !== 0) window.scrollTo(0, 0);
-          }
-          burstApply();
-        }, 120);
-      });
+          if (isText(document.activeElement)) return;   /* фокус перешёл в другое поле */
+          /* клавиатура закрывается: сразу возвращаем оболочку на полную высоту,
+             иначе панель «висит» в воздухе, пока iOS не пришлёт новую геометрию */
+          kbOpen = false;
+          root.classList.remove('kb-open');
+          root.style.setProperty('--kb', '0px');
+          root.style.setProperty('--vvh', Math.max(shellMax, geometry().winH) + 'px');
+          root.style.setProperty('--vvt', '0px');
+          measure();
+          heal();
+        }, 60);
+      }, true);
       window.addEventListener('orientationchange', () => {
-        maxSeenH = 0;
-        setTimeout(burstApply, 140);
+        shellMax = 0;
+        setTimeout(() => { measure(); [200, 500].forEach((ms) => setTimeout(measure, ms)); }, 120);
       });
-      window.addEventListener('resize', scheduleApply);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) { measure(); heal(); }
+      });
     }
     trackKeyboard();
 
