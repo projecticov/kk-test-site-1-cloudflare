@@ -8308,6 +8308,20 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     padding-bottom: 8px !important;
     scroll-padding-bottom: calc(var(--kb, 0px) + 8px);
   }
+
+  /* v1.40.1: клавиатура уже накрыла зону home indicator, а
+     env(safe-area-inset-bottom) всё равно отдаёт 34px. Из-за этого под полем
+     ввода появлялась пустая белая полоса. Гасим отступ при открытой клавиатуре. */
+  html.kb-open {
+    --safe-b: 0px;
+  }
+
+  html.kb-open .tg-composer,
+  html.kb-open .th-reply-bar,
+  html.kb-open .kk-main--room .tg-composer {
+    padding-bottom: 6px !important;   /* ровно воздух вокруг поля, без safe-area */
+    box-shadow: 0 120px 0 0 var(--surface);
+  }
 }
 
 </style>
