@@ -16204,8 +16204,8 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
               row('moon', 'Тема оформления', themeLabel(), 'SH.views.profile.themeSheet()', '', 'sun') +
               row('tune', 'Диагностика клавиатуры',
                 (typeof SH.diagOn === 'function' && SH.diagOn())
-                  ? 'Техническая панель включена — нажмите, чтобы выключить'
-                  : 'Показать технические цифры клавиатуры (для отладки)',
+                  ? 'Панель включена постоянно — нажмите, чтобы скрыть'
+                  : 'Панель скрыта — нажмите, чтобы показать',
                 'SH.toggleDiag()', '', 'sky') +
               ((u.role === 'admin' || u.role === 'root')
                 ? row('shield', 'Админ-панель', 'События, пользователи, модерация', "SH.app.go('#/admin')", 'pf-pastel-pill--lav', 'lav')
@@ -23995,10 +23995,11 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
        Включить: ?diag=1 в адресе, либо 5 тапов по строке версии в профиле. */
     function initDiag() {
       const KEY = 'studenthub:diag';
-      let on = false;
-      try { on = localStorage.getItem(KEY) === '1'; } catch (e) {}
-      if (/[?&]diag=1/.test(location.search + location.hash)) on = true;
-      if (!on) return;
+      /* v1.41.2: прибор включён ВСЕГДА, пока его явно не выключили
+         (Профиль → «Диагностика клавиатуры»). Выключение — флаг '0'. */
+      let off = false;
+      try { off = localStorage.getItem(KEY) === '0'; } catch (e) {}
+      if (off) return;
 
       const log = [];
       const push = (what) => {
@@ -24021,13 +24022,14 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
         'position:fixed', 'top:calc(8px + env(safe-area-inset-top,0px))', 'right:6px', 'z-index:9999',
         'max-width:min(320px,calc(100vw - 12px))', 'padding:8px 10px', 'border-radius:10px',
         'background:rgba(12,14,20,0.88)', 'color:#d8ffd8', 'font:10px/1.35 ui-monospace,Menlo,monospace',
-        'white-space:pre-wrap', 'pointer-events:auto', 'box-shadow:0 6px 20px rgba(0,0,0,0.35)'
+        'white-space:pre-wrap', 'pointer-events:auto', 'box-shadow:0 6px 20px rgba(0,0,0,0.35)',
+        'opacity:0.92', 'user-select:none', '-webkit-user-select:none'
       ].join(';'));
       document.body.appendChild(box);
 
       let build = '?';
       fetch('./BUILD.txt', { cache: 'no-store' }).then((r) => r.text())
-        .then((t) => { build = (t || '').trim().slice(0, 40); })
+        .then((t) => { build = (t || '').split('\n')[0].trim().slice(0, 40); })
         .catch(() => {});
       /* какая версия service worker реально работает — первое, что надо знать,
          когда «фикс не сработал» (у PWA легко остаётся старый кэш) */
@@ -24094,10 +24096,16 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
         ].join('\n');
       }
 
+      /* по умолчанию — компактно: главные цифры + зазор под полем ввода.
+         Тап по панели разворачивает полный лог. */
+      let expanded = false;
       function paint() {
+        const all = line().split('\n');
+        const compact = all[0] + '\n' + all[1] + '\n' + (all[6] || '');
         const rows = log.slice(-6).map((r) =>
           r.t + ' ' + r.what + ' ih' + r.ih + ' vh' + r.vh + ' vt' + r.vt + ' kb' + r.kb + ' ' + r.el);
-        box.textContent = line() + '\n' + rows.join('\n');
+        box.textContent = (expanded ? line() + '\n' + rows.join('\n') : compact) +
+          '\n' + (expanded ? 'тап — свернуть' : 'тап — полный лог');
       }
 
       ['resize', 'scroll', 'focusin', 'focusout'].forEach((ev) => {
@@ -24110,6 +24118,11 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
       setInterval(paint, 700);
       paint();
 
+      box.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        expanded = !expanded;
+        paint();
+      });
       box.addEventListener('dblclick', () => {
         const txt = box.textContent;
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -24135,15 +24148,14 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     }
 
     function diagOn() {
-      try { return localStorage.getItem('studenthub:diag') === '1'; } catch (e) { return false; }
+      try { return localStorage.getItem('studenthub:diag') !== '0'; } catch (e) { return true; }
     }
 
     function toggleDiag() {
       const KEY = 'studenthub:diag';
-      let cur = '0';
-      try { cur = localStorage.getItem(KEY) || '0'; } catch (e) {}
-      const next = cur === '1' ? '0' : '1';
-      try { localStorage.setItem(KEY, next); } catch (e) {}
+      let cur = '1';
+      try { cur = localStorage.getItem(KEY) || '1'; } catch (e) {}
+      try { localStorage.setItem(KEY, cur === '0' ? '1' : '0'); } catch (e) {}
       location.reload();
     }
 
