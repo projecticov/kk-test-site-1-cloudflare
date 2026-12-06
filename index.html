@@ -129,6 +129,21 @@
   --border: #eef0f5;
   --chip: #f3f4f8;
 
+  /* ── v1.42 «графит»: нейтральная палитра без голубого, акцент — фиолетовый ── */
+  --accent: #6c5ce7;
+  --accent-soft: #efeaff;
+  --accent-line: #ded4ff;
+  --accent-ink: #4a3bb0;
+
+  --bubble-own: #1f1f24;
+  --bubble-own-ink: #ffffff;
+  --bubble-other: #ffffff;
+  --bubble-other-ink: #14161f;
+
+  --ai-card: #f4f0ff;
+  --ai-card-line: #e2d8ff;
+  --ai-ink: #4a3bb0;
+
   --r-card: 24px;
   --r-input: 14px;
   --r-pill: 999px;
@@ -167,6 +182,25 @@ html[data-theme='dark'] {
   --cal-winter: #24384f;
   --cal-spring: #2f4a35;
   --cal-summer: #4a421f;
+
+  /* v1.42: графит вместо синих оттенков */
+  --bg: #0b0b0d;
+  --surface: #17171a;
+  --border: #26262b;
+  --chip: #1e1e22;
+  --text: #f5f5f7;
+  --muted: #9a9aa3;
+  --accent: #8b7bff;
+  --accent-soft: #241f38;
+  --accent-line: #382c60;
+  --accent-ink: #c9bcff;
+  --bubble-own: #26262b;
+  --bubble-own-ink: #f2f2f5;
+  --bubble-other: #ececef;
+  --bubble-other-ink: #16161a;
+  --ai-card: #efe9fd;
+  --ai-card-line: #d9cdfb;
+  --ai-ink: #4a3bb0;
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.45);
@@ -4285,7 +4319,7 @@ html[data-theme='dark'] .tg-rm-btn {
   border-bottom-left-radius: 6px !important;
 }
 .tg-bubble--own {
-  background: #dff1ff !important;
+  background: var(--bubble-own) !important;
   color: #14161f !important;
   border-bottom-right-radius: 6px !important;
 }
@@ -5529,9 +5563,9 @@ html.pwa-standalone .pf-body {
   font-size: 12.5px;
   font-weight: 750;
   color: #1b2234;
-  background: #dcebff;
+  background: var(--accent-soft);
 }
-.pf-pastel-pill--sky { background: #dcebff; color: #16325c; }
+.pf-pastel-pill--sky { background: var(--accent-soft); color: #16325c; }
 .pf-pastel-pill--mint { background: #d9f5e3; color: #164429; }
 .pf-pastel-pill--sun { background: #fff0bd; color: #573d00; }
 .pf-pastel-pill--lav { background: #eae2ff; color: #362269; }
@@ -5717,9 +5751,9 @@ html[data-theme='dark'] .pf-pastel-pill--blush { background: rgba(248, 113, 113,
   place-items: center;
   flex: 0 0 36px;
   color: #182033;
-  background: #dcebff;
+  background: var(--accent-soft);
 }
-.pf-flat-row__ico--sky { background: #dcebff; color: #16325c; }
+.pf-flat-row__ico--sky { background: var(--accent-soft); color: #16325c; }
 .pf-flat-row__ico--mint { background: #d9f5e3; color: #164429; }
 .pf-flat-row__ico--sun { background: #fff0bd; color: #573d00; }
 .pf-flat-row__ico--lav { background: #eae2ff; color: #362269; }
@@ -8086,14 +8120,14 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 
 /* ═══════════════ v1.29: ИИ-панель в чате ═══════════════ */
 .tg-ai-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;background:#f6f8ff;border-top:1px solid var(--line,#E6E8F1);overflow-x:auto}
-.tg-ai-bar__lbl{font-size:12px;font-weight:800;color:#3e6cf4;white-space:nowrap}
+.tg-ai-bar__lbl{font-size:12px;font-weight:800;color:var(--accent);white-space:nowrap}
 .tg-ai-bar .btn{white-space:nowrap}
-.tg-att-ai{background:linear-gradient(135deg,#eef3ff,#f7f4ff);border:1px solid #dbe3fb;border-radius:14px;padding:10px 12px;margin:2px 0 6px}
-.tg-att-ai__head{font-size:12px;font-weight:800;color:#3e6cf4;margin-bottom:6px}
+.tg-att-ai{background:linear-gradient(135deg,var(--accent-soft),#f7f4ff);border:1px solid var(--accent-line);border-radius:14px;padding:10px 12px;margin:2px 0 6px}
+.tg-att-ai__head{font-size:12px;font-weight:800;color:var(--accent);margin-bottom:6px}
 .tg-att-ai__model{font-weight:600;color:#8d93ab;font-size:11px}
 .tg-att-ai__tasks{display:flex;flex-direction:column;gap:6px}
-.tg-ai-task{text-align:left;background:#fff;border:1px solid #dbe3fb;border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:650;color:#111427;cursor:pointer}
-.tg-ai-task:hover{background:#eef3ff}
+.tg-ai-task{text-align:left;background:#fff;border:1px solid var(--accent-line);border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:650;color:#111427;cursor:pointer}
+.tg-ai-task:hover{background:var(--accent-soft)}
 
 /* ═══════════════ v1.30: стикеры и гифки ═══════════════ */
 .tg-stickers__acts{display:flex;gap:10px;align-items:center}
@@ -8111,7 +8145,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 /* ═══════════════ v1.31: страница организации ═══════════════ */
 .orgp-wrap{max-width:900px;margin:0 auto;padding:18px 16px 90px}
 .orgp-hero{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:22px;padding:18px;box-shadow:0 8px 24px rgba(17,20,39,.06)}
-.orgp-av{width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#111427,#3e6cf4);color:#fff;display:grid;place-items:center;font-weight:800;font-size:22px;flex:0 0 auto}
+.orgp-av{width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#111427,var(--accent));color:#fff;display:grid;place-items:center;font-weight:800;font-size:22px;flex:0 0 auto}
 .orgp-hero__body{flex:1 1 240px;min-width:0}
 .orgp-name{margin:0 0 4px;font-size:22px;letter-spacing:-.4px}
 .orgp-sub{font-size:13px;color:#8087a0}
@@ -8128,7 +8162,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 .orgp-ev{text-align:left;background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:16px;padding:13px 14px;cursor:pointer;transition:border-color .15s ease,transform .06s ease}
 .orgp-ev:hover{border-color:#c9d4ee}
 .orgp-ev:active{transform:translateY(1px)}
-.orgp-ev__cat{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#3e6cf4;margin-bottom:5px}
+.orgp-ev__cat{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:5px}
 .orgp-ev__title{font-weight:750;font-size:14.5px;line-height:1.3;margin-bottom:4px}
 .orgp-ev__pitch{font-size:12.5px;color:#4a5068;margin-bottom:6px}
 .orgp-ev__meta{display:flex;gap:6px;font-size:11.5px;color:#8087a0}
@@ -8150,7 +8184,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 .orgp-post__acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .orgp-chip{font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 8px;border:1px solid #dfe4f2;color:#4a5068;background:#f7f9ff}
 .orgp-chip--ok{color:#0f9f6e;border-color:#cdeadf;background:#e6f7f0}
-.orgp-chip--pin{color:#3e6cf4;border-color:#d7e2fd;background:#eef3ff}
+.orgp-chip--pin{color:var(--accent);border-color:#d7e2fd;background:var(--accent-soft)}
 
 /* уведомления в профиле */
 .pf-notif{background:#fff;border:1px solid var(--line,#E6E8F1);border-radius:14px;padding:11px 13px;margin-bottom:8px;cursor:pointer}
@@ -8163,20 +8197,20 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 .tg-cmd__head{display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8087a0}
 .tg-cmd__row{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 14px;background:none;border:0;border-top:1px solid #f1f3f9;text-align:left;cursor:pointer}
 .tg-cmd__row:hover,.tg-cmd__row:active{background:#f4f7ff}
-.tg-cmd__name{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;font-weight:800;color:#3e6cf4;min-width:64px}
+.tg-cmd__name{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;font-weight:800;color:var(--accent);min-width:64px}
 .tg-cmd__body{display:flex;flex-direction:column;gap:1px;min-width:0}
 .tg-cmd__body b{font-size:13.5px;font-weight:750;color:#111427}
 .tg-cmd__body span{font-size:12px;color:#8087a0}
 .tg-cmd__empty{padding:14px;font-size:13px;color:#8087a0}
-.tg-ai-bar .tg-ai-chip{border:1px solid #dbe3fb;background:#eef3ff;color:#2b53c8;font-weight:750;font-size:12px;border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap}
-.tg-ai-bar .tg-ai-chip.is-on{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
+.tg-ai-bar .tg-ai-chip{border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent-ink);font-weight:750;font-size:12px;border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.tg-ai-bar .tg-ai-chip.is-on{background:var(--accent);border-color:var(--accent);color:#fff}
 .tg-ai-bar .tg-ai-chip--soft{background:#fff;color:#4a5068;border-color:var(--line,#E6E8F1)}
-.tg-bar-cmd{width:32px;height:32px;border-radius:10px;border:1px solid #dbe3fb;background:#eef3ff;color:#2b53c8;font-weight:800;font-size:15px;line-height:1;cursor:pointer;margin-right:4px}
-.tg-bar-cmd.is-on{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
+.tg-bar-cmd{width:32px;height:32px;border-radius:10px;border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent-ink);font-weight:800;font-size:15px;line-height:1;cursor:pointer;margin-right:4px}
+.tg-bar-cmd.is-on{background:var(--accent);border-color:var(--accent);color:#fff}
 
 /* ═══════════════ v1.34: бот-исполнитель (/ai) ═══════════════ */
 .tg-agent-examples{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.tg-agent-ex{border:1px solid #dbe3fb;background:#f4f7ff;color:#2b53c8;font-size:12px;font-weight:650;border-radius:999px;padding:6px 11px;cursor:pointer;text-align:left}
+.tg-agent-ex{border:1px solid var(--accent-line);background:#f4f7ff;color:var(--accent-ink);font-size:12px;font-weight:650;border-radius:999px;padding:6px 11px;cursor:pointer;text-align:left}
 .tg-agent-ex:hover{background:#eaf0ff}
 .tg-att-ai__done{margin-top:6px;font-size:12px;font-weight:750;color:#0f9f6e}
 
@@ -8194,7 +8228,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 html.kb-open .tg-ai-bar{display:none!important}
 /* подсказка «бот поймёт» под полем ввода */
 .tg-tag-hint{display:flex;align-items:center;gap:6px;margin:0 10px;padding:6px 10px;border-radius:12px 12px 0 0;
-  background:#eef3ff;border:1px solid #dbe3fb;border-bottom:0;font-size:12px;font-weight:700;color:#2b53c8}
+  background:var(--accent-soft);border:1px solid var(--accent-line);border-bottom:0;font-size:12px;font-weight:700;color:var(--accent-ink)}
 .tg-tag-hint b{font-weight:800}
 .tg-tag-hint--sum{background:#eefaf3;border-color:#cdeedd;color:#0f7a56}
 .tg-tag-hint--tasks{background:#fff6e9;border-color:#f3e0c2;color:#a3671a}
@@ -8211,9 +8245,9 @@ html.kb-open .tg-ai-bar{display:none!important}
 
 /* 1) Поле ввода: слева скрепка, по центру поле, справа одна кнопка ИИ и отправка */
 .tg-bar-cmd{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;padding:0;
-  background:#eef3ff;border:1px solid #dbe3fb;color:#3e6cf4}
+  background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent)}
 .tg-bar-cmd__ico{font-size:15px;line-height:1}
-.tg-bar-cmd.is-on{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
+.tg-bar-cmd.is-on{background:var(--accent);border-color:var(--accent);color:#fff}
 .tg-bar-cmd:active{transform:scale(0.94)}
 .tg-inp-wrap{padding-right:4px;gap:6px}
 .tg-composer{gap:6px;padding:6px 8px calc(6px + var(--safe-b)) !important}
@@ -8252,14 +8286,14 @@ html.kb-open .tg-ai-bar{display:none!important}
 .tg-att-ai__kind{font-size:11.5px;font-weight:700;color:#5b647f;white-space:nowrap}
 .tg-att-ai__model{width:15px;height:15px;border-radius:50%;background:#e7e9f3;color:#7b8199;font-size:10px;font-weight:800;
   display:inline-grid;place-items:center;cursor:help}
-.tg-att-ai__toggle{margin-left:auto;border:0;background:none;color:#3e6cf4;font-size:11px;font-weight:750;padding:2px 0;cursor:pointer}
+.tg-att-ai__toggle{margin-left:auto;border:0;background:none;color:var(--accent);font-size:11px;font-weight:750;padding:2px 0;cursor:pointer}
 .tg-bubble.is-clamped .tg-text{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .tg-bubble .tg-att-ai + .tg-text{margin-top:2px}
 .tg-att-ai__done{margin-top:2px;font-size:12px}
 .tg-ai-task{font-size:12px;padding:5px 9px}
 
 /* 5) Тег @ai в тексте сообщения — цветная плашка */
-.tg-tag{display:inline-block;background:#eef3ff;color:#2b53c8;font-weight:800;border-radius:6px;padding:0 4px;margin-right:2px}
+.tg-tag{display:inline-block;background:var(--accent-soft);color:var(--accent-ink);font-weight:800;border-radius:6px;padding:0 4px;margin-right:2px}
 
 /* 6) Пока клавиатура открыта — компактнее: шапка без лишнего, меню ИИ доступно кнопкой ✦ */
 html.kb-open .tg-head__sub{display:none}
@@ -8267,8 +8301,8 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 
 /* 7) Карточка подтверждения правки роадмапа */
 .tg-ai-confirm{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
-.tg-ai-confirm button{border-radius:10px;font-size:12px;font-weight:750;padding:6px 12px;border:1px solid #dbe3fb;background:#fff;color:#2b53c8;cursor:pointer}
-.tg-ai-confirm .is-apply{background:#3e6cf4;border-color:#3e6cf4;color:#fff}
+.tg-ai-confirm button{border-radius:10px;font-size:12px;font-weight:750;padding:6px 12px;border:1px solid var(--accent-line);background:#fff;color:var(--accent-ink);cursor:pointer}
+.tg-ai-confirm .is-apply{background:var(--accent);border-color:var(--accent);color:#fff}
 .tg-ai-confirm .is-cancel{background:#fff;color:#5b647f}
 .tg-ai-confirm__done{font-size:12px;font-weight:750;color:#0f9f6e;margin-top:6px}
 .tg-ai-confirm{margin-top:6px;margin-bottom:2px}
@@ -8323,6 +8357,202 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
     box-shadow: 0 120px 0 0 var(--surface);
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v1.42 «графит» — редизайн по референсу (тёмный нейтральный интерфейс)
+   • убран голубой: акцент один — фиолетовый, фон и поверхности нейтральные;
+   • пузыри: свои — графитовые, чужие — светлые (как в референсе);
+   • карточка ИИ — отдельный цвет (лаванда), заметно отличается от сообщений;
+   • нижнее меню — «плавающая» капсула;
+   • шапка карточки ИИ выровнена (это и была «кривая панелька»).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+html, body { background: var(--bg); }
+
+/* ── пузыри сообщений ─────────────────────────────────────────────────── */
+.tg-bubble--other {
+  background: var(--bubble-other) !important;
+  color: var(--bubble-other-ink) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18) !important;
+}
+.tg-bubble--own {
+  background: var(--bubble-own) !important;
+  color: var(--bubble-own-ink) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22) !important;
+}
+html[data-theme='dark'] .tg-bubble--own {
+  background: var(--bubble-own) !important;
+  color: var(--bubble-own-ink) !important;
+}
+/* пузырь с ответом ИИ — свой цвет, чтобы не путался с обычным сообщением */
+.tg-bubble--ai {
+  background: var(--ai-card) !important;
+  color: #1d1630 !important;
+  border: 1px solid var(--ai-card-line) !important;
+}
+html[data-theme='dark'] .tg-bubble--ai {
+  background: var(--ai-card) !important;
+  color: #1d1630 !important;
+}
+.tg-bubble--ai .tg-meta,
+.tg-bubble--ai .chat-time,
+.tg-bubble--ai .tg-flag { color: #6a5f8f !important; }
+.tg-bubble--ai .tg-text { color: #241c3d !important; }
+.tg-bubble--ai .chat-flag { color: #5a4bb0 !important; }
+
+.tg-sender { color: var(--accent-ink); }
+html[data-theme='dark'] .tg-sender { color: var(--accent-ink); }
+
+/* ── карточка ИИ внутри пузыря ────────────────────────────────────────── */
+.tg-att-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 2px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.tg-att-ai__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  width: 100%;
+}
+.tg-att-ai__badge {
+  flex: 0 0 auto;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+.tg-att-ai__kind {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ai-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tg-att-ai__model {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(90, 75, 160, 0.14);
+  color: var(--ai-ink);
+  font-size: 10px;
+  font-weight: 800;
+  font-style: normal;
+}
+/* «Свернуть» — маленькая капсула справа, а не синий текст у края */
+.tg-att-ai__toggle {
+  flex: 0 0 auto;
+  margin-left: auto;
+  border: 0;
+  background: rgba(90, 75, 160, 0.12);
+  color: var(--ai-ink);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.tg-att-ai__toggle:active { transform: scale(0.96); }
+
+/* ── полоса чипов над полем ввода ─────────────────────────────────────── */
+.tg-ai-chip {
+  background: var(--chip) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text) !important;
+  font-weight: 700;
+  box-shadow: none !important;
+}
+.tg-ai-chip.is-on,
+.tg-ai-chip[aria-pressed='true'] {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #fff !important;
+}
+
+/* ── панель ввода ─────────────────────────────────────────────────────── */
+.tg-composer { background: var(--surface) !important; border-top: 1px solid var(--border) !important; }
+.tg-inp-wrap {
+  background: var(--chip) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: none !important;
+}
+.tg-inp, .tg-ce { color: var(--text) !important; }
+.tg-bar-cmd { background: var(--accent-soft) !important; border-color: var(--accent-line) !important; color: var(--accent-ink) !important; }
+.tg-bar-cmd.is-on { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
+.tg-send-btn, .icon-btn--brand { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
+.tg-bar-btn { color: var(--muted) !important; }
+
+/* ── нижнее меню: плавающая капсула как в референсе ───────────────────── */
+.tabbar {
+  background: color-mix(in srgb, var(--surface) 92%, transparent) !important;
+  border: 1px solid var(--border) !important;
+  border-top: 1px solid var(--border) !important;
+  border-radius: 24px !important;
+  margin: 0 10px calc(8px + var(--safe-b)) !important;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.tab { color: var(--muted); }
+.tab[aria-selected='true'],
+html[data-theme='dark'] .tab[aria-selected='true'] { color: var(--text); }
+.tab[aria-selected='true'] .tab__ico,
+.tab[aria-selected='true'] svg { stroke-width: 2.2; }
+.tab[aria-selected='true']::after,
+.tabbar--enter .tab[aria-selected='true']::after {
+  background: var(--accent) !important;
+}
+
+/* ── шапки экранов ────────────────────────────────────────────────────── */
+.tg-head, .topbar, .screen-head { background: var(--surface) !important; border-bottom: 1px solid var(--border); }
+html[data-theme='dark'] .screen--chat, html[data-theme='dark'] .tg-scroll { background: var(--bg) !important; }
+
+/* ── кнопки/чипы-«пастель»: было голубое, стало нейтральное ───────────── */
+.chip-btn, .pill { background: var(--chip) !important; border-color: var(--border) !important; }
+.btn--primary, .btn-primary { background: var(--accent) !important; color: #fff !important; }
+
+/* v1.42.1 — остатки светлых «голубых» фонов в чате */
+.tg-ai-bar {
+  background: var(--surface) !important;
+  border-top: 1px solid var(--border) !important;
+}
+.tg-ai-bar .tg-ai-chip--soft {
+  background: var(--chip) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+.tg-pinbar, .tg-compose-ctx, .tg-stickers, .tg-tag-hint {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
+.tg-tag-hint b { color: var(--accent-ink) !important; }
+.tg-head { box-shadow: none !important; }
+/* тело страницы — фон темы, а не «поверхность» */
+body { background: var(--bg) !important; }
+
+/* v1.42.2 — читаемость имени отправителя на светлых пузырях */
+.tg-bubble--other .tg-sender,
+.tg-bubble--ai .tg-sender { color: #5a4bb0 !important; opacity: 1 !important; }
+.tg-bubble--own .tg-sender { color: #c9bcff !important; }
 
 </style>
 </head>
@@ -8591,7 +8821,7 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
       // стартовое состояние — гость. Вход только через экран авторизации
       // (в облаке — по токену из /api/auth/login, офлайн — по локальной проверке)
       session: { userId: null },
-      settings: { theme: 'system', installDismissed: false, onboardingDone: false },
+      settings: { theme: 'dark', installDismissed: false, onboardingDone: false },
       meta: { seededAt: iso(t), mode: 'demo' }
     };
   }
@@ -9285,6 +9515,15 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 
     init() {
       state = load();
+      /* v1.42: переходим на новую тему «графит»; у кого стояло «как в системе» —
+         один раз переключаем на тёмную, дальше выбор пользователя уважаем */
+      try {
+        if (state.settings.themeV !== 142) {
+          if (state.settings.theme === 'system') state.settings.theme = 'dark';
+          state.settings.themeV = 142;
+          persist();
+        }
+      } catch (e) {}
       applyTheme(state.settings.theme);
       return state;
     },
@@ -14354,6 +14593,7 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
                 '</div>' +
               '</div>'
             : '<div class="chat-bubble tg-bubble tg-bubble--' + (own ? 'own' : 'other') +
+                ((att && att.kind === 'ai') ? ' tg-bubble--ai' : '') +
                 ((att && att.kind === 'ai' && (m.text || '').length > 190) ? ' is-clamped' : '') + '" data-msg-surface="1">' +
                 (!own && isGroup ? '<div class="tg-sender">' + e(author.name) + '</div>' : '') +
                 renderQuoteAndForward(att) +
