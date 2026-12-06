@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-06 21:55 · 33285207
+   Сборка: 2026-12-06 22:50 · 2e879007
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -250,7 +250,7 @@
       // стартовое состояние — гость. Вход только через экран авторизации
       // (в облаке — по токену из /api/auth/login, офлайн — по локальной проверке)
       session: { userId: null },
-      settings: { theme: 'dark', installDismissed: false, onboardingDone: false },
+      settings: { theme: 'light', installDismissed: false, onboardingDone: false },
       meta: { seededAt: iso(t), mode: 'demo' }
     };
   }
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-06 21:55 · 33285207';
+const BUILD = '2026-12-06 22:50 · 2e879007';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,

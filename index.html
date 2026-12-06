@@ -122,12 +122,14 @@
   --warning: #b3261e;
   --danger: #b3261e;
 
-  --text: #14161f;
-  --muted: #5b6070;
+  /* v1.42.3: светлая тема приведена к референсу — светло-серый фон,
+     белые карточки, тёмные свои сообщения */
+  --text: #14161a;
+  --muted: #6b6b74;
   --surface: #ffffff;
-  --bg: #f1f3f6;
-  --border: #eef0f5;
-  --chip: #f3f4f8;
+  --bg: #f4f4f5;
+  --border: #e7e7ea;
+  --chip: #f0f0f2;
 
   /* ── v1.42 «графит»: нейтральная палитра без голубого, акцент — фиолетовый ── */
   --accent: #6c5ce7;
@@ -135,10 +137,10 @@
   --accent-line: #ded4ff;
   --accent-ink: #4a3bb0;
 
-  --bubble-own: #1f1f24;
+  --bubble-own: #232327;
   --bubble-own-ink: #ffffff;
-  --bubble-other: #ffffff;
-  --bubble-other-ink: #14161f;
+  --bubble-other: #ededf0;
+  --bubble-other-ink: #14161a;
 
   --ai-card: #f4f0ff;
   --ai-card-line: #e2d8ff;
@@ -8554,6 +8556,73 @@ body { background: var(--bg) !important; }
 .tg-bubble--ai .tg-sender { color: #5a4bb0 !important; opacity: 1 !important; }
 .tg-bubble--own .tg-sender { color: #c9bcff !important; }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   v1.42.3 — светлая тема «как на референсе»:
+   светло-серый фон, белые карточки, чужие сообщения светло-серые,
+   свои — тёмные, карточка ИИ — лавандовая, нижнее меню — тёмная капсула.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+html[data-theme='light'] .tg-bubble--other {
+  background: var(--bubble-other) !important;
+  color: var(--bubble-other-ink) !important;
+  box-shadow: none !important;
+}
+html[data-theme='light'] .tg-bubble--own {
+  background: var(--bubble-own) !important;
+  color: var(--bubble-own-ink) !important;
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.18) !important;
+}
+html[data-theme='light'] .tg-bubble--own .tg-meta,
+html[data-theme='light'] .tg-bubble--own .chat-time,
+html[data-theme='light'] .tg-bubble--own .chat-flag { color: #b9b9c6 !important; }
+html[data-theme='light'] .tg-bubble--other .tg-meta,
+html[data-theme='light'] .tg-bubble--other .chat-time { color: #8a8a94 !important; }
+html[data-theme='light'] .tg-bubble--ai .tg-meta,
+html[data-theme='light'] .tg-bubble--ai .chat-time { color: #7a6fa8 !important; }
+
+/* нижнее меню — тёмная капсула, как на референсе */
+html[data-theme='light'] .tabbar {
+  background: #17171a !important;
+  border-color: #17171a !important;
+  box-shadow: 0 10px 26px rgba(17, 17, 20, 0.28);
+}
+html[data-theme='light'] .tab { color: #9a9aa3; }
+html[data-theme='light'] .tab[aria-selected='true'],
+html[data-theme='dark'] .tab[aria-selected='true'] { color: #ffffff; }
+html[data-theme='light'] .tab--center .tab__orb {
+  background: #ffffff;
+  color: #17171a;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), 0 0 0 3px #17171a;
+}
+html[data-theme='dark'] .tab--center .tab__orb {
+  background: #ffffff;
+  color: #17171a;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 3px #17171a;
+}
+html[data-theme='light'] .badge-count { background: var(--accent); color: #fff; }
+
+/* шапка чата и панели — на светлом фоне без серых полос */
+html[data-theme='light'] .tg-head,
+html[data-theme='light'] .topbar { background: var(--surface) !important; }
+html[data-theme='light'] .screen--chat,
+html[data-theme='light'] .tg-scroll { background: var(--bg) !important; }
+
+/* v1.42.4 — активные чипы (были белым по белому после унификации палитры) */
+.pill[aria-pressed='true'],
+.chip-btn[aria-pressed='true'],
+.chip-btn.is-on,
+.pill.is-on {
+  background: var(--text) !important;
+  color: var(--surface) !important;
+  border-color: var(--text) !important;
+}
+html[data-theme='dark'] .pill[aria-pressed='true'],
+html[data-theme='dark'] .chip-btn[aria-pressed='true'] {
+  background: #fff !important;
+  color: #14151a !important;
+  border-color: #fff !important;
+}
+
 </style>
 </head>
 <body>
@@ -8821,7 +8890,7 @@ body { background: var(--bg) !important; }
       // стартовое состояние — гость. Вход только через экран авторизации
       // (в облаке — по токену из /api/auth/login, офлайн — по локальной проверке)
       session: { userId: null },
-      settings: { theme: 'dark', installDismissed: false, onboardingDone: false },
+      settings: { theme: 'light', installDismissed: false, onboardingDone: false },
       meta: { seededAt: iso(t), mode: 'demo' }
     };
   }
@@ -9518,9 +9587,10 @@ body { background: var(--bg) !important; }
       /* v1.42: переходим на новую тему «графит»; у кого стояло «как в системе» —
          один раз переключаем на тёмную, дальше выбор пользователя уважаем */
       try {
-        if (state.settings.themeV !== 142) {
-          if (state.settings.theme === 'system') state.settings.theme = 'dark';
-          state.settings.themeV = 142;
+        if (state.settings.themeV !== 143) {
+          /* v1.42.3: референс — светлый; возвращаем светлую тему всем один раз */
+          state.settings.theme = 'light';
+          state.settings.themeV = 143;
           persist();
         }
       } catch (e) {}
