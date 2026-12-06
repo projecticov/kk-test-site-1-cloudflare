@@ -16202,6 +16202,11 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
             '<div class="pf-flat-list">' +
               row('install', 'Установить приложение', 'Иконка на главном экране', "SH.app.go('#/install')", '', 'sky') +
               row('moon', 'Тема оформления', themeLabel(), 'SH.views.profile.themeSheet()', '', 'sun') +
+              row('tune', 'Диагностика клавиатуры',
+                (typeof SH.diagOn === 'function' && SH.diagOn())
+                  ? 'Техническая панель включена — нажмите, чтобы выключить'
+                  : 'Показать технические цифры клавиатуры (для отладки)',
+                'SH.toggleDiag()', '', 'sky') +
               ((u.role === 'admin' || u.role === 'root')
                 ? row('shield', 'Админ-панель', 'События, пользователи, модерация', "SH.app.go('#/admin')", 'pf-pastel-pill--lav', 'lav')
                 : '') +
@@ -24043,6 +24048,34 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
       probe.setAttribute('style', 'position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);width:1px;opacity:0;pointer-events:none');
       document.body.appendChild(probe);
 
+      /* что физически лежит между низом панели ввода и низом видимой области —
+         главный вопрос по жалобе «белая полоса под полем» */
+      function stripInfo() {
+        const vv = window.visualViewport;
+        const comp = document.querySelector('.tg-composer') || document.querySelector('.tg-inp-wrap');
+        if (!comp || !vv) return 'зазор: нет .tg-composer';
+        const cb = comp.getBoundingClientRect();
+        const visBottom = Math.round(vv.offsetTop + vv.height);
+        const gap = Math.round(visBottom - cb.bottom);
+        const cs = getComputedStyle(comp);
+        const host = comp.closest('.app--chat') || comp.parentElement;
+        const boxes = [];
+        if (host) {
+          host.querySelectorAll('*').forEach((el) => {
+            if (el === comp || comp.contains(el)) return;
+            const r = el.getBoundingClientRect();
+            if (r.height < 2) return;
+            if (r.top >= cb.bottom - 2 && r.bottom <= visBottom + 2) {
+              const cls = (el.className && String(el.className).split(' ')[0]) || el.tagName;
+              boxes.push(cls + ' ' + Math.round(r.height));
+              if (boxes.length >= 3) return;
+            }
+          });
+        }
+        return 'зазор ' + gap + 'px · pad ' + cs.paddingBottom + ' · margin ' + cs.marginBottom +
+          (boxes.length ? ' · в зазоре: ' + boxes.join(', ') : ' · в зазоре пусто');
+      }
+
       function line() {
         const vv = window.visualViewport;
         const cs = getComputedStyle(document.documentElement);
@@ -24056,6 +24089,7 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
           'kb-open ' + (document.documentElement.classList.contains('kb-open') ? 'YES' : 'no') +
             '  scrollY ' + Math.round(window.scrollY),
           'focus ' + (ae.id || ae.tagName || '-') + (ae.isContentEditable ? ' [ce]' : ''),
+          stripInfo(),
           '---'
         ].join('\n');
       }
@@ -24086,16 +24120,22 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
       SH.diag = { on: true, log, copy: () => box.textContent };
     }
 
-    /* долгое нажатие (1,2 с) по шапке чата включает/выключает прибор */
+    /* 5 быстрых тапов по шапке чата включают/выключают прибор.
+       Долгое нажатие на iOS не годится: система обрывает его pointercancel'ом
+       (контекстное меню / выделение), таймер не доживает до срабатывания. */
     function initDiagGesture() {
-      let timer = 0;
-      document.addEventListener('pointerdown', (ev) => {
+      let taps = [];
+      document.addEventListener('click', (ev) => {
         if (!ev.target || !ev.target.closest || !ev.target.closest('.tg-head')) return;
-        clearTimeout(timer);
-        timer = setTimeout(() => { if (SH.toggleDiag) SH.toggleDiag(); }, 1200);
+        const now = Date.now();
+        taps = taps.filter((t) => now - t < 2500);
+        taps.push(now);
+        if (taps.length >= 5) { taps = []; if (SH.toggleDiag) SH.toggleDiag(); }
       }, true);
-      ['pointerup', 'pointercancel', 'pointermove'].forEach((e) =>
-        document.addEventListener(e, () => clearTimeout(timer), true));
+    }
+
+    function diagOn() {
+      try { return localStorage.getItem('studenthub:diag') === '1'; } catch (e) { return false; }
     }
 
     function toggleDiag() {
@@ -24177,14 +24217,28 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
       function measure() {
         const g = geometry();
         const focused = isText(document.activeElement);
-        /* v1.40: раньше порог был 80px — оболочка «прыгала» на середине анимации.
-           Теперь достаточно фокуса и любого реального перекрытия. */
-        const open = focused && g.inset > 8;
+
+        /* v1.41.1 — ГЛАВНАЯ ПОЧИНКА.
+           На iPhone с iOS 26 клавиатура уменьшает не только visualViewport, но и
+           layout viewport: window.innerHeight тоже становится меньше. Тогда
+           прежняя проверка `inset = innerHeight - vv.height - vv.offsetTop > 8`
+           даёт ~0, класс kb-open не ставится — и все правила «при открытой
+           клавиатуре» (включая отмену safe-area в v1.40.1) не срабатывают.
+           Именно поэтому на телефоне оставалась белая полоса под полем.
+           Теперь клавиатура определяется ещё и по сжатию видимой области
+           относительно полной высоты экрана. */
+        const fullH = Math.max(shellMax, (window.screen && window.screen.height) || 0);
+        const shrunk = fullH - g.h;
+        const open = focused && (g.inset > 8 || shrunk > 150);
 
         /* «полная» высота экрана обновляется только когда клавиатуры точно нет:
            иначе iOS-овские промежуточные значения навсегда уменьшают оболочку */
         if (!open) shellMax = Math.max(shellMax, g.h, g.winH);
         kbOpen = open;
+
+        /* гасим safe-area прямо здесь, а не только через CSS-класс:
+           так фикс не зависит от того, успел ли примениться html.kb-open */
+        root.style.setProperty('--safe-b', open ? '0px' : '');
 
         root.style.setProperty('--vvh', g.h + 'px');
         root.style.setProperty('--vvt', g.top + 'px');
@@ -24379,6 +24433,7 @@ html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
   SH.app = app;
   SH.install = install;
   SH.toggleDiag = toggleDiag;
+  SH.diagOn = diagOn;
   document.addEventListener('DOMContentLoaded', boot);
 })(window.SH = window.SH || {});
 
