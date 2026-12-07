@@ -8623,6 +8623,67 @@ html[data-theme='dark'] .chip-btn[aria-pressed='true'] {
   border-color: #fff !important;
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   v1.42.5 — ИСПРАВЛЕНИЕ: карточка ИИ была тёмной с тёмным текстом.
+   Причина: правила `html[data-theme='light'] .tg-bubble--own` (специфичность
+   0,2,1) перебивали `.tg-bubble--ai` (0,1,0) — фон оставался тёмным, а цвет
+   текста из `.tg-bubble--ai .tg-text` применялся. Отсюда «ничего не видно».
+   Теперь у карточки ИИ такая же специфичность и она идёт последней.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+html[data-theme='light'] .tg-bubble.tg-bubble--ai,
+html[data-theme='dark'] .tg-bubble.tg-bubble--ai,
+html[data-theme='light'] .tg-bubble--ai,
+html[data-theme='dark'] .tg-bubble--ai {
+  background: var(--ai-card) !important;
+  color: #1d1630 !important;
+  border: 1px solid var(--ai-card-line) !important;
+  box-shadow: none !important;
+}
+html[data-theme='light'] .tg-bubble.tg-bubble--ai .tg-text,
+html[data-theme='dark'] .tg-bubble.tg-bubble--ai .tg-text,
+html[data-theme='light'] .tg-bubble--ai .tg-text,
+html[data-theme='dark'] .tg-bubble--ai .tg-text {
+  color: #241c3d !important;
+}
+html[data-theme='light'] .tg-bubble--ai .tg-meta,
+html[data-theme='dark'] .tg-bubble--ai .tg-meta,
+html[data-theme='light'] .tg-bubble--ai .chat-time,
+html[data-theme='dark'] .tg-bubble--ai .chat-time,
+html[data-theme='light'] .tg-bubble--ai .chat-flag,
+html[data-theme='dark'] .tg-bubble--ai .chat-flag,
+html[data-theme='light'] .tg-bubble--ai .tg-sender,
+html[data-theme='dark'] .tg-bubble--ai .tg-sender {
+  color: #5f5391 !important;
+}
+html[data-theme='light'] .tg-bubble--ai .tg-att-ai__kind,
+html[data-theme='dark'] .tg-bubble--ai .tg-att-ai__kind { color: #4a3bb0 !important; }
+html[data-theme='light'] .tg-bubble--ai .tg-att-ai__toggle,
+html[data-theme='dark'] .tg-bubble--ai .tg-att-ai__toggle {
+  background: rgba(90, 75, 160, 0.14) !important;
+  color: #4a3bb0 !important;
+}
+html[data-theme='light'] .tg-bubble--ai .tg-att-ai__model,
+html[data-theme='dark'] .tg-bubble--ai .tg-att-ai__model {
+  background: rgba(90, 75, 160, 0.14) !important;
+  color: #4a3bb0 !important;
+}
+
+/* v1.42.6 — подписи в нижнем меню: на тёмной капсуле текст был тёмным */
+html[data-theme='light'] .tabbar .tab { color: #9a9aa3 !important; }
+html[data-theme='light'] .tabbar .tab[aria-selected='true'] { color: #ffffff !important; }
+html[data-theme='light'] .tabbar .tab .tab__lbl,
+html[data-theme='light'] .tabbar .tab[aria-selected='true'] .tab__lbl { color: inherit !important; }
+html[data-theme='light'] .tabbar .tab svg { stroke: currentColor !important; }
+html[data-theme='dark'] .tabbar .tab { color: #9a9aa3 !important; }
+html[data-theme='dark'] .tabbar .tab[aria-selected='true'] { color: #ffffff !important; }
+html[data-theme='dark'] .tabbar .tab .tab__lbl { color: inherit !important; }
+html[data-theme='dark'] .tabbar .tab svg { stroke: currentColor !important; }
+
+/* v1.42.7 — номера шагов в роадмапе: только рамка, цвет задаётся инлайном
+   по цвету шага (перебивать его !important нельзя — текст станет невидимым) */
+.rcy-row__num { border-color: var(--text) !important; }
+
 </style>
 </head>
 <body>
