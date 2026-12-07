@@ -8501,27 +8501,6 @@ html[data-theme='dark'] .tg-sender { color: var(--accent-ink); }
 .tg-send-btn, .icon-btn--brand { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
 .tg-bar-btn { color: var(--muted) !important; }
 
-/* ── нижнее меню: плавающая капсула как в референсе ───────────────────── */
-.tabbar {
-  background: color-mix(in srgb, var(--surface) 92%, transparent) !important;
-  border: 1px solid var(--border) !important;
-  border-top: 1px solid var(--border) !important;
-  border-radius: 24px !important;
-  margin: 0 10px calc(8px + var(--safe-b)) !important;
-  box-shadow: var(--shadow-md);
-  overflow: hidden;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-.tab { color: var(--muted); }
-.tab[aria-selected='true'],
-html[data-theme='dark'] .tab[aria-selected='true'] { color: var(--text); }
-.tab[aria-selected='true'] .tab__ico,
-.tab[aria-selected='true'] svg { stroke-width: 2.2; }
-.tab[aria-selected='true']::after,
-.tabbar--enter .tab[aria-selected='true']::after {
-  background: var(--accent) !important;
-}
 
 /* ── шапки экранов ────────────────────────────────────────────────────── */
 .tg-head, .topbar, .screen-head { background: var(--surface) !important; border-bottom: 1px solid var(--border); }
@@ -8580,26 +8559,6 @@ html[data-theme='light'] .tg-bubble--other .chat-time { color: #8a8a94 !importan
 html[data-theme='light'] .tg-bubble--ai .tg-meta,
 html[data-theme='light'] .tg-bubble--ai .chat-time { color: #7a6fa8 !important; }
 
-/* нижнее меню — тёмная капсула, как на референсе */
-html[data-theme='light'] .tabbar {
-  background: #17171a !important;
-  border-color: #17171a !important;
-  box-shadow: 0 10px 26px rgba(17, 17, 20, 0.28);
-}
-html[data-theme='light'] .tab { color: #9a9aa3; }
-html[data-theme='light'] .tab[aria-selected='true'],
-html[data-theme='dark'] .tab[aria-selected='true'] { color: #ffffff; }
-html[data-theme='light'] .tab--center .tab__orb {
-  background: #ffffff;
-  color: #17171a;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), 0 0 0 3px #17171a;
-}
-html[data-theme='dark'] .tab--center .tab__orb {
-  background: #ffffff;
-  color: #17171a;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 3px #17171a;
-}
-html[data-theme='light'] .badge-count { background: var(--accent); color: #fff; }
 
 /* шапка чата и панели — на светлом фоне без серых полос */
 html[data-theme='light'] .tg-head,
@@ -8669,20 +8628,18 @@ html[data-theme='dark'] .tg-bubble--ai .tg-att-ai__model {
   color: #4a3bb0 !important;
 }
 
-/* v1.42.6 — подписи в нижнем меню: на тёмной капсуле текст был тёмным */
-html[data-theme='light'] .tabbar .tab { color: #9a9aa3 !important; }
-html[data-theme='light'] .tabbar .tab[aria-selected='true'] { color: #ffffff !important; }
-html[data-theme='light'] .tabbar .tab .tab__lbl,
-html[data-theme='light'] .tabbar .tab[aria-selected='true'] .tab__lbl { color: inherit !important; }
-html[data-theme='light'] .tabbar .tab svg { stroke: currentColor !important; }
-html[data-theme='dark'] .tabbar .tab { color: #9a9aa3 !important; }
-html[data-theme='dark'] .tabbar .tab[aria-selected='true'] { color: #ffffff !important; }
-html[data-theme='dark'] .tabbar .tab .tab__lbl { color: inherit !important; }
-html[data-theme='dark'] .tabbar .tab svg { stroke: currentColor !important; }
 
 /* v1.42.7 — номера шагов в роадмапе: только рамка, цвет задаётся инлайном
    по цвету шага (перебивать его !important нельзя — текст станет невидимым) */
 .rcy-row__num { border-color: var(--text) !important; }
+
+/* v1.42.8 — панель навигации возвращена к прежнему виду.
+   Было в v1.42: тёмная капсула + белые подписи → в светлой теме надпись
+   активного пункта стала невидимой. Вернули исходный светлый «плавающий»
+   бар, тёмный orb и тёмную подпись активного пункта; неактивные подписи
+   чуть темнее исходных для читаемости (2.85 → ~4.0). */
+.app > .tabbar .tab { color: #6f7484; }
+html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
 </style>
 </head>
