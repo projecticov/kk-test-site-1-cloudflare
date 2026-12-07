@@ -8641,6 +8641,64 @@ html[data-theme='dark'] .tg-bubble--ai .tg-att-ai__model {
 .app > .tabbar .tab { color: #6f7484; }
 html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   v1.43 — шторка «Задачи в роадмап»: список + поле для своей задачи
+   ══════════════════════════════════════════════════════════════════════════ */
+.tg-task-list { display: flex; flex-direction: column; }
+.tg-task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.tg-task-row input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+}
+.tg-task-row__t { flex: 1 1 auto; min-width: 0; font-size: 14.5px; line-height: 1.35; color: var(--text); }
+.tg-task-row__d { color: var(--muted); font-size: 12.5px; }
+.tg-task-del {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+}
+.tg-task-del:active { transform: scale(0.94); }
+
+.tg-task-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tg-task-add .inp { flex: 1 1 auto; min-width: 0; margin: 0; }
+.tg-task-plus {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 16px rgba(108, 92, 231, 0.3);
+}
+.tg-task-plus:active { transform: scale(0.95); }
+
 </style>
 </head>
 <body>
@@ -14136,6 +14194,49 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   let cmdOpen = false;
   let cmdQuery = '';
   let pendingTasks = [];   // задачи из шторки ИИ — без JSON внутри onclick
+  let customTasks = [];    // v1.43: задачи, которые пользователь вписал сам
+
+  /* Шторка «задачи в роадмап»: предложения ИИ и поле для своей формулировки.
+     Живёт отдельно от вьюхи, чтобы не тащить JSON через onclick. */
+  function taskRow(id, title, date, delIdx) {
+    return '<label class="tg-task-row">' +
+      '<input type="checkbox" id="' + id + '" checked>' +
+      '<span class="tg-task-row__t">' + e(title) +
+        (date ? '<span class="tg-task-row__d"> · ' + e(date) + '</span>' : '') +
+      '</span>' +
+      (delIdx == null ? '' :
+        '<button type="button" class="tg-task-del" aria-label="Убрать" ' +
+          'onclick="event.preventDefault();SH.views.chats.aiTasksRemoveCustom(' + delIdx + ')">✕</button>') +
+    '</label>';
+  }
+
+  function paintCustomTasks() {
+    const box = document.getElementById('ai-custom-list');
+    if (!box) return;
+    box.innerHTML = customTasks.map((t, i) => taskRow('ai-custom-' + i, t, '', i)).join('');
+  }
+
+  function openTasksSheet(chatId, aiTasks) {
+    const rows = (aiTasks || []).map((t, i) => taskRow('ai-task-' + i, t.title, t.date, null)).join('');
+    ui.sheet({
+      title: 'Задачи в роадмап',
+      subtitle: (aiTasks && aiTasks.length)
+        ? 'ИИ предлагает ' + aiTasks.length + ' — отметьте нужные или впишите свои'
+        : 'ИИ ничего не нашёл — впишите задачу сами',
+      body:
+        (rows ? '<div class="tg-task-list">' + rows + '</div>' : '') +
+        '<div class="tg-task-list" id="ai-custom-list"></div>' +
+        '<div class="tg-task-add">' +
+          '<input class="inp" id="ai-custom-inp" placeholder="Своя задача…" autocomplete="off" ' +
+            'onkeydown="if(event.key===\'Enter\'){event.preventDefault();SH.views.chats.aiTasksAddCustom()}" >' +
+          '<button type="button" class="tg-task-plus" aria-label="Добавить задачу" ' +
+            'onclick="SH.views.chats.aiTasksAddCustom()">+</button>' +
+        '</div>' +
+        '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.addAiTasks(\'' + e(chatId) + '\')">Добавить в роадмап</button>'
+    });
+    paintCustomTasks();
+  }
+
 
   function chatMsgById(chatId, msgId) {
     const c = store.chat(chatId);
@@ -15312,19 +15413,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         .then((res) => {
           if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
           ui.toast(res.model ? 'Готово · ' + res.model : 'Готово');
-          if (mode === 'tasks' && res.tasks && res.tasks.length) {
-            pendingTasks = res.tasks.slice();
-            ui.sheet({
-              title: 'Задачи для общего роадмапа',
-              subtitle: 'ИИ предложил ' + res.tasks.length + ' — выберите, что добавить',
-              body: res.tasks.map((t, i) =>
-                '<label class="row" style="gap:8px;padding:8px 0;border-bottom:1px solid var(--line)">' +
-                  '<input type="checkbox" id="ai-task-' + i + '" checked>' +
-                  '<span style="flex:1">' + e(t.title) + (t.date ? ' <span class="small muted">· ' + e(t.date) + '</span>' : '') + '</span>' +
-                '</label>'
-              ).join('') +
-              '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.addAiTasks(\'' + e(chatId) + '\')">Добавить в роадмап</button>'
-            });
+          if (mode === 'tasks') {
+            pendingTasks = (res.tasks || []).slice();
+            customTasks = [];
+            openTasksSheet(chatId, res.tasks || []);
           }
           syncOpen(chatId, true);
         })
@@ -15418,11 +15510,38 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       }).catch((err) => ui.toast('Не добавлено: ' + err.message));
     },
 
+    /* ── v1.43: шторка задач ────────────────────────────────────────────────
+       Раньше можно было только согласиться с тем, что предложил ИИ.
+       Теперь в той же шторке есть поле «своя задача»: можно дописать любую
+       формулировку, она добавляется в список рядом с предложениями ИИ. */
+    aiTasksSheet(chatId) {
+      openTasksSheet(chatId, pendingTasks || []);
+    },
+
+    aiTasksAddCustom() {
+      const inp = document.getElementById('ai-custom-inp');
+      const v = inp ? inp.value.trim() : '';
+      if (!v) { ui.toast('Напишите задачу'); if (inp) inp.focus(); return; }
+      customTasks.push(v);
+      if (inp) { inp.value = ''; inp.focus(); }
+      paintCustomTasks();
+    },
+
+    aiTasksRemoveCustom(i) {
+      customTasks.splice(i, 1);
+      paintCustomTasks();
+    },
+
     addAiTasks(chatId) {
       const tasks = pendingTasks || [];
       const picked = tasks.filter((t, i) => {
         const el = document.getElementById('ai-task-' + i);
         return el ? el.checked : true;
+      });
+      /* свои задачи из того же окна */
+      (customTasks || []).forEach((title, i) => {
+        const el = document.getElementById('ai-custom-' + i);
+        if (!el || el.checked) picked.push({ title: title });
       });
       if (!picked.length) { ui.toast('Ничего не выбрано'); return; }
       const kindOf = (store.chat(chatId) || {}).kind;
@@ -15433,6 +15552,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         startAt: t.date ? t.date + 'T09:00:00.000Z' : new Date().toISOString()
       }))).then(() => {
         ui.closeSheet();
+        customTasks = [];
         ui.toast('В роадмап добавлено: ' + picked.length);
         if (store.pullServer) store.pullServer();
         SH.app.render();
