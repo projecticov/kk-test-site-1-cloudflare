@@ -8699,6 +8699,76 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 }
 .tg-task-plus:active { transform: scale(0.95); }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   v1.44 «жёсткая оболочка» — приложение больше не ездит вверх-вниз.
+
+   Причина «езды»: оболочка была в потоке документа (`min-height: 100dvh`),
+   а прокручивался сам документ. В iOS Safari/PWA адресная панель схлопывается
+   и раскрывается, `100dvh`/`innerHeight` меняются по ходу жеста — вся вёрстка
+   уезжает вверх-вниз, а фиксированные элементы оказываются посреди экрана.
+
+   Решение: на мобильном оболочка — `position: fixed` по геометрии
+   visualViewport (`--vvh/--vvt`), документ не прокручивается вообще,
+   прокрутка живёт внутри экрана. Ничего не зависит от адресной панели.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 899px) {
+  html,
+  body {
+    height: 100% !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+
+  .app,
+  .app.app--wide {
+    position: fixed !important;
+    top: var(--vvt, 0px) !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
+    margin: 0 auto !important;
+    max-width: 540px !important;
+    height: var(--vvh, 100dvh) !important;
+    min-height: 0 !important;
+    max-height: var(--vvh, 100dvh) !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* Ключевое для «езды» №2: `.screen` — flex-элемент, а у flex-элемента
+     `min-height: auto` = высота контента. Без `min-height: 0` экран
+     растягивался по содержимому (2100px при оболочке 900px), оболочка
+     с `overflow: hidden` его обрезала, а прокручивать было нечего. */
+  .app > .screen {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+  }
+  .app > .screen--chat {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    max-height: 100% !important;
+  }
+
+  /* прокрутка — внутри экрана, а не документа */
+  .app > .screen:not(.screen--chat) {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .app > .screen--chat { overflow: hidden !important; }
+
+  /* меню — по низу оболочки (она уже привязана к видимой области) */
+  .app > .tabbar {
+    position: absolute !important;
+    bottom: calc(10px + var(--safe-b)) !important;
+    top: auto !important;
+  }
+}
+
 </style>
 </head>
 <body>
