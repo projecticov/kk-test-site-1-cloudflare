@@ -9015,6 +9015,46 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
 .tg-bubble { padding: 6px 11px 7px !important; line-height: 1.38; }
 .tg-col { max-width: min(76%, 440px) !important; }
 
+/* ══════════ v1.49: профиль группы как в Telegram ══════════ */
+.tg-info__bar {
+  position: sticky; top: 0; z-index: 6;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: calc(var(--safe-t) + 10px) 14px 6px;
+  pointer-events: none; background: transparent;
+}
+.tg-info__bar > * { pointer-events: auto; }
+.tg-info__bar--solid { background: var(--bg); }
+.tg-info__bar-title { font-size: 16px; font-weight: 750; }
+.tg-round-btn {
+  min-width: 42px; height: 42px; padding: 0 10px; border: 0; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, 0.92); color: var(--text);
+  box-shadow: 0 1px 4px rgba(20, 22, 31, 0.10);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.tg-round-btn--text { padding: 0 16px; }
+.tg-round-btn--ink { background: var(--ink); color: #fff; }
+.tg-round-btn:disabled { opacity: 0.4; }
+.tg-info .tg-info__hero { padding-top: 0; margin-top: -30px; }
+.tg-info__hero h1 { font-size: 24px; }
+.tg-info__desc { margin-top: 10px; max-width: 420px; font-size: 14.5px; color: var(--text); white-space: pre-wrap; }
+.tg-info .tg-info-act span { font-size: 12px; font-weight: 600; }
+.tg-info .tg-info-act.is-off { color: var(--muted); }
+.tg-role--owner { color: #6b4fd8; background: #efe9ff; padding: 3px 9px; border-radius: 999px; }
+.tg-role:not(.tg-role--owner) { color: #2f6fdf; background: #e7f0ff; padding: 3px 9px; border-radius: 999px; }
+.tg-irow__val { color: var(--muted); font-size: 14px; margin-right: 2px; }
+.tg-irow.is-disabled .tg-irow__t { color: var(--muted); }
+.tg-irow .switch { flex: 0 0 auto; }
+div.tg-irow { cursor: default; }
+.tg-ava-pick { position: relative; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.tg-ava-pick__cam {
+  position: absolute; right: 0; bottom: 0; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--ink); color: #fff; border: 3px solid var(--bg);
+}
+.tg-efield textarea { border: 0; background: transparent; font: inherit; font-size: 16px; padding: 2px 0; outline: none; color: var(--text); resize: none; }
+.avatar--group.avatar--photo { background: #e9e9ee !important; }
+
 </style>
 </head>
 <body>
@@ -12893,7 +12933,8 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
   /* ───────────────────────── основной экран ───────────────────────── */
 
   function html() {
-    const teams = store.teams();
+    // «Найти команду» — только открытые наборы: частные группы из друзей и команды без мест сюда не попадают
+    const teams = store.teams().filter((t) => (t.visibility || 'public') !== 'private' && (t.spotsOpen || 0) > 0);
     const posts = store.posts();
     const fadeCls = tabAnim ? ' pane-fade' : '';
     tabAnim = false;
@@ -15009,7 +15050,7 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
         '<div class="tg-row__av">' +
           (other
             ? ui.avatar(other, 52)
-            : '<span class="avatar avatar--52 avatar--group">' + e(ui.initials(displayTitle)) + '</span>') +
+            : groupAvatar(c, 52)) +
         '</div>' +
         '<div class="tg-row__body">' +
           '<div class="tg-row__top">' +
@@ -15079,7 +15120,7 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
           '<button class="tg-head__peer" onclick="SH.app.go(\'#/chatinfo/' + e(c.id) + '\')">' +
             (other
               ? ui.avatar(other, 40)
-              : '<span class="avatar avatar--40 avatar--group">' + e(ui.initials(displayTitle)) + '</span>') +
+              : groupAvatar(c, 40)) +
             '<div class="tg-head__meta">' +
               '<div class="tg-head__title">' + e(displayTitle) + '</div>' +
               '<div class="tg-head__sub">' +
@@ -15336,12 +15377,12 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
 
   /* служебные события («создал(а) команду», «добавил(а) событие в роадмапе»…) —
      серая строка по центру, как в Telegram, а не пузырь от человека */
-  const SERVICE_RE = /^(🗺|➕|✏️|🚪|👋)\s.*\((а|ась)\)/;
+  const SERVICE_RE = /^(🗺|➕|✏️|🚪|👋|⭐|🖼)\s.*\((а|ась)\)/;
   function isService(m) {
     return !!(m && !m.attachment && SERVICE_RE.test(String(m.text || '')));
   }
   function serviceText(m) {
-    let t = String(m.text || '').replace(/^(🗺|➕|✏️|🚪|👋)\s*/, '');
+    let t = String(m.text || '').replace(/^(🗺|➕|✏️|🚪|👋|⭐|🖼)\s*/, '');
     if (/^Присоединился\(ась\)/.test(t)) t = String(store.userById(m.authorId).name || '').split(' ')[0] + ' присоединился(ась) к команде';
     // «Дима добавил(а) событие в роадмапе команды: «Х» · 2026-12-20» → «Дима добавил(а) событие: «Х» · 20 дек»
     t = t.replace(' в роадмапе команды:', ':').replace(/ · (\d{4}-\d{2}-\d{2})$/, (_, d) => ' · ' + new Date(d + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', ''));
@@ -15911,7 +15952,34 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
     setTimeout(() => inp.focus(), 150);
   }
 
-  /* Профиль чата (группы или собеседника) — отдельный экран */
+  /* аватар группы: своё фото или инициалы на градиенте */
+  function groupAvatar(c, size) {
+    const sz = Number(size) || 40;
+    const src = c && c.avatar && /^data:image\//.test(String(c.avatar)) ? String(c.avatar) : '';
+    return '<span class="avatar avatar--group' + (src ? ' avatar--photo' : '') + ' avatar--' + sz + '" style="width:' + sz + 'px;height:' + sz + 'px;min-width:' + sz + 'px;font-size:' + Math.round(sz * 0.36) + 'px">' +
+      (src ? '<img class="avatar__img" src="' + e(src) + '" alt="">' : '') + e(ui.initials((c && c.title) || '')) + '</span>';
+  }
+
+  /* мои права в группе — та же логика, что на сервере */
+  const ALL_PERMS = { info: true, invite: true, kick: true, pin: true, admins: true };
+  function ownerOf(c) {
+    if (c.ownerId) return c.ownerId;
+    const t = c.id.startsWith('chat_') && store.teamById ? store.teamById(c.id.slice(5)) : null;
+    return (t && t.leadId) || '';
+  }
+  function roleOf(c, uid) {
+    if (uid === ownerOf(c)) return { role: 'owner', perms: ALL_PERMS };
+    const a = (c.admins || {})[uid];
+    if (a) return { role: 'admin', perms: a };
+    const mp = Object.assign({ invite: true, pin: false, info: false }, c.memberPerms || {});
+    return { role: 'member', perms: { info: mp.info, invite: mp.invite, pin: mp.pin, kick: false, admins: false } };
+  }
+  function myRole(c) { return roleOf(c, (store.currentUser || {}).id); }
+  async function chatPost(id, act, body) {
+    if (SH.api && SH.api.enabled()) return SH.api.request('POST', '/api/chats/' + encodeURIComponent(id) + '/' + act, body || {});
+    return { ok: true };
+  }
+
   function chatInfo(id) {
     const c = store.chat(id);
     if (!c) return '<div class="screen">' + ui.empty('chat', 'Чат не найден', '') + '</div>';
@@ -15922,43 +15990,207 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
     const teamId = c.id.startsWith('chat_') ? c.id.slice(5) : '';
     const team = teamId && store.teamById ? store.teamById(teamId) : null;
     const title = other ? other.name : c.title;
+    const r = isGroup ? myRole(c) : null;
+    const canEdit = !!(r && (r.perms.info || r.perms.admins));
     const sub = isGroup
       ? members.length + ' ' + ui.plural(members.length, 'участник', 'участника', 'участников')
       : [other && other.username ? '@' + other.username : '', other && other.grade].filter(Boolean).join(' · ');
-    const act = (ico, label, onclick) => '<button class="tg-info-act" onclick="' + onclick + '">' + icon(ico, 20) + '<span>' + label + '</span></button>';
+    const cid = e(c.id);
+    const act = (ico, label, onclick, cls) => '<button class="tg-info-act' + (cls ? ' ' + cls : '') + '" onclick="' + onclick + '">' + icon(ico, 21) + '<span>' + label + '</span></button>';
     const row = (ico, label, onclick, cls) => '<button class="tg-irow' + (cls ? ' ' + cls : '') + '" onclick="' + onclick + '">' +
       '<span class="tg-irow__ico">' + icon(ico, 19) + '</span><span class="tg-irow__t">' + label + '</span></button>';
-    const cid = e(c.id);
+    // участники: владелец и админы сверху, потом остальные по имени
+    const rank = (u) => { const x = roleOf(c, u.id).role; return x === 'owner' ? 0 : x === 'admin' ? 1 : 2; };
+    const sorted = members.slice().sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name)));
     return '<div class="screen screen--flush tg-page tg-info">' +
-      pageHead('', '', "SH.app.go('#/chat/" + cid + "')",
-        isGroup ? '<button class="tg-head-btn" onclick="SH.views.chats.renameChat(\'' + cid + '\')">Изм.</button>' : '') +
+      '<div class="tg-info__bar">' +
+        '<button class="tg-round-btn" onclick="SH.app.go(\'#/chat/' + cid + '\')" aria-label="Назад">' + icon('arrowLeft', 21) + '</button>' +
+        (canEdit ? '<button class="tg-round-btn tg-round-btn--text" onclick="SH.app.go(\'#/chatedit/' + cid + '\')">Изм.</button>' : '') +
+      '</div>' +
       '<div class="tg-info__hero">' +
-        (other ? ui.avatar(other, 96) : '<span class="avatar avatar--group tg-info__ava">' + e(ui.initials(title)) + '</span>') +
+        (other ? ui.avatar(other, 112) : groupAvatar(c, 112)) +
         '<h1>' + e(title) + '</h1><p>' + e(sub) + '</p>' +
+        (isGroup && c.description ? '<div class="tg-info__desc">' + e(c.description) + '</div>' : '') +
       '</div>' +
       '<div class="tg-info-acts">' +
-        act('message', 'Чат', "SH.app.go('#/chat/" + cid + "')") +
-        act(c.muted ? 'bell' : 'bellOff', c.muted ? 'Со звуком' : 'Без звука', "SH.views.chats.toggleMute('" + cid + "')") +
-        act('search', 'Поиск', "SH.app.go('#/chatsearch/" + cid + "')") +
-        (isGroup ? act('map', 'Роадмап', "SH.app.go('#/roadmap/team/" + encodeURIComponent(c.id) + "')")
-                 : act('person', 'Профиль', "SH.app.go('#/user/" + e(other ? other.id : '') + "')")) +
+        act(c.muted ? 'bell' : 'bellOff', 'звук', "SH.views.chats.toggleMute('" + cid + "')", c.muted ? 'is-off' : '') +
+        act('search', 'поиск', "SH.app.go('#/chatsearch/" + cid + "')") +
+        (isGroup
+          ? act('map', 'роадмап', "SH.app.go('#/roadmap/team/" + encodeURIComponent(c.id) + "')") +
+            act('logout', 'покинуть', "SH.views.chats.leaveChat('" + cid + "')")
+          : act('message', 'чат', "SH.app.go('#/chat/" + cid + "')") +
+            act('person', 'профиль', "SH.app.go('#/user/" + e(other ? other.id : '') + "')")) +
       '</div>' +
       (isGroup
         ? '<div class="tg-icard">' +
-            row('plus', 'Добавить участников', "SH.app.go('#/newgroup/add/" + cid + "')", 'is-accent') +
-            (team ? row('link', 'Пригласить по ссылке', "SH.views.community.shareInvite('" + e(team.id) + "')", 'is-accent') : '') +
-            members.map((u) =>
-              '<button class="tg-row tg-person" onclick="SH.app.go(\'#/user/' + e(u.id) + '\')">' + ui.avatar(u, 40) +
+            (r.perms.invite ? row('plus', 'Добавить участников', "SH.app.go('#/newgroup/add/" + cid + "')", 'is-accent') : '') +
+            (r.perms.invite && team ? row('link', 'Пригласить по ссылке', "SH.views.community.shareInvite('" + e(team.id) + "')", 'is-accent') : '') +
+            sorted.map((u) => {
+              const ur = roleOf(c, u.id).role;
+              return '<button class="tg-row tg-person" onclick="SH.views.chats.memberMenu(\'' + cid + '\',\'' + e(u.id) + '\')">' + ui.avatar(u, 42) +
                 '<span class="tg-person__body"><b>' + e(u.name) + (u.id === me.id ? ' <span class="tg-person__sub" style="display:inline">· вы</span>' : '') + '</b>' +
                 '<span class="tg-person__sub">' + e([u.username ? '@' + u.username : '', u.grade].filter(Boolean).join(' · ') || 'участник') + '</span></span>' +
-                (team && team.leadId === u.id ? '<span class="tg-role">владелец</span>' : '') +
-              '</button>').join('') +
-          '</div>' +
-          '<div class="tg-icard">' + row('logout', 'Выйти из группы', "SH.views.chats.leaveChat('" + cid + "')", 'is-danger') + '</div>'
+                (ur === 'owner' ? '<span class="tg-role tg-role--owner">владелец</span>' : ur === 'admin' ? '<span class="tg-role">админ</span>' : '') +
+              '</button>';
+            }).join('') +
+          '</div>'
         : '<div class="tg-icard">' +
             (other && other.username ? '<div class="tg-ifield"><b>@' + e(other.username) + '</b><span>юзернейм</span></div>' : '') +
             (other && (other.school || other.city) ? '<div class="tg-ifield"><b>' + e([other.school, other.city].filter(Boolean).join(', ')) + '</b><span>школа</span></div>' : '') +
           '</div>') +
+    '</div>';
+  }
+
+  /* «Изменить» группу: фото, название, описание, разрешения, администраторы */
+  let editAva;
+  function chatEdit(id) {
+    const c = store.chat(id);
+    if (!c) return '<div class="screen">' + ui.empty('chat', 'Чат не найден', '') + '</div>';
+    const r = myRole(c);
+    if (!r.perms.info && !r.perms.admins) { setTimeout(() => SH.app.go('#/chatinfo/' + id), 0); return '<div class="screen"></div>'; }
+    editAva = c.avatar || null;
+    const cid = e(c.id);
+    const adminCount = Object.keys(c.admins || {}).length + 1;
+    const mp = Object.assign({ invite: true, pin: false, info: false }, c.memberPerms || {});
+    const permCount = ['invite', 'pin', 'info'].filter((k) => mp[k]).length;
+    const nav = (ico, label, val, href) => '<button class="tg-irow" onclick="SH.app.go(\'' + href + '\')">' +
+      '<span class="tg-irow__ico">' + icon(ico, 19) + '</span><span class="tg-irow__t" style="flex:1">' + label + '</span>' +
+      '<span class="tg-irow__val">' + val + '</span>' + icon('chevronRight', 17) + '</button>';
+    return '<div class="screen screen--flush tg-page">' +
+      '<div class="tg-info__bar tg-info__bar--solid">' +
+        '<button class="tg-round-btn tg-round-btn--text" onclick="SH.app.go(\'#/chatinfo/' + cid + '\')">Отмена</button>' +
+        '<b class="tg-info__bar-title">Изменить</b>' +
+        '<button class="tg-round-btn tg-round-btn--text tg-round-btn--ink" id="ce-save">Готово</button>' +
+      '</div>' +
+      (r.perms.info
+        ? '<div class="tg-info__hero" style="padding-top:8px">' +
+            '<button type="button" class="tg-ava-pick" id="ce-pick" aria-label="Выбрать фото">' +
+              '<span id="ce-ava">' + groupAvatar(c, 104) + '</span><span class="tg-ava-pick__cam">' + icon('camera', 18) + '</span></button>' +
+            '<input type="file" id="ce-file" accept="image/*" hidden>' +
+            '<button class="link-btn" style="margin-top:10px;font-weight:700" onclick="document.getElementById(\'ce-file\').click()">Выбрать фото</button>' +
+            (c.avatar ? '<button class="link-btn small muted" id="ce-clear" style="margin-top:2px">Удалить фото</button>' : '') +
+          '</div>' +
+          '<div class="tg-icard">' +
+            '<label class="tg-efield"><span>Название</span><input id="ce-title" maxlength="80" value="' + e(c.title) + '" autocomplete="off"></label>' +
+            '<label class="tg-efield"><span>Описание</span><textarea id="ce-desc" rows="2" maxlength="500" placeholder="О чём группа (необязательно)">' + e(c.description || '') + '</textarea></label>' +
+          '</div>'
+        : '<div style="height:12px"></div>') +
+      (r.perms.admins
+        ? '<div class="tg-icard">' +
+            nav('lock', 'Разрешения', permCount + '/3', '#/chatperms/' + cid) +
+            nav('shield', 'Администраторы', String(adminCount), '#/chatadmins/' + cid) +
+          '</div>' +
+          '<p class="small muted" style="padding:0 20px;margin:-4px 0 12px">Разрешения — что могут все участники. Администраторам права выдаются отдельно.</p>'
+        : '') +
+    '</div>';
+  }
+
+  function mountChatEdit(root, id) {
+    const c = store.chat(id);
+    const save = root.querySelector('#ce-save');
+    if (!c || !save) return;
+    const file = root.querySelector('#ce-file');
+    const ava = root.querySelector('#ce-ava');
+    const clr = root.querySelector('#ce-clear');
+    const pick = root.querySelector('#ce-pick');
+    if (pick) pick.addEventListener('click', () => file.click());
+    if (file) file.addEventListener('change', async (ev) => {
+      const fl = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!fl) return;
+      try { editAva = await ui.readAvatarFile(fl); ava.innerHTML = groupAvatar(Object.assign({}, c, { avatar: editAva }), 104); }
+      catch (err) { ui.toast(err.message || 'Не удалось прочитать фото'); }
+    });
+    if (clr) clr.addEventListener('click', () => { editAva = null; ava.innerHTML = groupAvatar(Object.assign({}, c, { avatar: null }), 104); clr.remove(); });
+    save.addEventListener('click', async () => {
+      const tEl = root.querySelector('#ce-title');
+      if (!tEl) { SH.app.go('#/chatinfo/' + id); return; }
+      const title = tEl.value.trim();
+      const description = (root.querySelector('#ce-desc').value || '').trim();
+      if (!title) { ui.toast('Введите название'); tEl.focus(); return; }
+      const body = {};
+      if (title !== c.title) body.title = title;
+      if (description !== (c.description || '')) body.description = description;
+      if ((editAva || null) !== (c.avatar || null)) body.avatar = editAva || '';
+      save.disabled = true;
+      try {
+        if (Object.keys(body).length) await chatPost(id, 'profile', body);
+        if (body.title) { c.title = title; const t = store.teamById && store.teamById(c.id.slice(5)); if (t) t.title = title; }
+        if (body.description !== undefined) c.description = description;
+        if (body.avatar !== undefined) c.avatar = editAva || null;
+        SH.app.go('#/chatinfo/' + id);
+      } catch (err) { save.disabled = false; ui.toast('Не получилось: ' + err.message); }
+    });
+  }
+
+  /* Разрешения участников */
+  const MEMBER_PERM_LABELS = [['invite', 'Добавлять участников'], ['pin', 'Закреплять сообщения'], ['info', 'Менять фото, название и описание']];
+  function chatPerms(id) {
+    const c = store.chat(id);
+    if (!c) return '<div class="screen"></div>';
+    const mp = Object.assign({ invite: true, pin: false, info: false }, c.memberPerms || {});
+    return '<div class="screen screen--flush tg-page">' +
+      pageHead('Разрешения', '', "SH.app.go('#/chatedit/" + e(id) + "')") +
+      '<div class="tg-people__head" style="padding-top:16px">Что могут участники группы</div>' +
+      '<div class="tg-icard">' + MEMBER_PERM_LABELS.map(([k, label]) =>
+        '<div class="tg-irow"><span class="tg-irow__t" style="flex:1">' + label + '</span>' +
+          '<button class="switch" role="switch" aria-checked="' + !!mp[k] + '" onclick="SH.views.chats.setMemberPerm(\'' + e(id) + '\',\'' + k + '\')"></button></div>').join('') +
+      '</div>' +
+      '<p class="small muted" style="padding:0 20px;margin:6px 0">Владелец и администраторы могут это всегда (в рамках своих прав).</p>' +
+    '</div>';
+  }
+
+  /* Администраторы */
+  const ADMIN_PERM_LABELS = [['info', 'Менять профиль группы'], ['invite', 'Добавлять участников'], ['kick', 'Удалять участников'], ['pin', 'Закреплять сообщения'], ['admins', 'Назначать администраторов']];
+  function chatAdmins(id) {
+    const c = store.chat(id);
+    if (!c) return '<div class="screen"></div>';
+    const owner = store.userById(ownerOf(c));
+    const admins = Object.keys(c.admins || {}).map((uid) => store.userById(uid));
+    const others = (c.memberIds || []).filter((uid) => uid !== owner.id && !(c.admins || {})[uid]).map((uid) => store.userById(uid));
+    const person = (u, badge, href) => '<button class="tg-row tg-person" onclick="' + (href ? "SH.app.go('" + href + "')" : '') + '">' + ui.avatar(u, 42) +
+      '<span class="tg-person__body"><b>' + e(u.name) + '</b><span class="tg-person__sub">' + e(u.username ? '@' + u.username : 'участник') + '</span></span>' +
+      (badge ? '<span class="tg-role' + (badge === 'владелец' ? ' tg-role--owner' : '') + '">' + badge + '</span>' : '') + '</button>';
+    return '<div class="screen screen--flush tg-page">' +
+      pageHead('Администраторы', '', "SH.app.go('#/chatedit/" + e(id) + "')") +
+      '<div class="tg-icard" style="margin-top:12px">' +
+        person(owner, 'владелец') +
+        admins.map((u) => person(u, 'админ', '#/chatadmin/' + e(id) + '/' + e(u.id))).join('') +
+      '</div>' +
+      (others.length
+        ? '<div class="tg-people__head">Назначить администратором</div>' +
+          '<div class="tg-icard">' + others.map((u) => person(u, '', '#/chatadmin/' + e(id) + '/' + e(u.id))).join('') + '</div>'
+        : '') +
+      '<p class="small muted" style="padding:0 20px;margin:6px 0">Администраторы помогают вести группу. Права каждого настраиваются отдельно.</p>' +
+    '</div>';
+  }
+
+  /* Права одного администратора */
+  let adminDraft = null;
+  function chatAdmin(id, uid) {
+    const c = store.chat(id);
+    if (!c) return '<div class="screen"></div>';
+    const u = store.userById(uid);
+    const cur = (c.admins || {})[uid];
+    const mine = myRole(c).perms;
+    if (!adminDraft || adminDraft.key !== id + uid) {
+      adminDraft = { key: id + uid, perms: Object.assign({}, cur || { info: true, invite: true, kick: true, pin: true, admins: false }) };
+    }
+    const d = adminDraft.perms;
+    return '<div class="screen screen--flush tg-page">' +
+      pageHead(cur ? 'Права администратора' : 'Новый администратор', '', "SH.app.go('#/chatadmins/" + e(id) + "')") +
+      '<div class="tg-ng-name" style="margin-top:0">' + ui.avatar(u, 56) +
+        '<div><b style="font-size:17px">' + e(u.name) + '</b><div class="small muted">' + e(u.username ? '@' + u.username : '') + '</div></div></div>' +
+      '<div class="tg-people__head">Что может этот администратор</div>' +
+      '<div class="tg-icard">' + ADMIN_PERM_LABELS.map(([k, label]) =>
+        '<div class="tg-irow' + (mine[k] ? '' : ' is-disabled') + '"><span class="tg-irow__t" style="flex:1">' + label + '</span>' +
+          '<button class="switch" role="switch" aria-checked="' + !!d[k] + '"' + (mine[k] ? '' : ' disabled') +
+          ' onclick="SH.views.chats.toggleAdminPerm(\'' + k + '\')"></button></div>').join('') +
+      '</div>' +
+      '<div style="padding:4px 12px 0"><button class="btn btn--brand btn--block" onclick="SH.views.chats.saveAdmin(\'' + e(id) + '\',\'' + e(uid) + '\')">' +
+        (cur ? 'Сохранить' : 'Назначить администратором') + '</button></div>' +
+      (cur ? '<div class="tg-icard" style="margin-top:12px">' +
+        '<button class="tg-irow is-danger" onclick="SH.views.chats.removeAdmin(\'' + e(id) + '\',\'' + e(uid) + '\')"><span class="tg-irow__t">Снять с должности</span></button></div>' : '') +
     '</div>';
   }
 
@@ -16793,7 +17025,7 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
                   return (
                     '<button class="item card--tap" style="width:100%;text-align:left" ' +
                       'onclick="SH.views.chats.forwardMsgTo(\'' + e(fromChatId) + '\',\'' + e(m.id) + '\',\'' + e(target.id) + '\')">' +
-                      (other ? ui.avatar(other, 38) : '<span class="avatar avatar--40 avatar--group">' + e(ui.initials(title)) + '</span>') +
+                      (other ? ui.avatar(other, 38) : groupAvatar(target, 40)) +
                       '<div class="grow" style="min-width:0">' +
                         '<div style="font-weight:700;font-size:14px">' + e(title) + '</div>' +
                         '<div class="small muted">' + (target.kind === 'direct' ? 'Личный чат' : 'Групповой чат') + '</div>' +
@@ -17022,27 +17254,90 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
       } catch (err) { ui.toast('Не получилось: ' + err.message); }
     },
 
-    renameChat(id) {
+    renameChat(id) { SH.app.go('#/chatedit/' + id); },
+
+    memberMenu(id, uid) {
       const c = store.chat(id);
+      const me = store.currentUser || {};
+      if (!c) return;
+      if (uid === me.id) { SH.app.go('#/user/' + uid); return; }
+      const u = store.userById(uid);
+      const mine = myRole(c);
+      const theirs = roleOf(c, uid);
+      const canAdmin = mine.perms.admins && theirs.role !== 'owner' && (theirs.role !== 'admin' || mine.role === 'owner');
+      const canKick = mine.perms.kick && theirs.role !== 'owner' && (theirs.role !== 'admin' || mine.role === 'owner');
+      const item = (ico, label, onclick, danger) => '<button class="tg-irow' + (danger ? ' is-danger' : '') + '" onclick="SH.ui.closeSheet();' + onclick + '">' +
+        '<span class="tg-irow__ico">' + icon(ico, 19) + '</span><span class="tg-irow__t">' + label + '</span></button>';
+      ui.sheet({
+        title: u.name,
+        body: '<div class="tg-icard" style="margin:0">' +
+          item('person', 'Открыть профиль', "SH.app.go('#/user/" + e(uid) + "')") +
+          item('message', 'Написать', "SH.views.chats.openWith('" + e(uid) + "')") +
+          (canAdmin ? item('shield', theirs.role === 'admin' ? 'Права администратора' : 'Сделать администратором', "SH.app.go('#/chatadmin/" + e(id) + "/" + e(uid) + "')") : '') +
+          (canKick ? item('logout', 'Удалить из группы', "SH.views.chats.kickMember('" + e(id) + "','" + e(uid) + "')", true) : '') +
+        '</div>'
+      });
+    },
+
+    kickMember(id, uid) {
+      const c = store.chat(id);
+      const u = store.userById(uid);
       if (!c) return;
       ui.sheet({
-        title: 'Название чата',
-        body: ui.field('rn-title', 'Название', { value: c.title }) +
-          '<button class="btn btn--brand btn--block mt-16" id="rn-save">Сохранить</button>',
+        title: 'Удалить ' + String(u.name).split(' ')[0] + ' из группы?',
+        subtitle: 'Вернуться можно будет только по приглашению.',
+        body: '<button class="btn btn--danger btn--block" id="km-ok">Удалить</button>' +
+          '<button class="btn btn--soft btn--block mt-8" onclick="SH.ui.closeSheet()">Отмена</button>',
         onMount(el) {
-          const inp = el.querySelector('#rn-title');
-          setTimeout(() => inp && inp.select(), 100);
-          el.querySelector('#rn-save').addEventListener('click', async () => {
-            const t = (inp.value || '').trim();
-            if (!t) return;
+          el.querySelector('#km-ok').addEventListener('click', async () => {
             try {
-              if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/chats/' + encodeURIComponent(id) + '/title', { title: t });
-              c.title = t;
+              await chatPost(id, 'kick', { userId: uid });
+              c.memberIds = (c.memberIds || []).filter((x) => x !== uid);
+              if (c.admins) delete c.admins[uid];
               ui.closeSheet(); SH.app.render();
             } catch (err) { ui.toast('Не получилось: ' + err.message); }
           });
         }
       });
+    },
+
+    async setMemberPerm(id, key) {
+      const c = store.chat(id);
+      if (!c) return;
+      const prev = Object.assign({ invite: true, pin: false, info: false }, c.memberPerms || {});
+      c.memberPerms = Object.assign({}, prev, { [key]: !prev[key] });
+      SH.app.render();
+      try { await chatPost(id, 'memberperms', { [key]: c.memberPerms[key] }); }
+      catch (err) { c.memberPerms = prev; SH.app.render(); ui.toast('Не сохранилось: ' + err.message); }
+    },
+
+    toggleAdminPerm(key) {
+      if (!adminDraft) return;
+      adminDraft.perms[key] = !adminDraft.perms[key];
+      SH.app.render();
+    },
+
+    async saveAdmin(id, uid) {
+      const c = store.chat(id);
+      if (!c || !adminDraft) return;
+      try {
+        const res = await chatPost(id, 'admin', { userId: uid, perms: adminDraft.perms });
+        c.admins = Object.assign({}, c.admins || {}, { [uid]: (res && res.admin) || adminDraft.perms });
+        adminDraft = null;
+        ui.toast('Готово');
+        SH.app.go('#/chatadmins/' + id);
+      } catch (err) { ui.toast('Не получилось: ' + err.message); }
+    },
+
+    async removeAdmin(id, uid) {
+      const c = store.chat(id);
+      if (!c) return;
+      try {
+        await chatPost(id, 'admin', { userId: uid, perms: null });
+        if (c.admins) delete c.admins[uid];
+        adminDraft = null;
+        SH.app.go('#/chatadmins/' + id);
+      } catch (err) { ui.toast('Не получилось: ' + err.message); }
     },
 
     leaveChat(id) {
@@ -17112,7 +17407,8 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
 
   SH.views = SH.views || {};
   SH.views.chats = Object.assign({ html, thread, mountThread, mountList, stopPolling, syncOpen,
-    newChat, mountNewChat, newGroup, mountNewGroup, newGroupName, mountNewGroupName, chatInfo, chatSearch, mountChatSearch }, actions);
+    newChat, mountNewChat, newGroup, mountNewGroup, newGroupName, mountNewGroupName, chatInfo, chatSearch, mountChatSearch,
+    chatEdit, mountChatEdit, chatPerms, chatAdmins, chatAdmin, myRole }, actions);
 })(window.SH = window.SH || {});
 
 /* Профиль ученика (объединённые навыки и интересы, GPA с 8/9 кл., IELTS/TOEFL/эквиваленты,
@@ -25885,7 +26181,7 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
     if (route.name === 'event' || route.name === 'all') return 'explore';
     if (route.name === 'team' || route.name === 'team-invite' || route.name === 'post') return 'community';
     if (route.name === 'user' || route.name === 'settings' || route.name === 'editprofile' || route.name === 'privacy') return 'profile';
-    if (['chat', 'new', 'newgroup', 'chatinfo', 'chatsearch'].includes(route.name)) return 'chats';
+    if (['chat', 'new', 'newgroup', 'chatinfo', 'chatsearch', 'chatedit', 'chatperms', 'chatadmins', 'chatadmin'].includes(route.name)) return 'chats';
     return '';
   }
 
@@ -25913,6 +26209,10 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
         ? { html: SH.views.chats.newGroupName(), mount: (root) => SH.views.chats.mountNewGroupName(root) }
         : { html: SH.views.chats.newGroup(p1, p2), mount: (root) => SH.views.chats.mountNewGroup(root, p1, p2) };
       case 'chatinfo': return { html: SH.views.chats.chatInfo(p1) };
+      case 'chatedit': return { html: SH.views.chats.chatEdit(p1), mount: (root) => SH.views.chats.mountChatEdit(root, p1) };
+      case 'chatperms': return { html: SH.views.chats.chatPerms(p1) };
+      case 'chatadmins': return { html: SH.views.chats.chatAdmins(p1) };
+      case 'chatadmin': return { html: SH.views.chats.chatAdmin(p1, p2) };
       case 'chatsearch': return { html: SH.views.chats.chatSearch(p1), mount: (root) => SH.views.chats.mountChatSearch(root, p1) };
       case 'privacy': return { html: SH.views.profile.privacyPage() };
       case 'editprofile': return { html: SH.views.profile.editPage(), mount: (root) => SH.views.profile.mountEditPage(root) };
@@ -25966,7 +26266,7 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
     if (store.isAuthed) {
       if (isOrgStaff()) {
         // аудит 2.1: сотрудникам доступны свои чаты (без ленты сообщества и Explore)
-        const orgAllowed = ['org', 'orgview', 'install', 'chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch'];
+        const orgAllowed = ['org', 'orgview', 'install', 'chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch', 'chatedit', 'chatperms', 'chatadmins', 'chatadmin'];
         if (orgAllowed.indexOf(route.name) === -1) {
           setHash('#/org');
           route = { name: 'org', params: [] };
@@ -25984,7 +26284,7 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
     const routeChanged = key !== lastRouteKey;
     lastRouteKey = key;
 
-    const orgChatWrap = isOrgStaff() && ['chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch'].includes(route.name);
+    const orgChatWrap = isOrgStaff() && ['chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch', 'chatedit', 'chatperms', 'chatadmins', 'chatadmin'].includes(route.name);
 
     // на десктопе меню слева есть на всех экранах ученика; в админке и в кабинете организации — собственная оболочка
     const activeTab = tabFor(route);
@@ -26592,6 +26892,29 @@ button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-bt
   SH.diagOn = diagOn;
   document.addEventListener('DOMContentLoaded', boot);
 })(window.SH = window.SH || {});
+
+/* Тап по кнопке в листе при открытой клавиатуре: сначала закрывалась клавиатура,
+   лист съезжал вниз, и нажатие терялось — приходилось жать второй раз.
+   Срабатываем сразу на отпускание пальца, не отдавая фокус. */
+(function () {
+  let start = null;
+  document.addEventListener('touchstart', (ev) => {
+    const t = ev.touches[0];
+    start = t ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchend', (ev) => {
+    const html = document.documentElement;
+    const a = document.activeElement;
+    const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.type !== 'file';
+    if (!typing || !html.classList.contains('kb-open')) return;
+    const btn = ev.target && ev.target.closest && ev.target.closest('.sheet button, .sheet .btn');
+    if (!btn || btn.disabled || btn.closest('input, textarea')) return;
+    const t = ev.changedTouches[0];
+    if (start && t && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 10) return; // это был скролл
+    ev.preventDefault();
+    btn.click();
+  }, { passive: false, capture: true });
+})();
 
 /* ── адрес бэкенда (меняется при сборке) ── */
 SH.api.configure('https://kk-test-project-s4ewq.warfacewtat.workers.dev');

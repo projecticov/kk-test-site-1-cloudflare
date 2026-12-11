@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 00:47 · ab518a08
+   Сборка: 2026-12-12 01:30 · 125f454c
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 00:47 · ab518a08';
+const BUILD = '2026-12-12 01:30 · 125f454c';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -522,8 +522,45 @@ const COLUMNS = [
   ['chat_members', 'last_read_at', 'text'],
   ['chat_members', 'muted', 'integer default 0'],
   /* конфиденциальность: {profile: all|contacts|nobody, search: all|nobody, messages: all|contacts} */
-  ['users', 'privacy', 'text']
+  ['users', 'privacy', 'text'],
+  /* группы как в Telegram: администраторы с правами, аватарка и описание группы */
+  ['chat_members', 'role', 'text'],
+  ['chat_members', 'perms', 'text'],
+  ['chats', 'avatar', 'text'],
+  ['chats', 'description', 'text'],
+  ['chats', 'member_perms', 'text']
 ];
+
+/* права в группе. Владелец может всё; админ — то, что ему выдали; участник — то, что разрешено всем */
+const ADMIN_PERMS = ['info', 'invite', 'kick', 'pin', 'admins'];
+const MEMBER_PERMS_DEFAULT = { invite: true, pin: false, info: false };
+function memberPermsOf(chat) {
+  const p = P(chat && chat.member_perms, null) || {};
+  const out = Object.assign({}, MEMBER_PERMS_DEFAULT);
+  Object.keys(MEMBER_PERMS_DEFAULT).forEach((k) => { if (typeof p[k] === 'boolean') out[k] = p[k]; });
+  return out;
+}
+function adminPermsOf(row) {
+  const p = P(row && row.perms, null) || {};
+  const out = {};
+  ADMIN_PERMS.forEach((k) => { out[k] = !!p[k]; });
+  return out;
+}
+/* роль: владелец команды — лидер в teams, у прочих групп — строка с role='owner' */
+async function chatRoleOf(db, chat, userId) {
+  const row = await db.prepare('select role, perms from chat_members where chat_id=? and user_id=?').bind(chat.id, userId).first();
+  if (!row) return null;
+  const teamId = String(chat.id).startsWith('chat_tm') ? chat.id.slice(5) : '';
+  let owner = row.role === 'owner';
+  if (teamId) {
+    const t = await db.prepare('select lead_id from teams where id=?').bind(teamId).first();
+    owner = !!(t && t.lead_id === userId);
+  }
+  if (owner) return { role: 'owner', perms: Object.fromEntries(ADMIN_PERMS.map((k) => [k, true])) };
+  if (row.role === 'admin') return { role: 'admin', perms: adminPermsOf(row) };
+  const mp = memberPermsOf(chat);
+  return { role: 'member', perms: { info: mp.info, invite: mp.invite, pin: mp.pin, kick: false, admins: false } };
+}
 
 const PRIVACY_DEFAULT = { profile: 'all', search: 'all', messages: 'all' };
 const PRIVACY_VALUES = { profile: ['all', 'contacts', 'nobody'], search: ['all', 'nobody'], messages: ['all', 'contacts'] };
@@ -1801,6 +1838,13 @@ async function bootstrap(env, origin, me) {
   const unread = me ? await unreadMap(db, me.id) : {};
   const contactSet = new Set();
   (chatMembers.results || []).forEach((r) => contactSet.add(r.user_id));
+  const ownerByChat = {};
+  const adminsByChat = {};
+  (chatMembers.results || []).forEach((r) => {
+    if (r.role === 'owner') ownerByChat[r.chat_id] = r.user_id;
+    if (r.role === 'admin') (adminsByChat[r.chat_id] = adminsByChat[r.chat_id] || {})[r.user_id] = adminPermsOf(r);
+  });
+  (teams.results || []).forEach((t) => { if (t.lead_id) ownerByChat['chat_' + t.id] = t.lead_id; });
   const mutedSet = {};
   if (me) (chatMembers.results || []).forEach((r) => { if (r.user_id === me.id && r.muted) mutedSet[r.chat_id] = 1; });
 
@@ -1830,6 +1874,8 @@ async function bootstrap(env, origin, me) {
     chats: chats.results.map((c) => ({
       id: c.id, title: c.title, kind: c.kind || 'group', unread: unread[c.id] || 0,
       muted: !!mutedSet[c.id],
+      avatar: c.avatar || null, description: c.description || '',
+      memberPerms: memberPermsOf(c), ownerId: ownerByChat[c.id] || '', admins: adminsByChat[c.id] || {},
       lastAt: c.last_at, pinnedMsgId: c.pinned_msg_id || '',
       memberIds: memByChat[c.id] || [], messages: byChat[c.id] || []
     })),
@@ -2831,6 +2877,11 @@ async function api(request, env, url, origin, ctx) {
     const member = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?')
       .bind(m[1], me.id).first();
     if (!member) return json({ ok: false, error: 'Нет доступа к чату' }, 403, origin);
+    const pinChat = await db.prepare('select * from chats where id=?').bind(m[1]).first();
+    if (pinChat && (pinChat.kind || 'group') !== 'direct') {
+      const r = await chatRoleOf(db, pinChat, me.id);
+      if (!r || !r.perms.pin) return json({ ok: false, error: 'Закреплять могут только администраторы' }, 403, origin);
+    }
     const msgId = str(body.messageId, 64) || null;
     await db.prepare('update chats set pinned_msg_id=? where id=?').bind(msgId, m[1]).run();
     return json({ ok: true, pinnedMsgId: msgId || '' }, 200, origin);
@@ -2868,7 +2919,7 @@ async function api(request, env, url, origin, ctx) {
   }
 
   /* ── управление чатом: участники, выход, название, без звука ── */
-  m = path.match(/^\/chats\/([^/]+)\/(members|leave|mute|title)$/);
+  m = path.match(/^\/chats\/([^/]+)\/(members|leave|mute|title|profile|admin|kick|memberperms)$/);
   if (m && method === 'POST') {
     if (!me) return notAuth();
     const chatId = m[1], act = m[2];
@@ -2887,7 +2938,72 @@ async function api(request, env, url, origin, ctx) {
       return json({ ok: true, muted: !!body.muted }, 200, origin);
     }
     if (!isGroup) return json({ ok: false, error: 'Это личный чат' }, 400, origin);
+    const myRole = await chatRoleOf(db, chat, me.id);
+    const deny = (txt) => json({ ok: false, error: txt || 'Недостаточно прав' }, 403, origin);
+    if (act === 'profile') {
+      if (!myRole.perms.info) return deny('Менять группу могут только администраторы');
+      const out = {};
+      if (body.title !== undefined) {
+        const title = str(body.title, 160).trim();
+        if (!title) return json({ ok: false, error: 'Пустое название' }, 400, origin);
+        if (title !== chat.title) {
+          await db.prepare('update chats set title=? where id=?').bind(title, chatId).run();
+          if (teamId) await db.prepare('update teams set title=? where id=?').bind(title, teamId).run();
+          await sys('✏️ ' + me.name.split(' ')[0] + ' переименовал(а) группу в «' + title + '»');
+        }
+        out.title = title;
+      }
+      if (body.description !== undefined) {
+        out.description = str(body.description, 500).trim();
+        await db.prepare('update chats set description=? where id=?').bind(out.description, chatId).run();
+      }
+      if (body.avatar !== undefined) {
+        const av = body.avatar ? str(body.avatar, 350000) : '';
+        if (av && !/^data:image\/(png|jpe?g|webp|gif);base64,/.test(av)) return json({ ok: false, error: 'Нужна картинка' }, 400, origin);
+        out.avatar = av || null;
+        await db.prepare('update chats set avatar=? where id=?').bind(out.avatar, chatId).run();
+        if (av) await sys('🖼 ' + me.name.split(' ')[0] + ' обновил(а) фото группы');
+      }
+      return json(Object.assign({ ok: true }, out), 200, origin);
+    }
+    if (act === 'memberperms') {
+      if (myRole.role !== 'owner' && !myRole.perms.admins) return deny();
+      const cur = memberPermsOf(chat);
+      Object.keys(MEMBER_PERMS_DEFAULT).forEach((k) => { if (typeof body[k] === 'boolean') cur[k] = body[k]; });
+      await db.prepare('update chats set member_perms=? where id=?').bind(JSON.stringify(cur), chatId).run();
+      return json({ ok: true, memberPerms: cur }, 200, origin);
+    }
+    if (act === 'admin' || act === 'kick') {
+      const targetId = str(body.userId, 64);
+      const target = await chatRoleOf(db, chat, targetId);
+      if (!target) return json({ ok: false, error: 'Этого человека нет в группе' }, 404, origin);
+      if (target.role === 'owner' || targetId === me.id) return deny('Владельца изменить нельзя');
+      // админа может трогать только владелец (как в Telegram — тот, кто его назначил; у нас владелец)
+      if (target.role === 'admin' && myRole.role !== 'owner') return deny('Администраторов меняет владелец');
+      const tu = await db.prepare('select name from users where id=?').bind(targetId).first();
+      const tName = (tu && tu.name) || 'участник';
+      if (act === 'kick') {
+        if (!myRole.perms.kick) return deny('Удалять участников могут только администраторы');
+        await db.prepare('delete from chat_members where chat_id=? and user_id=?').bind(chatId, targetId).run();
+        if (teamId) await db.prepare('delete from team_members where team_id=? and user_id=?').bind(teamId, targetId).run();
+        await sys('🚪 ' + me.name.split(' ')[0] + ' удалил(а) ' + tName + ' из группы');
+        return json({ ok: true }, 200, origin);
+      }
+      if (!myRole.perms.admins) return deny('Назначать администраторов может владелец');
+      if (body.perms === null || body.perms === false) {
+        await db.prepare("update chat_members set role=null, perms=null where chat_id=? and user_id=?").bind(chatId, targetId).run();
+        return json({ ok: true, admin: null }, 200, origin);
+      }
+      // нельзя выдать больше прав, чем есть у самого
+      const want = {};
+      ADMIN_PERMS.forEach((k) => { want[k] = !!(body.perms && body.perms[k]) && !!myRole.perms[k]; });
+      const was = target.role === 'admin';
+      await db.prepare("update chat_members set role='admin', perms=? where chat_id=? and user_id=?").bind(JSON.stringify(want), chatId, targetId).run();
+      if (!was) await sys('⭐ ' + me.name.split(' ')[0] + ' назначил(а) администратором: ' + tName);
+      return json({ ok: true, admin: want }, 200, origin);
+    }
     if (act === 'title') {
+      if (!myRole.perms.info) return deny('Менять название могут только администраторы');
       const title = str(body.title, 160).trim();
       if (!title) return json({ ok: false, error: 'Пустое название' }, 400, origin);
       await db.prepare('update chats set title=? where id=?').bind(title, chatId).run();
@@ -2896,6 +3012,7 @@ async function api(request, env, url, origin, ctx) {
       return json({ ok: true, title }, 200, origin);
     }
     if (act === 'members') {
+      if (!myRole.perms.invite) return deny('Добавлять участников могут только администраторы');
       const ids = [...new Set((Array.isArray(body.userIds) ? body.userIds : []).map(String))].slice(0, 30);
       const added = [];
       for (const id of ids) {
