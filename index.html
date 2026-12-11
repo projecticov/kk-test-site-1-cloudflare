@@ -8903,6 +8903,118 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 .tg-row__muted { color: var(--muted); display: inline-flex; margin-left: 4px; }
 .tg-unread--muted { background: var(--muted) !important; }
 
+/* ══════════ v1.48: мессенджер в духе Telegram ══════════ */
+
+/* лист снизу при открытой клавиатуре занимает всю видимую область — поле ввода не уходит под клавиатуру */
+@media (max-width: 899px) {
+  html.kb-open .sheet {
+    top: var(--vvt, 0px) !important;
+    bottom: auto !important;
+    height: var(--vvh, 100dvh) !important;
+    max-height: var(--vvh, 100dvh) !important;
+    border-radius: 0 !important;
+    animation: none !important;
+  }
+}
+
+/* полноэкранные страницы: новое сообщение, новая группа, профиль чата, поиск, редактирование */
+.tg-page { min-height: 100dvh; background: var(--bg); padding-bottom: 110px; }
+.tg-page-head {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 6px;
+  padding: calc(var(--safe-t) + 8px) 8px 8px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.tg-page-head__t { flex: 1 1 auto; min-width: 0; text-align: center; display: flex; flex-direction: column; }
+.tg-page-head__t b { font-size: 16px; font-weight: 750; color: var(--text); }
+.tg-page-head__t span { font-size: 12.5px; color: var(--muted); }
+.tg-head-btn {
+  min-width: 64px; height: 36px; padding: 0 12px;
+  border: 0; border-radius: 999px; background: var(--ink); color: #fff;
+  font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.tg-head-btn:disabled { opacity: 0.35; cursor: default; }
+.tg-head-btn--plain { background: transparent; color: var(--text); }
+.tg-page-search { padding: 10px 12px 4px; background: var(--surface); }
+.tg-page-search .tg-picked { margin: 0 0 8px; }
+.tg-page .tg-person { background: var(--surface); }
+.tg-row--action { border-bottom: 1px solid var(--border); }
+.tg-action-ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--text); flex: 0 0 44px; }
+.tg-chip-user { cursor: pointer; }
+
+/* шаг «название группы» */
+.tg-ng-name { display: flex; align-items: center; gap: 14px; padding: 18px 16px; background: var(--surface); margin-bottom: 10px; }
+.tg-ng-ava { width: 64px; height: 64px; flex: 0 0 64px; display: grid; place-items: center; font-size: 22px; }
+.tg-ng-input { flex: 1 1 auto; min-width: 0; border: 0; border-bottom: 2px solid var(--ink); background: transparent; font: inherit; font-size: 18px; padding: 8px 0; outline: none; color: var(--text); }
+
+/* профиль чата */
+.tg-info__hero { display: flex; flex-direction: column; align-items: center; padding: 22px 16px 14px; text-align: center; }
+.tg-info__hero h1 { margin: 12px 0 2px; font-size: 22px; font-weight: 800; letter-spacing: -0.4px; }
+.tg-info__hero p { margin: 0; color: var(--muted); font-size: 14px; }
+.tg-info__ava { width: 96px; height: 96px; font-size: 32px; display: grid; place-items: center; }
+.tg-info .tg-info-acts, .tg-page .tg-info-acts { padding: 0 12px; margin-bottom: 12px; grid-template-columns: repeat(4, 1fr); }
+.tg-info .tg-info-act { background: var(--surface); }
+.tg-icard { margin: 0 12px 12px; background: var(--surface); border-radius: 16px; overflow: hidden; }
+.tg-icard > * + * { border-top: 1px solid var(--border); }
+.tg-irow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 16px; border: 0; background: transparent; font: inherit; font-size: 15px; color: var(--text); text-align: left; cursor: pointer; }
+.tg-irow__ico { color: var(--muted); display: inline-flex; }
+.tg-irow.is-accent, .tg-irow.is-accent .tg-irow__ico { color: #2f6fdf; font-weight: 650; }
+.tg-irow.is-danger, .tg-irow.is-danger .tg-irow__ico { color: #d33; font-weight: 650; }
+.tg-role { font-size: 12px; color: var(--muted); font-weight: 650; }
+.tg-ifield { display: flex; flex-direction: column; padding: 11px 16px; }
+.tg-ifield b { font-size: 15px; font-weight: 600; }
+.tg-ifield span { font-size: 12.5px; color: var(--muted); }
+.tg-efield { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; }
+.tg-efield span { font-size: 12px; font-weight: 650; color: var(--muted); }
+.tg-efield input { border: 0; background: transparent; font: inherit; font-size: 16px; padding: 2px 0; outline: none; color: var(--text); }
+
+/* отклик на нажатие: кнопка чуть «проседает» — видно, что тап засчитан */
+button, .btn, .pill, .chip-btn, .tab, .tg-row, .icon-btn, .tg-info-act, .tg-task, .th-act, [role="button"] {
+  transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled):active, .btn:not(:disabled):active, .pill:active, .chip-btn:active, .icon-btn:active,
+.tg-info-act:active, .tg-task:active, .th-act:active, [role="button"]:active {
+  transform: scale(0.95);
+}
+.tg-row:active, .tg-irow:active, .tg-person:active, .item:active { transform: none; background: var(--chip) !important; }
+.btn--block:active, .tg-head-btn:active { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) {
+  button:active, .btn:active { transform: none !important; }
+}
+
+/* ══════════ v1.48: лента чата чище (служебные строки, время в строке, серии) ══════════ */
+
+/* служебное событие — маленькая серая плашка по центру */
+.tg-service { display: flex; justify-content: center; margin: 10px 0 !important; }
+.tg-service > span, .tg-service > button {
+  max-width: 86%; padding: 4px 12px; border: 0; border-radius: 999px;
+  background: rgba(20, 22, 31, 0.06); color: #6d6f7b;
+  font: inherit; font-size: 12.5px; font-weight: 550; line-height: 1.35; text-align: center;
+}
+.tg-service > button { cursor: pointer; }
+
+/* серия сообщений одного автора: плотно, без повторов */
+.tg-line.is-mid { margin-bottom: 2px !important; }
+.tg-line__av--gap { display: inline-block; width: 30px; flex: 0 0 30px; }
+.tg-line--other.is-cont .tg-bubble { border-top-left-radius: 6px !important; }
+.tg-line--other.is-mid .tg-bubble { border-bottom-left-radius: 6px !important; }
+.tg-line--own.is-cont .tg-bubble { border-top-right-radius: 6px !important; }
+.tg-line--own.is-mid .tg-bubble { border-bottom-right-radius: 6px !important; }
+
+/* время и галочки в углу пузыря, в одной строке с концом текста */
+.tg-meta-gap { display: inline-block; width: 40px; height: 1px; vertical-align: baseline; }
+.tg-meta-gap--own { width: 58px; }
+.tg-meta-gap--ed { width: 78px; }
+.tg-meta-gap--own.tg-meta-gap--ed { width: 96px; }
+.tg-bubble .tg-foot.tg-foot--inline {
+  position: absolute; right: 10px; bottom: 5px;
+  float: none; margin: 0; display: inline-flex;
+}
+.tg-bubble .tg-foot.tg-foot--inline .tg-meta { margin: 0; float: none; }
+.tg-bubble { padding: 6px 11px 7px !important; line-height: 1.38; }
+.tg-col { max-width: min(76%, 440px) !important; }
+
 </style>
 </head>
 <body>
@@ -14854,8 +14966,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<h1 class="screen-title" style="margin:0">Чаты</h1>' +
             '<span class="spacer"></span>' +
             (store.unreadTotal() ? '<span class="badge-count">' + store.unreadTotal() + '</span>' : '') +
-            '<button class="icon-btn icon-btn--plain" style="margin-left:6px" onclick="SH.views.chats.newMenu(this)" aria-label="Новый чат или команда" title="Новый чат или команда">' +
-              icon('plus', 22) + '</button>' +
+            '<button class="icon-btn icon-btn--plain" style="margin-left:6px" onclick="SH.app.go(\'#/new\')" aria-label="Новое сообщение" title="Новое сообщение">' +
+              icon('edit', 21) + '</button>' +
           '</div>' +
           '<label class="search tg-search">' +
             icon('search', 18) +
@@ -14868,7 +14980,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           : (q ? '' : '<div style="padding:20px">' +
               ui.empty('chat', 'Чатов пока нет',
                 'Найдите друзей по имени или @юзернейму в поиске выше — или соберите команду кнопкой «+».',
-                '<button class="btn btn--brand" onclick="SH.views.chats.peopleSheet(\'team\')">' + icon('users', 16) + 'Создать команду</button>') +
+                '<button class="btn btn--brand" onclick="SH.views.chats.startGroup()">' + icon('users', 16) + 'Новая группа</button>') +
             '</div>')) +
         peopleSection() +
       '</div>'
@@ -14964,7 +15076,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           '<button class="icon-btn icon-btn--plain" onclick="SH.app.go(\'#/chats\')" aria-label="Назад">' +
             icon('arrowLeft', 21) +
           '</button>' +
-          '<button class="tg-head__peer" onclick="' + (other ? 'SH.app.go(\'#/user/' + e(other.id) + '\')' : 'SH.views.chats.info(\'' + e(c.id) + '\')') + '">' +
+          '<button class="tg-head__peer" onclick="SH.app.go(\'#/chatinfo/' + e(c.id) + '\')">' +
             (other
               ? ui.avatar(other, 40)
               : '<span class="avatar avatar--40 avatar--group">' + e(ui.initials(displayTitle)) + '</span>') +
@@ -14984,9 +15096,6 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
                   '<span>Роадмап' + (teamPlanCount ? ' · ' + teamPlanCount : '') + '</span>' +
                 '</button>'
               : '') +
-            '<button class="icon-btn icon-btn--plain" onclick="SH.views.chats.info(\'' + e(c.id) + '\')" aria-label="Инфо">' +
-              icon(isGroup ? 'users' : 'info', 20) +
-            '</button>' +
           '</div>' +
         '</header>' +
 
@@ -14998,7 +15107,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             ? '<div style="text-align:center;padding:8px 0 4px"><button class="btn btn--soft btn--xs" data-older-btn onclick="SH.views.chats.loadOlder(\'' + e(c.id) + '\')">Показать более ранние сообщения</button></div>'
             : '') +
           (c.messages.length
-            ? c.messages.map((m) => messageRow(c, m, me)).join('')
+            ? renderRows(c, c.messages, me)
             : '<div class="tg-empty-pill">Пока нет сообщений — напишите или отправьте мем-стикер 👋</div>') +
         '</div>' +
 
@@ -15225,8 +15334,52 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       '</div>';
   }
 
-  function messageRow(c, m, me) {
+  /* служебные события («создал(а) команду», «добавил(а) событие в роадмапе»…) —
+     серая строка по центру, как в Telegram, а не пузырь от человека */
+  const SERVICE_RE = /^(🗺|➕|✏️|🚪|👋)\s.*\((а|ась)\)/;
+  function isService(m) {
+    return !!(m && !m.attachment && SERVICE_RE.test(String(m.text || '')));
+  }
+  function serviceText(m) {
+    let t = String(m.text || '').replace(/^(🗺|➕|✏️|🚪|👋)\s*/, '');
+    if (/^Присоединился\(ась\)/.test(t)) t = String(store.userById(m.authorId).name || '').split(' ')[0] + ' присоединился(ась) к команде';
+    // «Дима добавил(а) событие в роадмапе команды: «Х» · 2026-12-20» → «Дима добавил(а) событие: «Х» · 20 дек»
+    t = t.replace(' в роадмапе команды:', ':').replace(/ · (\d{4}-\d{2}-\d{2})$/, (_, d) => ' · ' + new Date(d + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', ''));
+    return t.replace(/!$/, '');
+  }
+  function serviceRow(c, m, count) {
+    const road = /^🗺/.test(String(m.text || ''));
+    return '<div class="msg-line tg-service" data-msg="' + e(m.id) + '" data-chat="' + e(c.id) + '">' +
+      (road
+        ? '<button type="button" onclick="SH.app.go(\'#/roadmap/team/' + encodeURIComponent(c.id) + '\')">' + e(serviceText(m)) + '</button>'
+        : '<span>' + e(serviceText(m)) + '</span>') +
+    '</div>';
+  }
+  /* серия: одно имя над первым сообщением и одна аватарка у последнего */
+  function sameSeries(a, b) {
+    return !!(a && b && !isService(a) && !isService(b) && a.authorId === b.authorId &&
+      Math.abs(new Date(b.at) - new Date(a.at)) < 5 * 60 * 1000);
+  }
+  function renderRows(c, list, me) {
+    let out = '';
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      if (isService(m)) {
+        let n = 1;
+        while (list[i + n] && isService(list[i + n]) && list[i + n].text === m.text) n++;
+        out += serviceRow(c, list[i + n - 1], n);
+        i += n - 1;
+        continue;
+      }
+      out += messageRow(c, m, me, { first: !sameSeries(list[i - 1], m), last: !sameSeries(m, list[i + 1]) });
+    }
+    return out;
+  }
+
+  function messageRow(c, m, me, pos) {
     const own = m.authorId === me.id;
+    const first = !pos || pos.first;
+    const last = !pos || pos.last;
     const author = store.userById(m.authorId);
     const isGroup = c.kind !== 'direct';
     const att = m.attachment || null;
@@ -15234,18 +15387,21 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     const isStickerOnly = att && att.kind === 'sticker' && !m.text && !hasMeta;
     const attMid = m.id;
     const rxBar = renderReactionsBar(c.id, m, me.id);
+    // время в одной строке с концом текста (как в Telegram), если под текстом нет реакций и вложений
+    const inlineMeta = !!(m.text && !rxBar && !att);
 
     return (
-      '<div class="msg-line tg-line tg-line--' + (own ? 'own' : 'other') + '" data-msg="' + e(m.id) + '" data-chat="' + e(c.id) + '">' +
+      '<div class="msg-line tg-line tg-line--' + (own ? 'own' : 'other') + (first ? '' : ' is-cont') + (last ? '' : ' is-mid') +
+          '" data-msg="' + e(m.id) + '" data-chat="' + e(c.id) + '" data-author="' + e(m.authorId) + '" data-at="' + e(m.at) + '">' +
         (!own && isGroup
-          ? '<button class="avatar-btn tg-line__av" onclick="SH.app.go(\'#/user/' + e(m.authorId) + '\')">' +
-              ui.avatar(author, 30) +
-            '</button>'
+          ? (last
+              ? '<button class="avatar-btn tg-line__av" onclick="SH.app.go(\'#/user/' + e(m.authorId) + '\')">' + ui.avatar(author, 30) + '</button>'
+              : '<span class="tg-line__av tg-line__av--gap"></span>')
           : '') +
         '<div class="msg-col tg-col">' +
           (isStickerOnly
             ? '<div class="tg-sticker-wrap" data-msg-surface="1">' +
-                (!own && isGroup ? '<div class="tg-sender">' + e(author.name.split(' ')[0]) + '</div>' : '') +
+                (!own && isGroup && first ? '<div class="tg-sender">' + e(author.name.split(' ')[0]) + '</div>' : '') +
                 renderAttachment(att, attMid) +
                 rxBar +
                 '<div class="tg-sticker-time">' +
@@ -15257,12 +15413,13 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             : '<div class="chat-bubble tg-bubble tg-bubble--' + (own ? 'own' : 'other') +
                 ((att && att.kind === 'ai') ? ' tg-bubble--ai' : '') +
                 ((att && att.kind === 'ai' && (m.text || '').length > 190) ? ' is-clamped' : '') + '" data-msg-surface="1">' +
-                (!own && isGroup ? '<div class="tg-sender">' + e(author.name) + '</div>' : '') +
+                (!own && isGroup && first ? '<div class="tg-sender">' + e(author.name) + '</div>' : '') +
                 renderQuoteAndForward(att) +
                 (att ? renderAttachment(att, attMid) : '') +
-                (m.text ? '<span class="chat-text tg-text">' + tagifyText(m.text) + '</span>' : '') +
+                (m.text ? '<span class="chat-text tg-text">' + tagifyText(m.text) +
+                  (inlineMeta ? '<span class="tg-meta-gap' + (own ? ' tg-meta-gap--own' : '') + (m.editedAt ? ' tg-meta-gap--ed' : '') + '"></span>' : '') + '</span>' : '') +
                 (att && att.proposal ? proposalActions(att, attMid) : '') +
-                '<div class="tg-foot">' +
+                '<div class="tg-foot' + (inlineMeta ? ' tg-foot--inline' : '') + '">' +
                   rxBar +
                   '<span class="tg-meta">' +
                     '<span class="chat-time">' + e(msgClock(m.editedAt || m.at)) + (m.editedAt ? ' · изм.' : '') + '</span>' +
@@ -15360,6 +15517,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         if (!nextRx && curRx) curRx.remove();
         else if (nextRx && curRx && curRx.outerHTML !== nextRx) curRx.outerHTML = nextRx;
         else if (nextRx && !curRx) {
+          const foot = surface.querySelector('.tg-foot--inline');
+          if (foot) { foot.classList.remove('tg-foot--inline'); const g = surface.querySelector('.tg-meta-gap'); if (g) g.remove(); }
           const meta = surface.querySelector('.tg-meta, .tg-sticker-time');
           if (meta) meta.insertAdjacentHTML('beforebegin', nextRx);
           else surface.insertAdjacentHTML('beforeend', nextRx);
@@ -15372,7 +15531,20 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       add.sort((a, b) => String(a.at).localeCompare(String(b.at)));
       const empty = box.querySelector('.tg-empty-pill');
       if (empty) empty.remove();
-      box.insertAdjacentHTML('beforeend', add.map((m) => messageRow(c, m, me)).join(''));
+      // продолжение серии: у предыдущего пузыря убираем аватарку, у нового — имя
+      const all = c.messages || [];
+      const before = all[all.indexOf(add[0]) - 1];
+      const lastRow = [...box.querySelectorAll('.msg-line')].pop();
+      if (before && sameSeries(before, add[0]) && lastRow && lastRow.getAttribute('data-msg') === before.id) {
+        lastRow.classList.add('is-mid');
+        const av = lastRow.querySelector('.tg-line__av');
+        if (av) av.outerHTML = '<span class="tg-line__av tg-line__av--gap"></span>';
+      }
+      const html = renderRows(c, (before && !isService(before) ? [before] : []).concat(add), me);
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      if (before && tmp.firstElementChild && tmp.firstElementChild.getAttribute('data-msg') === before.id) tmp.firstElementChild.remove();
+      box.insertAdjacentHTML('beforeend', tmp.innerHTML);
       add.forEach((m) => {
         const rowEl = box.querySelector('[data-msg="' + m.id + '"]');
         if (rowEl) {
@@ -15550,6 +15722,289 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     });
   }
 
+
+  /* ═════════ Экраны в духе Telegram: новое сообщение, новая группа, профиль чата, поиск ═════════ */
+
+  let pendingJump = '';
+  // выбор людей для новой группы / добавления в группу: живёт между шагами
+  let groupPick = { chatId: '', picked: new Map(), title: '' };
+
+  /* «контакты» — люди из моих чатов, свежие сверху */
+  function contacts() {
+    const me = store.currentUser || {};
+    const seen = new Set([me.id]);
+    const out = [];
+    store.chats().slice().sort((a, b) => String(b.lastAt || '').localeCompare(String(a.lastAt || '')))
+      .forEach((c) => (c.memberIds || []).forEach((id) => {
+        if (seen.has(id)) return;
+        seen.add(id);
+        const u = store.userById(id);
+        if (u && u.name && u.name !== 'Неизвестный') out.push(u);
+      }));
+    return out;
+  }
+
+  function pageHead(title, sub, back, right) {
+    return '<header class="tg-page-head">' +
+      '<button class="icon-btn icon-btn--plain" onclick="' + back + '" aria-label="Назад">' + icon('arrowLeft', 21) + '</button>' +
+      '<div class="tg-page-head__t"><b>' + e(title) + '</b>' + (sub ? '<span data-head-sub>' + e(sub) + '</span>' : '') + '</div>' +
+      (right || '<span style="width:40px"></span>') +
+    '</header>';
+  }
+
+  function pickRow(u, on) {
+    const sub = [u.username ? '@' + u.username : '', u.grade].filter(Boolean).join(' · ');
+    return '<button type="button" class="tg-row tg-person" data-pick="' + e(u.id) + '">' +
+      ui.avatar(u, 44) +
+      '<span class="tg-person__body"><b>' + e(u.name) + '</b><span class="tg-person__sub">' + e(sub || 'ученик') + '</span></span>' +
+      (on === undefined ? '' : '<span class="tg-person__check' + (on ? ' is-on' : '') + '">' + icon('check', 14) + '</span>') +
+    '</button>';
+  }
+
+  /* Новое сообщение: поиск сверху, «Новая группа», недавние */
+  function newChat() {
+    return '<div class="screen screen--flush tg-page">' +
+      pageHead('Новое сообщение', '', "SH.app.go('#/chats')") +
+      '<div class="tg-page-search"><label class="search tg-search">' + icon('search', 18) +
+        '<input id="np-q" placeholder="Имя или @юзернейм" autocomplete="off" autocapitalize="off" enterkeyhint="search"></label></div>' +
+      '<button class="tg-row tg-person tg-row--action" onclick="SH.views.chats.startGroup()">' +
+        '<span class="tg-action-ico">' + icon('users', 20) + '</span><span class="tg-person__body"><b>Новая группа</b></span></button>' +
+      '<div id="np-list"></div>' +
+    '</div>';
+  }
+
+  function renderPeopleList(box, q, opts) {
+    const o = opts || {};
+    const n = String(q || '').trim().toLowerCase().replace(/^@/, '');
+    const mine = contacts().filter((u) => !n || String(u.name).toLowerCase().includes(n) || String(u.username || '').startsWith(n));
+    const isOn = (u) => (o.picked ? o.picked.has(u.id) : undefined);
+    const draw = (global) => {
+      const g = (global || []).filter((u) => !mine.some((x) => x.id === u.id));
+      box.innerHTML =
+        (mine.length ? '<div class="tg-people__head">' + (n ? 'Из ваших чатов' : 'Недавние') + '</div>' + mine.map((u) => pickRow(u, isOn(u))).join('') : '') +
+        (g.length ? '<div class="tg-people__head">Глобальный поиск</div>' + g.map((u) => pickRow(u, isOn(u))).join('') : '') +
+        (!mine.length && !g.length
+          ? '<div class="small muted" style="padding:18px 16px">' + (n.length >= 2 ? 'Никого не нашли' : 'Найдите человека по имени или @юзернейму') + '</div>' : '');
+      box._people = mine.concat(g);
+    };
+    draw([]);
+    if (n.length >= 2) searchPeople(q).then((users) => { if (box._q === q) draw(users); });
+    box._q = q;
+  }
+
+  function mountNewChat(root) {
+    const q = root.querySelector('#np-q');
+    const box = root.querySelector('#np-list');
+    let t = null;
+    renderPeopleList(box, '');
+    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => renderPeopleList(box, q.value), 200); });
+    box.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-pick]');
+      if (b) SH.views.chats.openWith(b.getAttribute('data-pick'));
+    });
+  }
+
+  /* Новая группа (или добавление в существующую): шаг 1 — люди */
+  function newGroup(mode, chatId) {
+    const adding = mode === 'add';
+    const c = adding ? store.chat(chatId) : null;
+    if (adding && !c) return '<div class="screen">' + ui.empty('chat', 'Чат не найден', '') + '</div>';
+    if (groupPick.chatId !== (adding ? chatId : '')) groupPick = { chatId: adding ? chatId : '', picked: new Map(), title: '' };
+    const n = groupPick.picked.size;
+    return '<div class="screen screen--flush tg-page">' +
+      pageHead(adding ? 'Добавить участников' : 'Новая группа', n ? 'выбрано: ' + n : 'до 30 человек',
+        adding ? "SH.app.go('#/chatinfo/" + e(chatId) + "')" : "SH.app.go('#/new')",
+        '<button class="tg-head-btn" id="ng-next"' + (n ? '' : ' disabled') + '>' + (adding ? 'Добавить' : 'Далее') + '</button>') +
+      '<div class="tg-page-search">' +
+        '<div id="ng-chips" class="tg-picked"></div>' +
+        '<label class="search tg-search">' + icon('search', 18) +
+          '<input id="ng-q" placeholder="Кого добавить? Имя или @юзернейм" autocomplete="off" autocapitalize="off"></label></div>' +
+      '<div id="ng-list"></div>' +
+    '</div>';
+  }
+
+  function mountNewGroup(root, mode, chatId) {
+    const adding = mode === 'add';
+    const c = adding ? store.chat(chatId) : null;
+    const q = root.querySelector('#ng-q');
+    const box = root.querySelector('#ng-list');
+    const chips = root.querySelector('#ng-chips');
+    const next = root.querySelector('#ng-next');
+    const sub = root.querySelector('[data-head-sub]');
+    const sync = () => {
+      const n = groupPick.picked.size;
+      chips.innerHTML = [...groupPick.picked.values()].map((u) =>
+        '<span class="tg-chip-user" data-unpick="' + e(u.id) + '">' + ui.avatar(u, 22) + e(String(u.name).split(' ')[0]) + '<button type="button" aria-label="Убрать">×</button></span>').join('');
+      if (next) next.disabled = !n;
+      if (sub) sub.textContent = n ? 'выбрано: ' + n : 'до 30 человек';
+      renderPeopleList(box, q.value, { picked: groupPick.picked });
+    };
+    let t = null;
+    sync();
+    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(sync, 200); });
+    box.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-pick]');
+      if (!b) return;
+      const id = b.getAttribute('data-pick');
+      const u = (box._people || []).find((x) => x.id === id);
+      if (!u) return;
+      if (c && (c.memberIds || []).includes(id)) { ui.toast(String(u.name).split(' ')[0] + ' уже в группе'); return; }
+      if (groupPick.picked.has(id)) groupPick.picked.delete(id);
+      else if (groupPick.picked.size >= 30) { ui.toast('Максимум 30 человек'); return; }
+      else groupPick.picked.set(id, u);
+      q.value = ''; sync(); q.focus();
+    });
+    chips.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-unpick]');
+      if (b) { groupPick.picked.delete(b.getAttribute('data-unpick')); sync(); }
+    });
+    next.addEventListener('click', async () => {
+      if (!groupPick.picked.size) return;
+      if (!adding) { SH.app.go('#/newgroup/name'); return; }
+      next.disabled = true;
+      try {
+        const ids = [...groupPick.picked.keys()];
+        if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/chats/' + encodeURIComponent(c.id) + '/members', { userIds: ids });
+        ids.forEach((id) => { if (!c.memberIds.includes(id)) c.memberIds.push(id); });
+        groupPick = { chatId: '', picked: new Map(), title: '' };
+        ui.toast('Добавлено');
+        SH.app.go('#/chatinfo/' + c.id);
+      } catch (err) { next.disabled = false; ui.toast('Не получилось: ' + err.message); }
+    });
+  }
+
+  /* шаг 2 — название */
+  function newGroupName() {
+    if (!groupPick.picked.size) { setTimeout(() => SH.app.go('#/newgroup'), 0); return '<div class="screen"></div>'; }
+    const people = [...groupPick.picked.values()];
+    return '<div class="screen screen--flush tg-page">' +
+      pageHead('Новая группа', '', "SH.app.go('#/newgroup')", '<button class="tg-head-btn" id="ng-create">Создать</button>') +
+      '<div class="tg-ng-name">' +
+        '<span class="avatar avatar--group tg-ng-ava" id="ng-ava">' + icon('users', 26) + '</span>' +
+        '<input id="ng-title" class="tg-ng-input" placeholder="Название группы" maxlength="80" value="' + e(groupPick.title) + '" autocomplete="off">' +
+      '</div>' +
+      '<p class="small muted" style="padding:0 16px">Будет общий чат и командный роадмап. В «Найти команду» группа не публикуется.</p>' +
+      '<div class="tg-people__head">' + (people.length + 1) + ' ' + ui.plural(people.length + 1, 'участник', 'участника', 'участников') + '</div>' +
+      pickRow(store.currentUser || {}) + people.map((u) => pickRow(u)).join('') +
+    '</div>';
+  }
+
+  function mountNewGroupName(root) {
+    const inp = root.querySelector('#ng-title');
+    const btn = root.querySelector('#ng-create');
+    const ava = root.querySelector('#ng-ava');
+    if (!inp || !btn) return;
+    const upd = () => { groupPick.title = inp.value; ava.innerHTML = inp.value.trim() ? e(ui.initials(inp.value)) : icon('users', 26); };
+    inp.addEventListener('input', upd);
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') btn.click(); });
+    btn.addEventListener('click', async () => {
+      const title = inp.value.trim();
+      if (!title) { ui.toast('Введите название группы'); inp.focus(); return; }
+      btn.disabled = true;
+      const r = await store.addTeam({ title, private: true, visibility: 'private', type: 'Проект', spotsOpen: 0,
+        description: '', tags: [], members: [...groupPick.picked.keys()] });
+      btn.disabled = false;
+      if (!r || !r.ok) { ui.toast('Не получилось: ' + ((r && r.error) || 'ошибка')); return; }
+      groupPick = { chatId: '', picked: new Map(), title: '' };
+      SH.app.go('#/chat/chat_' + r.team.id);
+    });
+    setTimeout(() => inp.focus(), 150);
+  }
+
+  /* Профиль чата (группы или собеседника) — отдельный экран */
+  function chatInfo(id) {
+    const c = store.chat(id);
+    if (!c) return '<div class="screen">' + ui.empty('chat', 'Чат не найден', '') + '</div>';
+    const me = store.currentUser || {};
+    const isGroup = c.kind !== 'direct';
+    const members = (c.memberIds || []).map((uid) => store.userById(uid));
+    const other = !isGroup ? members.find((u) => u.id !== me.id) : null;
+    const teamId = c.id.startsWith('chat_') ? c.id.slice(5) : '';
+    const team = teamId && store.teamById ? store.teamById(teamId) : null;
+    const title = other ? other.name : c.title;
+    const sub = isGroup
+      ? members.length + ' ' + ui.plural(members.length, 'участник', 'участника', 'участников')
+      : [other && other.username ? '@' + other.username : '', other && other.grade].filter(Boolean).join(' · ');
+    const act = (ico, label, onclick) => '<button class="tg-info-act" onclick="' + onclick + '">' + icon(ico, 20) + '<span>' + label + '</span></button>';
+    const row = (ico, label, onclick, cls) => '<button class="tg-irow' + (cls ? ' ' + cls : '') + '" onclick="' + onclick + '">' +
+      '<span class="tg-irow__ico">' + icon(ico, 19) + '</span><span class="tg-irow__t">' + label + '</span></button>';
+    const cid = e(c.id);
+    return '<div class="screen screen--flush tg-page tg-info">' +
+      pageHead('', '', "SH.app.go('#/chat/" + cid + "')",
+        isGroup ? '<button class="tg-head-btn" onclick="SH.views.chats.renameChat(\'' + cid + '\')">Изм.</button>' : '') +
+      '<div class="tg-info__hero">' +
+        (other ? ui.avatar(other, 96) : '<span class="avatar avatar--group tg-info__ava">' + e(ui.initials(title)) + '</span>') +
+        '<h1>' + e(title) + '</h1><p>' + e(sub) + '</p>' +
+      '</div>' +
+      '<div class="tg-info-acts">' +
+        act('message', 'Чат', "SH.app.go('#/chat/" + cid + "')") +
+        act(c.muted ? 'bell' : 'bellOff', c.muted ? 'Со звуком' : 'Без звука', "SH.views.chats.toggleMute('" + cid + "')") +
+        act('search', 'Поиск', "SH.app.go('#/chatsearch/" + cid + "')") +
+        (isGroup ? act('map', 'Роадмап', "SH.app.go('#/roadmap/team/" + encodeURIComponent(c.id) + "')")
+                 : act('person', 'Профиль', "SH.app.go('#/user/" + e(other ? other.id : '') + "')")) +
+      '</div>' +
+      (isGroup
+        ? '<div class="tg-icard">' +
+            row('plus', 'Добавить участников', "SH.app.go('#/newgroup/add/" + cid + "')", 'is-accent') +
+            (team ? row('link', 'Пригласить по ссылке', "SH.views.community.shareInvite('" + e(team.id) + "')", 'is-accent') : '') +
+            members.map((u) =>
+              '<button class="tg-row tg-person" onclick="SH.app.go(\'#/user/' + e(u.id) + '\')">' + ui.avatar(u, 40) +
+                '<span class="tg-person__body"><b>' + e(u.name) + (u.id === me.id ? ' <span class="tg-person__sub" style="display:inline">· вы</span>' : '') + '</b>' +
+                '<span class="tg-person__sub">' + e([u.username ? '@' + u.username : '', u.grade].filter(Boolean).join(' · ') || 'участник') + '</span></span>' +
+                (team && team.leadId === u.id ? '<span class="tg-role">владелец</span>' : '') +
+              '</button>').join('') +
+          '</div>' +
+          '<div class="tg-icard">' + row('logout', 'Выйти из группы', "SH.views.chats.leaveChat('" + cid + "')", 'is-danger') + '</div>'
+        : '<div class="tg-icard">' +
+            (other && other.username ? '<div class="tg-ifield"><b>@' + e(other.username) + '</b><span>юзернейм</span></div>' : '') +
+            (other && (other.school || other.city) ? '<div class="tg-ifield"><b>' + e([other.school, other.city].filter(Boolean).join(', ')) + '</b><span>школа</span></div>' : '') +
+          '</div>') +
+    '</div>';
+  }
+
+  /* Поиск по переписке — отдельный экран со строкой поиска сверху */
+  function chatSearch(id) {
+    const c = store.chat(id);
+    if (!c) return '<div class="screen"></div>';
+    return '<div class="screen screen--flush tg-page">' +
+      pageHead('Поиск в чате', '', "SH.app.go('#/chat/" + e(id) + "')") +
+      '<div class="tg-page-search"><label class="search tg-search">' + icon('search', 18) +
+        '<input id="cs-q" placeholder="Слово или фраза" autocomplete="off" enterkeyhint="search"></label></div>' +
+      '<div id="cs-res"></div></div>';
+  }
+
+  function mountChatSearch(root, id) {
+    const c = store.chat(id);
+    const q = root.querySelector('#cs-q');
+    const res = root.querySelector('#cs-res');
+    if (!c || !q) return;
+    q.addEventListener('input', () => {
+      const n = q.value.trim().toLowerCase();
+      if (n.length < 2) { res.innerHTML = ''; return; }
+      const hits = (c.messages || []).filter((m) => String(m.text || '').toLowerCase().includes(n)).slice(-60).reverse();
+      res.innerHTML = hits.length
+        ? '<div class="tg-people__head">' + hits.length + ' ' + ui.plural(hits.length, 'совпадение', 'совпадения', 'совпадений') + '</div>' +
+          hits.map((m) => {
+            const a = store.userById(m.authorId);
+            const t = String(m.text);
+            const i = t.toLowerCase().indexOf(n);
+            const snip = (i > 40 ? '…' : '') + e(t.slice(Math.max(0, i - 40), i)) + '<mark>' + e(t.slice(i, i + n.length)) + '</mark>' + e(t.slice(i + n.length, i + n.length + 80));
+            return '<button type="button" class="tg-row tg-person" data-jump="' + e(m.id) + '">' + ui.avatar(a, 40) +
+              '<span class="tg-person__body"><b>' + e(a.name) + ' <span class="tg-person__sub" style="display:inline">' + e(ui.relTime(m.at)) + '</span></b>' +
+              '<span style="font-size:14px;color:var(--text);white-space:normal">' + snip + '</span></span></button>';
+          }).join('')
+        : '<div class="small muted" style="padding:18px 16px">Ничего не нашли' +
+            ((c.messages || []).length >= 50 && c.hasOlder !== false ? ' в загруженной истории' : '') + '</div>';
+    });
+    res.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-jump]');
+      if (!b) return;
+      pendingJump = b.getAttribute('data-jump');
+      SH.app.go('#/chat/' + id);
+    });
+    setTimeout(() => q.focus(), 150);
+  }
+
   function mountThread(root, id) {
     const input = root.querySelector('#msg-input');
     if (input) {
@@ -15614,6 +16069,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     if (scroller) {
       bindMessageGestures(scroller, id);
       scroller.scrollTop = scroller.scrollHeight;
+    }
+    if (pendingJump) {
+      const j = pendingJump; pendingJump = '';
+      setTimeout(() => SH.views.chats.jumpToMsg(j), 80);
     }
     const toBottom = () => {
       const sc = document.querySelector('.chat-scroll');
@@ -16405,6 +16864,11 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
 
     /* открыть личную переписку с пользователем */
+    startGroup() {
+      groupPick = { chatId: '', picked: new Map(), title: '' };
+      SH.app.go('#/newgroup');
+    },
+
     newMenu(anchor) {
       ui.popMenu({
         anchorEl: anchor, align: 'right',
@@ -16544,51 +17008,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
 
     info(id) {
-      const c = store.chat(id);
-      if (!c) return;
-      const members = (c.memberIds || []).map((uid) => store.userById(uid));
-      const me = store.currentUser || {};
-      const isGroup = c.kind !== 'direct';
-      const teamId = c.id.startsWith('chat_') ? c.id.slice(5) : '';
-      const team = teamId && store.teamById ? store.teamById(teamId) : null;
-
-      ui.sheet({
-        title: c.title,
-        subtitle: members.length + ' ' + ui.plural(members.length, 'участник', 'участника', 'участников') + ' в чате',
-        body:
-          (isGroup
-            ? '<button class="btn btn--brand btn--block" style="margin-bottom:12px" onclick="SH.views.chats.closeAndGo(\'#/roadmap/team/' + encodeURIComponent(c.id) + '\')">' +
-                icon('map', 18) + 'Открыть общий роадмап команды' +
-              '</button>' +
-              (team
-                ? '<button class="btn btn--soft btn--block" style="margin-bottom:14px" onclick="SH.ui.closeSheet();SH.views.community.shareInvite(\'' + e(team.id) + '\')">' +
-                    icon('link', 16) + 'Ссылка-приглашение в команду' +
-                  '</button>'
-                : '')
-            : '') +
-          '<div class="tg-info-acts">' +
-            '<button class="tg-info-act" onclick="SH.views.chats.searchInChat(\'' + e(c.id) + '\')">' + icon('search', 18) + '<span>Поиск</span></button>' +
-            '<button class="tg-info-act" onclick="SH.views.chats.toggleMute(\'' + e(c.id) + '\')">' + icon(c.muted ? 'bell' : 'bellOff', 18) +
-              '<span>' + (c.muted ? 'Включить звук' : 'Без звука') + '</span></button>' +
-            (isGroup
-              ? '<button class="tg-info-act" onclick="SH.views.chats.peopleSheet(\'add\',\'' + e(c.id) + '\')">' + icon('plus', 18) + '<span>Добавить</span></button>' +
-                '<button class="tg-info-act" onclick="SH.views.chats.renameChat(\'' + e(c.id) + '\')">' + icon('edit', 18) + '<span>Название</span></button>'
-              : '') +
-          '</div>' +
-          '<div class="list">' + members.map((u) =>
-            '<button class="item" style="width:100%;text-align:left" onclick="SH.views.chats.closeAndGo(\'#/user/' + e(u.id) + '\')">' +
-              ui.avatar(u, 36) +
-              '<div class="grow"><div style="font-weight:650;font-size:14px">' + e(u.name) +
-                (u.id === me.id ? ' <span class="tag">вы</span>' : '') + '</div>' +
-              '<div class="small muted">' + e([u.username ? '@' + u.username : '', u.grade, u.position].filter(Boolean).join(' · ') || 'участник') + '</div></div>' +
-              icon('chevronRight', 16) +
-            '</button>'
-          ).join('') + '</div>' +
-          (isGroup
-            ? '<p class="small muted mt-16" style="margin-bottom:0">Все участники группового чата могут смотреть и редактировать общий роадмап команды и получают от него общие уведомления.</p>' +
-              '<button class="btn btn--soft btn--block mt-16" style="color:var(--danger,#d33)" onclick="SH.views.chats.leaveChat(\'' + e(c.id) + '\')">' + icon('logout', 16) + 'Выйти из чата</button>'
-            : '<p class="small muted mt-16" style="margin-bottom:0">Зажмите сообщение, чтобы поставить реакцию, ответить, закрепить или переслать.</p>')
-      });
+      SH.app.go('#/chatinfo/' + id);
     },
 
     async toggleMute(id) {
@@ -16598,7 +17018,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       try {
         if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/chats/' + encodeURIComponent(id) + '/mute', { muted: next });
         c.muted = next;
-        ui.closeSheet(); ui.toast(next ? 'Уведомления из чата выключены' : 'Уведомления включены'); SH.app.render();
+        ui.toast(next ? 'Уведомления из чата выключены' : 'Уведомления включены'); SH.app.render();
       } catch (err) { ui.toast('Не получилось: ' + err.message); }
     },
 
@@ -16691,7 +17111,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   };
 
   SH.views = SH.views || {};
-  SH.views.chats = Object.assign({ html, thread, mountThread, mountList, stopPolling, syncOpen }, actions);
+  SH.views.chats = Object.assign({ html, thread, mountThread, mountList, stopPolling, syncOpen,
+    newChat, mountNewChat, newGroup, mountNewGroup, newGroupName, mountNewGroupName, chatInfo, chatSearch, mountChatSearch }, actions);
 })(window.SH = window.SH || {});
 
 /* Профиль ученика (объединённые навыки и интересы, GPA с 8/9 кл., IELTS/TOEFL/эквиваленты,
@@ -17359,6 +17780,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<div class="pf-sec-head"><h2 class="pf-sec-title">Приложение</h2></div>' +
             '<div class="pf-flat-list">' +
               row('install', 'Установить приложение', 'Иконка на главном экране', "SH.app.go('#/install')", '', 'sky') +
+              row('lock', 'Конфиденциальность', 'Кто видит профиль, находит и пишет вам', "SH.app.go('#/privacy')", '', 'lavender') +
               row('tune', 'Диагностика клавиатуры',
                 (typeof SH.diagOn === 'function' && SH.diagOn())
                   ? 'Панель включена постоянно — нажмите, чтобы скрыть'
@@ -17480,9 +17902,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         '</header>' +
 
         '<div class="pf-body">' +
-          unifiedTags(u, false) +
-
-          academicPortfolioHtml(u, false) +
+          (u.hidden
+            ? '<div class="tg-icard" style="margin:0 0 14px;padding:16px;display:flex;gap:12px;align-items:center">' + icon('lock', 20) +
+                '<span class="small">' + e(String(u.name).split(' ')[0]) + ' скрыл(а) профиль. Видны только имя, фото и @юзернейм.</span></div>'
+            : unifiedTags(u, false) + academicPortfolioHtml(u, false)) +
 
           (teams.length
             ? '<section class="pf-open-sec">' +
@@ -17981,84 +18404,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
 
     editProfile() {
-      const u = store.currentUser;
-      let pendingAvatar = u.avatar;
-      ui.sheet({
-        title: 'Основная информация',
-        body:
-          '<div class="pf-edit-av-row">' +
-            '<div id="p-av-preview">' + ui.avatar(u, 58) + '</div>' +
-            '<input type="file" id="p-av-file" accept="image/*" hidden>' +
-            '<div class="grow" style="min-width:0">' +
-              '<div style="font-weight:750;font-size:14px">Аватар профиля</div>' +
-              '<div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">' +
-                '<button type="button" class="btn btn--soft btn--sm" onclick="document.getElementById(\'p-av-file\').click()">' +
-                  icon('camera', 15) + '<span>' + (u.avatar ? 'Сменить фото' : 'Загрузить фото') + '</span>' +
-                '</button>' +
-                '<button type="button" class="link-btn small" id="p-av-clear" style="' + (u.avatar ? '' : 'display:none') + '">Убрать</button>' +
-              '</div>' +
-            '</div>' +
-          '</div>' +
-          ui.field('p-name', 'Имя и фамилия', { value: u.name }) +
-          ui.field('p-username', 'Юзернейм — по нему вас найдут друзья', { value: u.username ? '@' + u.username : '', placeholder: '@username', style: 'margin-top:12px' }) +
-          '<div class="form-grid" style="margin-top:12px">' +
-            ui.field('p-grade', 'Класс', { value: u.grade || '', placeholder: '10 класс' }) +
-            ui.field('p-city', 'Город', { value: u.city || '' }) +
-          '</div>' +
-          ui.field('p-school', 'Школа', { value: u.school || '', style: 'margin-top:12px' }) +
-          '<button class="btn btn--brand btn--block mt-16" id="p-save-btn">Сохранить</button>',
-        onMount(el) {
-          const inp = el.querySelector('#p-av-file');
-          const pv = el.querySelector('#p-av-preview');
-          const clr = el.querySelector('#p-av-clear');
-          const saveBtn = el.querySelector('#p-save-btn');
-          if (inp) {
-            inp.addEventListener('change', async (ev) => {
-              const f = ev.target.files && ev.target.files[0];
-              ev.target.value = '';
-              if (!f) return;
-              try {
-                pendingAvatar = await ui.readAvatarFile(f);
-                if (pv) pv.innerHTML = ui.avatar(Object.assign({}, u, { avatar: pendingAvatar }), 58);
-                if (clr) clr.style.display = '';
-              } catch (err) {
-                ui.toast(err.message || 'Не удалось прочитать фото');
-              }
-            });
-          }
-          if (clr) {
-            clr.addEventListener('click', () => {
-              pendingAvatar = null;
-              if (pv) pv.innerHTML = ui.avatar(Object.assign({}, u, { avatar: null }), 58);
-              clr.style.display = 'none';
-            });
-          }
-          if (saveBtn) {
-            saveBtn.addEventListener('click', async () => {
-              const v = (id) => (document.getElementById(id) || {}).value || '';
-              const un = v('p-username').trim().toLowerCase().replace(/^@+/, '');
-              if (un !== (u.username || '')) {
-                if (!/^[a-z0-9_.]{3,24}$/.test(un)) { ui.toast('Юзернейм: 3–24 символа, латиница, цифры, точка и _'); return; }
-                if (SH.api && SH.api.enabled()) {
-                  try { await SH.api.request('PATCH', '/api/auth/profile', { username: un }); }
-                  catch (err) { ui.toast(err.message || 'Юзернейм занят'); return; }
-                }
-                u.username = un;
-              }
-              actions.persist({
-                name: v('p-name').trim() || 'Ученик',
-                grade: v('p-grade'),
-                school: v('p-school'),
-                city: v('p-city'),
-                avatar: pendingAvatar || null
-              });
-              ui.closeSheet();
-              ui.toast('Профиль обновлён');
-              SH.app.render();
-            });
-          }
-        }
-      });
+      SH.app.go('#/editprofile');
     },
 
     saveProfile() {
@@ -18432,7 +18778,108 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   }
 
   SH.views = SH.views || {};
-  SH.views.profile = Object.assign({ html, settingsScreen, user, auth, submitAuth, portfolioOf, mentorRoadmapBanner, loadMentorCard }, actions);
+  /* «Изменить профиль» — отдельный экран (как в Telegram): поля сверху, клавиатура их не перекрывает */
+  let editAvatar;
+  function editPage() {
+    const u = store.currentUser;
+    if (!u) { setTimeout(() => SH.app.go('#/auth'), 0); return '<div class="screen"></div>'; }
+    editAvatar = u.avatar;
+    const f = (id, label, val, ph, extra) =>
+      '<label class="tg-efield"><span>' + label + '</span><input id="' + id + '" value="' + e(val || '') + '" placeholder="' + e(ph || '') + '" autocomplete="off"' + (extra || '') + '></label>';
+    return '<div class="screen screen--flush tg-page">' +
+      '<header class="tg-page-head">' +
+        '<button class="tg-head-btn tg-head-btn--plain" onclick="history.length > 1 ? history.back() : SH.app.go(\'#/profile\')">Отмена</button>' +
+        '<div class="tg-page-head__t"><b>Профиль</b></div>' +
+        '<button class="tg-head-btn" id="ep-save">Готово</button>' +
+      '</header>' +
+      '<div class="tg-info__hero">' +
+        '<div id="ep-av">' + ui.avatar(u, 96) + '</div>' +
+        '<input type="file" id="ep-file" accept="image/*" hidden>' +
+        '<button class="link-btn" style="margin-top:10px;font-weight:700" onclick="document.getElementById(\'ep-file\').click()">Выбрать фото</button>' +
+        (u.avatar ? '<button class="link-btn small muted" id="ep-clear" style="margin-top:4px">Удалить фото</button>' : '') +
+      '</div>' +
+      '<div class="tg-icard">' + f('ep-name', 'Имя', u.name, 'Имя и фамилия') + '</div>' +
+      '<div class="tg-icard">' + f('ep-username', 'Юзернейм', u.username ? '@' + u.username : '', '@username', ' autocapitalize="off" spellcheck="false"') + '</div>' +
+      '<p class="small muted" style="padding:0 20px;margin:6px 0 14px">По юзернейму вас найдут в поиске. Латиница, цифры, точка и _, от 3 до 24 символов.</p>' +
+      '<div class="tg-icard">' + f('ep-grade', 'Класс', u.grade, '10 класс') + f('ep-school', 'Школа', u.school, 'Школа') + f('ep-city', 'Город', u.city, 'Город') + '</div>' +
+    '</div>';
+  }
+  function mountEditPage(root) {
+    const u = store.currentUser;
+    const file = root.querySelector('#ep-file');
+    const av = root.querySelector('#ep-av');
+    const clr = root.querySelector('#ep-clear');
+    if (!u || !file) return;
+    file.addEventListener('change', async (ev) => {
+      const fl = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!fl) return;
+      try { editAvatar = await ui.readAvatarFile(fl); av.innerHTML = ui.avatar(Object.assign({}, u, { avatar: editAvatar }), 96); }
+      catch (err) { ui.toast(err.message || 'Не удалось прочитать фото'); }
+    });
+    if (clr) clr.addEventListener('click', () => { editAvatar = null; av.innerHTML = ui.avatar(Object.assign({}, u, { avatar: null }), 96); clr.remove(); });
+    root.querySelector('#ep-save').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const v = (id) => (root.querySelector('#' + id) || {}).value || '';
+      const un = v('ep-username').trim().toLowerCase().replace(/^@+/, '');
+      btn.disabled = true;
+      if (un !== (u.username || '')) {
+        if (!/^[a-z0-9_.]{3,24}$/.test(un)) { btn.disabled = false; ui.toast('Юзернейм: 3–24 символа, латиница, цифры, точка и _'); return; }
+        if (SH.api && SH.api.enabled()) {
+          try { await SH.api.request('PATCH', '/api/auth/profile', { username: un }); }
+          catch (err) { btn.disabled = false; ui.toast(err.message || 'Юзернейм занят'); return; }
+        }
+        u.username = un;
+      }
+      actions.persist({ name: v('ep-name').trim() || u.name, grade: v('ep-grade'), school: v('ep-school'), city: v('ep-city'), avatar: editAvatar || null });
+      ui.toast('Сохранено');
+      SH.app.go('#/profile');
+    });
+  }
+
+  /* Конфиденциальность — как в Telegram: три вопроса, у каждого выбор */
+  const PRIV = [
+    ['profile', 'Кто видит мой профиль', 'Школа, класс, город, портфолио и навыки. Имя, фото и @юзернейм видны всем.',
+      [['all', 'Все'], ['contacts', 'Мои контакты'], ['nobody', 'Никто']]],
+    ['search', 'Кто найдёт меня по имени', 'По точному @юзернейму найти можно всегда.',
+      [['all', 'Все'], ['nobody', 'Никто']]],
+    ['messages', 'Кто может мне написать', 'Контакты — те, с кем у вас уже есть общий чат или группа.',
+      [['all', 'Все'], ['contacts', 'Мои контакты']]]
+  ];
+  function privacyPage() {
+    const u = store.currentUser;
+    if (!u) { setTimeout(() => SH.app.go('#/auth'), 0); return '<div class="screen"></div>'; }
+    const cur = Object.assign({ profile: 'all', search: 'all', messages: 'all' }, u.privacy || {});
+    return '<div class="screen screen--flush tg-page">' +
+      '<header class="tg-page-head">' +
+        '<button class="icon-btn icon-btn--plain" onclick="SH.app.go(\'#/settings\')" aria-label="Назад">' + icon('arrowLeft', 21) + '</button>' +
+        '<div class="tg-page-head__t"><b>Конфиденциальность</b></div><span style="width:40px"></span>' +
+      '</header>' +
+      PRIV.map(([key, title, hint, opts]) =>
+        '<div class="tg-people__head" style="padding-top:18px">' + title + '</div>' +
+        '<div class="tg-icard">' + opts.map(([val, label]) =>
+          '<button class="tg-irow" onclick="SH.views.profile.setPrivacy(\'' + key + '\',\'' + val + '\')">' +
+            '<span class="tg-irow__t" style="flex:1">' + label + '</span>' +
+            (cur[key] === val ? '<span style="color:#2f6fdf">' + icon('check', 18) + '</span>' : '') +
+          '</button>').join('') + '</div>' +
+        '<p class="small muted" style="padding:0 20px;margin:6px 0 0">' + hint + '</p>').join('') +
+    '</div>';
+  }
+  actions.setPrivacy = async function (key, val) {
+    const u = store.currentUser;
+    if (!u) return;
+    const prev = Object.assign({ profile: 'all', search: 'all', messages: 'all' }, u.privacy || {});
+    u.privacy = Object.assign({}, prev, { [key]: val });
+    SH.app.render();
+    if (SH.api && SH.api.enabled()) {
+      try {
+        const r = await SH.api.request('PATCH', '/api/auth/profile', { privacy: u.privacy });
+        if (r && r.privacy) u.privacy = r.privacy;
+      } catch (err) { u.privacy = prev; SH.app.render(); ui.toast('Не сохранилось: ' + err.message); }
+    }
+  };
+
+  SH.views.profile = Object.assign({ html, settingsScreen, user, auth, submitAuth, portfolioOf, mentorRoadmapBanner, loadMentorCard, editPage, mountEditPage, privacyPage }, actions);
 })(window.SH = window.SH || {});
 
 /* Админ-панель: два уровня доступа — root (владелец) и admin */
@@ -25437,8 +25884,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     if (isTab(route.name)) return route.name;
     if (route.name === 'event' || route.name === 'all') return 'explore';
     if (route.name === 'team' || route.name === 'team-invite' || route.name === 'post') return 'community';
-    if (route.name === 'user' || route.name === 'settings') return 'profile';
-    if (route.name === 'chat') return 'chats';
+    if (route.name === 'user' || route.name === 'settings' || route.name === 'editprofile' || route.name === 'privacy') return 'profile';
+    if (['chat', 'new', 'newgroup', 'chatinfo', 'chatsearch'].includes(route.name)) return 'chats';
     return '';
   }
 
@@ -25461,6 +25908,14 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       case 'roadmap': return { html: SH.views.roadmap.html(p1, p2, p3, p4), mount: (root) => SH.views.roadmap.mount(root) };
       case 'chats': return { html: SH.views.chats.html(), mount: (root) => SH.views.chats.mountList(root) };
       case 'chat': return { html: SH.views.chats.thread(p1), mount: (root) => SH.views.chats.mountThread(root, p1) };
+      case 'new': return { html: SH.views.chats.newChat(), mount: (root) => SH.views.chats.mountNewChat(root) };
+      case 'newgroup': return p1 === 'name'
+        ? { html: SH.views.chats.newGroupName(), mount: (root) => SH.views.chats.mountNewGroupName(root) }
+        : { html: SH.views.chats.newGroup(p1, p2), mount: (root) => SH.views.chats.mountNewGroup(root, p1, p2) };
+      case 'chatinfo': return { html: SH.views.chats.chatInfo(p1) };
+      case 'chatsearch': return { html: SH.views.chats.chatSearch(p1), mount: (root) => SH.views.chats.mountChatSearch(root, p1) };
+      case 'privacy': return { html: SH.views.profile.privacyPage() };
+      case 'editprofile': return { html: SH.views.profile.editPage(), mount: (root) => SH.views.profile.mountEditPage(root) };
       case 'profile': return { html: SH.views.profile.html() };
       case 'settings': return { html: SH.views.profile.settingsScreen() };
       case 'auth': return { html: SH.views.profile.auth(p1 === 'register' ? 'register' : 'login') };
@@ -25511,7 +25966,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     if (store.isAuthed) {
       if (isOrgStaff()) {
         // аудит 2.1: сотрудникам доступны свои чаты (без ленты сообщества и Explore)
-        const orgAllowed = ['org', 'orgview', 'install', 'chats', 'chat', 'user'];
+        const orgAllowed = ['org', 'orgview', 'install', 'chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch'];
         if (orgAllowed.indexOf(route.name) === -1) {
           setHash('#/org');
           route = { name: 'org', params: [] };
@@ -25529,7 +25984,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     const routeChanged = key !== lastRouteKey;
     lastRouteKey = key;
 
-    const orgChatWrap = isOrgStaff() && (route.name === 'chats' || route.name === 'chat' || route.name === 'user');
+    const orgChatWrap = isOrgStaff() && ['chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch'].includes(route.name);
 
     // на десктопе меню слева есть на всех экранах ученика; в админке и в кабинете организации — собственная оболочка
     const activeTab = tabFor(route);

@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 00:10 · 1a95049a
+   Сборка: 2026-12-12 00:47 · ab518a08
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 00:10 · 1a95049a';
+const BUILD = '2026-12-12 00:47 · ab518a08';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -520,8 +520,37 @@ const COLUMNS = [
   ['teams', 'visibility', "text default 'public'"],
   /* непрочитанные — у каждого участника свои (раньше один счётчик на чат, всегда 0) */
   ['chat_members', 'last_read_at', 'text'],
-  ['chat_members', 'muted', 'integer default 0']
+  ['chat_members', 'muted', 'integer default 0'],
+  /* конфиденциальность: {profile: all|contacts|nobody, search: all|nobody, messages: all|contacts} */
+  ['users', 'privacy', 'text']
 ];
+
+const PRIVACY_DEFAULT = { profile: 'all', search: 'all', messages: 'all' };
+const PRIVACY_VALUES = { profile: ['all', 'contacts', 'nobody'], search: ['all', 'nobody'], messages: ['all', 'contacts'] };
+function privacyOf(row) {
+  const p = P(row && row.privacy, null) || {};
+  const out = Object.assign({}, PRIVACY_DEFAULT);
+  Object.keys(PRIVACY_VALUES).forEach((k) => { if (PRIVACY_VALUES[k].includes(p[k])) out[k] = p[k]; });
+  return out;
+}
+/* «контакт» — человек, с которым есть общий чат */
+async function isContact(db, a, b) {
+  if (!a || !b || a === b) return a === b;
+  return !!(await db.prepare(
+    'select 1 from chat_members x join chat_members y on y.chat_id=x.chat_id where x.user_id=? and y.user_id=? limit 1'
+  ).bind(a, b).first());
+}
+/* видит ли viewer профиль target целиком; сотрудники его организации и админы — всегда */
+function profileVisible(viewer, target, contact) {
+  if (!viewer) return false;
+  if (viewer.id === target.id || viewer.role === 'admin' || viewer.role === 'root') return true;
+  if (viewer.role === 'org' && viewer.orgId && viewer.orgId === (target.org_id || target.orgId)) return true;
+  const pv = privacyOf(target).profile;
+  return pv === 'all' || (pv === 'contacts' && contact);
+}
+/* скрытый профиль: только имя, аватар и юзернейм */
+const hiddenUser = (u) => ({ id: u.id, name: u.name, username: u.username || '', color: u.color, avatar: u.avatar || null,
+  role: u.role, orgId: u.orgId || null, orgRole: u.orgRole || null, hidden: true, skills: [], interests: [] });
 
 /* непрочитанные по моим чатам: { chatId: n } */
 async function unreadMap(db, userId) {
@@ -1452,11 +1481,12 @@ const toUser = (r) => ({
   blocked: !!r.blocked, skills: P(r.skills, []), interests: P(r.interests, []),
   portfolio: P(r.portfolio, null),
   orgId: r.org_id || null, orgRole: r.org_role || null, createdAt: r.created_at,
-  username: r.username || ''
+  username: r.username || '', privacy: r.privacy || null
 });
 
 const publicUser = (u, keepBlobs) => ({
   id: u.id, name: u.name, email: keepBlobs ? (u.email || '') : undefined, username: u.username || '',
+  privacy: keepBlobs ? privacyOf(u) : undefined,
   role: u.role, grade: u.grade, school: u.school, city: u.city,
   color: u.color, position: u.position, rating: u.rating, avatar: u.avatar,
   skills: u.skills, interests: u.interests,
@@ -1769,6 +1799,8 @@ async function bootstrap(env, origin, me) {
   likes.results.forEach((l) => (likesByPost[l.post_id] = (likesByPost[l.post_id] || 0) + 1));
 
   const unread = me ? await unreadMap(db, me.id) : {};
+  const contactSet = new Set();
+  (chatMembers.results || []).forEach((r) => contactSet.add(r.user_id));
   const mutedSet = {};
   if (me) (chatMembers.results || []).forEach((r) => { if (r.user_id === me.id && r.muted) mutedSet[r.chat_id] = 1; });
 
@@ -1777,6 +1809,7 @@ async function bootstrap(env, origin, me) {
     me: me ? publicUser(me, true) : null,
     users: users.results.map((u) => {
       const tu = toUser(u);
+      if (me && tu.id !== me.id && !profileVisible(me, u, contactSet.has(tu.id))) return hiddenUser(tu);
       return publicUser(tu, me && tu.id === me.id);
     }),
     events: events.results.map(feToEvent),
@@ -2164,6 +2197,13 @@ async function api(request, env, url, origin, ctx) {
 
   if (path === '/auth/profile' && method === 'PATCH') {
     if (!me) return notAuth();
+    if (body.privacy !== undefined) {
+      const cur = privacyOf(me);
+      const inp = body.privacy && typeof body.privacy === 'object' ? body.privacy : {};
+      Object.keys(PRIVACY_VALUES).forEach((k) => { if (PRIVACY_VALUES[k].includes(inp[k])) cur[k] = inp[k]; });
+      await db.prepare('update users set privacy=? where id=?').bind(JSON.stringify(cur), me.id).run();
+      if (Object.keys(body).length === 1) return json({ ok: true, privacy: cur }, 200, origin);
+    }
     if (body.username !== undefined) {
       const un = normUsername(body.username);
       if (!USERNAME_RE.test(un)) return json({ ok: false, error: 'Юзернейм: 3–24 символа, латиница, цифры, точка и _' }, 400, origin);
@@ -2485,6 +2525,15 @@ async function api(request, env, url, origin, ctx) {
     // команда из друзей (кнопка в чатах) — закрытая: не публикуется в «Найти команду»
     const isPrivate = !!body.private;
     const at = nowISO();
+    if (isPrivate) {
+      // группа из друзей без друзей — это баг (раньше создавалась, если поиск никого не нашёл)
+      const want = [...new Set((Array.isArray(body.members) ? body.members : []).map(String))].filter((x) => x && x !== me.id);
+      let valid = 0;
+      for (const x of want.slice(0, 30)) {
+        if (await db.prepare("select 1 from users where id=? and coalesce(blocked,0)=0 and role in ('student','org')").bind(x).first()) valid++;
+      }
+      if (!valid) return json({ ok: false, error: 'Добавьте хотя бы одного участника' }, 400, origin);
+    }
     await db.prepare(
       "insert into teams (id,title,description,type,spots_open,lead_id,tags,status,invite_code,created_at,visibility) values (?,?,?,?,?,?,?,'open',?,?,?)"
     ).bind(id, title, str(body.description, 2000), str(body.type, 60) || (isPrivate ? 'Проект' : ''),
@@ -2612,6 +2661,10 @@ async function api(request, env, url, origin, ctx) {
     const other = await db.prepare('select * from users where id=?').bind(body.userId).first();
     if (!other) return json({ ok: false, error: 'Пользователь не найден' }, 404, origin);
     if (other.id === me.id) return json({ ok: false, error: 'Нельзя написать самому себе' }, 400, origin);
+    if (privacyOf(other).messages === 'contacts' && me.role !== 'admin' && me.role !== 'root' &&
+        !(me.role === 'org' && me.orgId && me.orgId === other.org_id) && !(await isContact(db, me.id, other.id))) {
+      return json({ ok: false, error: other.name.split(' ')[0] + ' принимает сообщения только от знакомых' }, 403, origin);
+    }
 
     const existing = await db.prepare(
       `select c.id from chats c
@@ -5911,7 +5964,7 @@ async function api(request, env, url, origin, ctx) {
     if (qn.length < 2) return json({ ok: true, users: [] }, 200, origin);
     // имя — кириллица: SQLite lower() её не понимает, поэтому фильтруем в JS
     const rows = await db.prepare(
-      `select id, name, username, grade, school, city, color, role, org_role,
+      `select id, name, username, grade, school, city, color, role, org_role, privacy, org_id,
               case when length(coalesce(avatar,'')) < 60000 then avatar else null end as avatar
          from users where coalesce(blocked,0)=0 and id<>? and role in ('student','org') limit 5000`
     ).bind(me.id).all();
@@ -5921,7 +5974,9 @@ async function api(request, env, url, origin, ctx) {
       const un = r.username || '';
       const nm = String(r.name || '').toLowerCase();
       let score = 0;
-      if (un === qn) score = 100;
+      const hiddenFromSearch = privacyOf(r).search === 'nobody';
+      if (un === qn) score = 100;                       // точный @юзернейм находит всегда, как в Telegram
+      else if (hiddenFromSearch) score = 0;
       else if (un.startsWith(qn)) score = 80;
       else if (!byUser && nm.split(/\s+/).some((w) => w.startsWith(qn))) score = 60;
       else if (!byUser && nm.includes(qn)) score = 40;
@@ -5929,11 +5984,17 @@ async function api(request, env, url, origin, ctx) {
       if (score) scored.push([score, r]);
     }
     scored.sort((a, b) => b[0] - a[0] || String(a[1].name).localeCompare(String(b[1].name), 'ru'));
-    return json({ ok: true, users: scored.slice(0, 20).map(([, r]) => ({
-      id: r.id, name: r.name, username: r.username || '', grade: r.grade || '', school: r.school || '',
-      city: r.city || '', color: r.color, avatar: r.avatar || null,
-      role: r.role, orgRole: r.org_role || null
-    })) }, 200, origin);
+    const top = scored.slice(0, 20);
+    const out = [];
+    for (const [, r] of top) {
+      const vis = profileVisible(me, r, privacyOf(r).profile === 'contacts' ? await isContact(db, me.id, r.id) : false);
+      out.push({
+        id: r.id, name: r.name, username: r.username || '', color: r.color, avatar: r.avatar || null,
+        grade: vis ? (r.grade || '') : '', school: vis ? (r.school || '') : '', city: vis ? (r.city || '') : '',
+        role: r.role, orgRole: r.org_role || null, hidden: !vis
+      });
+    }
+    return json({ ok: true, users: out }, 200, origin);
   }
 
   /* ── профиль пользователя (чтение с сертификатами / редактирование) ── */
@@ -5945,8 +6006,12 @@ async function api(request, env, url, origin, ctx) {
     // email видят только сам пользователь, сотрудники его организации и админы платформы
     const sameOrgStaff = me.role === 'org' && !!me.orgId && me.orgId === cur.org_id;
     const canSeeEmail = me.id === cur.id || sameOrgStaff || me.role === 'admin' || me.role === 'root';
+    if (!profileVisible(me, cur, await isContact(db, me.id, cur.id))) {
+      return json({ ok: true, user: hiddenUser(toUser(cur)) }, 200, origin);
+    }
     const user = publicUser(toUser(cur), true);
     if (!canSeeEmail) delete user.email;
+    if (me.id !== cur.id) delete user.privacy;
     return json({ ok: true, user }, 200, origin);
   }
   if (m && method === 'PATCH') {
