@@ -1,6 +1,6 @@
 {
-  "name": "Student Hub — возможности для школьников",
-  "short_name": "Student Hub",
+  "name": "kk. — возможности для школьников",
+  "short_name": "kk.",
   "description": "Олимпиады, курсы, стажировки, поиск команды и личный роадмап — в одном приложении для школы.",
   "lang": "ru",
   "dir": "ltr",
@@ -9,7 +9,7 @@
   "id": "student-hub",
   "display": "standalone",
   "background_color": "#F7F7FA",
-  "theme_color": "#6C5CE7",
+  "theme_color": "#F7F7FA",
   "categories": [
     "education",
     "productivity"

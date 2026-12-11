@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-11 20:56 · 50704b3c
+   Сборка: 2026-12-11 21:42 · 4f50cda8
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-11 20:56 · 50704b3c';
+const BUILD = '2026-12-11 21:42 · 4f50cda8';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -452,6 +452,17 @@ const TABLES = [
   `create table if not exists meta (key text primary key, value text)`,
   /* аудит 1.4: дневной счётчик запросов к ИИ на пользователя */
   `create table if not exists ai_usage (user_id text, day text, count integer default 0, primary key (user_id, day))`,
+  /* аудит, волна 3: жалобы на пост, комментарий и личное сообщение */
+  `create table if not exists content_reports (
+     id text primary key, kind text, target_id text, chat_id text, post_id text,
+     reporter_id text, author_id text, reason text, excerpt text,
+     status text default 'open', created_at text, resolved_by text, resolved_at text)`,
+  /* аудит 2.5/2.6: инвайт-коды в организацию (kind='join') и одноразовые ссылки первого входа (kind='setup').
+     Для setup хранится только sha256 токена; для join — сам код (его видит админ и может отозвать). */
+  `create table if not exists org_invites (
+     id text primary key, kind text, code text, org_id text, user_id text, mentor_id text,
+     created_by text, created_at text, expires_at text, used_at text, used_by text,
+     uses integer default 0, max_uses integer default 1)`,
   /* v1.30: стикер-паки. atlas — картинка-сетка (dataURL), items — JSON описаний */
   `create table if not exists sticker_packs (
     id text primary key, owner_id text, title text, emoji text, atlas text,
@@ -564,9 +575,21 @@ async function encryptPush(payload, p256dh, auth) {
   return { body: concatBytes(head, cipher), asPublic };
 }
 
+/* Аудит 2.9: на проде лежит только секрет VAPID_PRIVATE_JWK, а публичного ключа нет —
+   поэтому /push/key отдавал пустоту. Публичный ключ однозначно выводится из JWK (x, y):
+   0x04 || x || y в base64url. Отдельная переменная VAPID_PUBLIC_KEY, если задана, главнее. */
+function vapidPublicKey(env) {
+  if (env.VAPID_PUBLIC_KEY) return env.VAPID_PUBLIC_KEY;
+  try {
+    const jwk = typeof env.VAPID_PRIVATE_JWK === 'string' ? JSON.parse(env.VAPID_PRIVATE_JWK) : env.VAPID_PRIVATE_JWK;
+    if (!jwk || !jwk.x || !jwk.y) return '';
+    return b64u.enc(concatBytes(new Uint8Array([4]), b64u.dec(jwk.x), b64u.dec(jwk.y)));
+  } catch (e) { return ''; }
+}
+
 /** VAPID JWT (ES256) для endpoint'а. */
 async function vapidAuth(env, endpoint, subject) {
-  const pub = env.VAPID_PUBLIC_KEY;
+  const pub = vapidPublicKey(env);
   const privJwk = env.VAPID_PRIVATE_JWK;
   if (!pub || !privJwk) return null;
   const aud = new URL(endpoint).origin;
@@ -578,6 +601,20 @@ async function vapidAuth(env, endpoint, subject) {
     { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(unsigned)));
   return 'vapid t=' + unsigned + '.' + b64u.enc(sig) + ', k=' + pub;
+}
+
+/** Аудит 2.9: push на все устройства пользователя (ошибки не роняют основной запрос). */
+async function pushToUser(env, userId, payload) {
+  if (!userId) return 0;
+  try {
+    const subs = await env.DB.prepare('select * from push_subs where user_id=?').bind(userId).all();
+    let sent = 0;
+    for (const sub of (subs.results || [])) {
+      const r = await sendPush(env, sub, typeof payload === 'string' ? payload : JSON.stringify(payload));
+      if (r && r.ok) sent += 1;
+    }
+    return sent;
+  } catch (e) { return 0; }
 }
 
 /** Отправить одно уведомление на подписку. */
@@ -1567,7 +1604,7 @@ async function authRegister(request, env, origin, body) {
     `insert into users (id,name,email,pass_hash,salt,role,grade,school,city,color,created_at)
      values (?,?,?,?,?,'student',?,?,?,?,?)`
   ).bind(id, name, login.includes('@') ? login : null, hash, salt,
-    str(body.grade, 40), str(body.school, 120) || 'Школа №1520', 'Москва', color, nowISO()).run();
+    str(body.grade, 40), str(body.school, 120), str(body.city, 60), color, nowISO()).run();  // аудит: без «Школа №1520 · Москва» по умолчанию
 
   await env.DB.prepare('insert into user_logins (login,user_id,created_at) values (?,?,?)')
     .bind(login, id, nowISO()).run();
@@ -1715,7 +1752,14 @@ const splitModels = (raw) => String(raw || '')
   .map((x) => x.slice(0, 60))
   .filter((x) => /^[A-Za-z0-9._:\/-]+$/.test(x));
 
-const AI_ATTEMPT_TIMEOUT_MS = 20000;   // одна модель/ключ: дольше — считаем «не ответила»
+// отозванный инвайт/ссылка: срок в прошлом (а не «сейчас», иначе в ту же миллисекунду он ещё действует)
+const INVITE_REVOKED_AT = '1970-01-01T00:00:00.000Z';
+const AI_ATTEMPT_TIMEOUT_MS = 8000;    // аудит 2.8: одна модель/ключ — 8 с, дольше считаем «не ответила»
+/* Аудит 2.8: ключ, который только что упал (таймаут, 5xx, сеть), пропускаем 10 минут,
+   если есть другие ключи, — чтобы мёртвый первый ключ не съедал время каждого запроса.
+   Память на уровне изолята воркера: после перезапуска ключ пробуется снова. */
+const AI_KEY_COOLDOWN_MS = 10 * 60 * 1000;
+const aiKeyDownUntil = new Map();
 const DEFAULT_AI_MODEL = 'gemini-flash-latest';  // актуальное имя: старые gemini-2.0-flash у Google отключены
 
 /* Порядок моделей задаёт админ: сначала первая, при ошибке/лимите — следующая.
@@ -1754,8 +1798,15 @@ async function callGemini(env, prompt, model, keyOverride, endpointOverride, mod
 
   /* Ключи идут в порядке добавления, внутри ключа — его собственные модели,
      а если у ключа список пуст — модели по умолчанию из админки. */
+  const nowMs = Date.now();
+  const hasHealthy = rows.some((r) => !(aiKeyDownUntil.get(r.secret) > nowMs));
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
+    if (!keyOverride && hasHealthy && aiKeyDownUntil.get(row.secret) > nowMs) {
+      attempts.push({ key: i + 1, model: '-', error: 'пропущен: недавно не отвечал' });
+      continue;
+    }
+    let keyFailedHard = false;
     const own = keyOverride ? splitModels(Array.isArray(modelsOverride) ? modelsOverride.join(',') : modelsOverride) : splitModels(row.models);
     const models = own.length ? own : globalModels;
     const secret = row.secret;
@@ -1802,13 +1853,16 @@ async function callGemini(env, prompt, model, keyOverride, endpointOverride, mod
           : ((data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [])
               .map((p) => p.text).join('');
         if (!text) { fail('пустой ответ'); continue; }
+        aiKeyDownUntil.delete(secret);
         return { text, model: chosen, key: i + 1, raw, status: res.status, attempts };
       } catch (e) {
         const why = (e && e.name === 'TimeoutError') ? 'таймаут ' + Math.round(AI_ATTEMPT_TIMEOUT_MS / 1000) + 'с' : String(e.message || e);
         errors.push('ключ #' + (i + 1) + ' ' + chosen + ': ' + why);
         attempts.push({ key: i + 1, model: chosen, error: why });
+        keyFailedHard = true;
       }
     }
+    if (keyFailedHard && !keyOverride) aiKeyDownUntil.set(secret, Date.now() + AI_KEY_COOLDOWN_MS);
   }
 
   const err = new Error('Все ключи и модели недоступны: ' + errors.join('; '));
@@ -1838,7 +1892,9 @@ async function api(request, env, url, origin) {
 
   /* ── служебное: только по ключу ── */
   if (path === '/health' || path === '/ping') {
-    if (!keyOk(url)) return noKey(origin);
+    // аудит, волна 3: клиент проверяет /api/health без ключа — отдаём только «жив» и сборку,
+    // подробности (счётчики, ключи ИИ) — по-прежнему только с ключом
+    if (!keyOk(url)) return json({ ok: true, service: 'student-hub-api', build: BUILD, time: nowISO() }, 200, origin);
     const [e, u, a, k] = await Promise.all([
       db.prepare('select count(*) as c from feed_events').first(),
       db.prepare('select count(*) as c from users').first(),
@@ -1857,6 +1913,32 @@ async function api(request, env, url, origin) {
   if (path === '/auth/login' && method === 'POST') return authLogin(request, env, origin, body);
   if (path === '/auth/register' && method === 'POST') return authRegister(request, env, origin, body);
   if (path === '/auth/logout' && method === 'POST') return authLogout(request, env, origin, me);
+
+  /* аудит 2.6: первый вход по одноразовой ссылке — ученик сам задаёт пароль */
+  const mSetup = path.match(/^\/auth\/setup\/([a-f0-9]{32,80})$/);
+  if (mSetup && (method === 'GET' || method === 'POST')) {
+    const inv = await db.prepare("select * from org_invites where id=? and kind='setup'").bind(await sha256(mSetup[1])).first();
+    if (!inv || inv.used_at || String(inv.expires_at) < nowISO()) {
+      return json({ ok: false, error: 'Ссылка недействительна или уже использована. Попросите новую у организации.' }, 410, origin);
+    }
+    const u = await db.prepare('select * from users where id=?').bind(inv.user_id).first();
+    if (!u || u.blocked) return json({ ok: false, error: 'Аккаунт недоступен' }, 410, origin);
+    const lg = await db.prepare('select login from user_logins where user_id=? order by created_at limit 1').bind(u.id).first();
+    if (method === 'GET') {
+      return json({ ok: true, name: u.name, login: (lg && lg.login) || u.email || '' }, 200, origin);
+    }
+    const pwd = String(body.password || '');
+    if (pwd.length < 8) return json({ ok: false, error: 'Пароль — минимум 8 символов' }, 400, origin);
+    const salt = newSalt();
+    await db.batch([
+      db.prepare('update users set pass_hash=?, salt=? where id=?').bind(await hashPassword(pwd, salt), salt, u.id),
+      db.prepare('update org_invites set used_at=?, used_by=?, uses=uses+1 where id=?').bind(nowISO(), u.id, inv.id),
+      db.prepare('delete from sessions where user_id=?').bind(u.id)
+    ]);
+    const session = await createSession(env, u.id, request.headers.get('user-agent'));
+    await audit(env, u.id, 'auth.setup', u.id, u.name);
+    return json({ ok: true, token: session.token, expires: session.expires, user: publicUser(toUser(u), true) }, 200, origin);
+  }
 
   if (path === '/auth/me') {
     if (!me) return json({ ok: false, error: 'Сессия истекла' }, 401, origin);
@@ -2047,7 +2129,7 @@ async function api(request, env, url, origin) {
 
   /* ── публичное: ключ для push-подписки нужен до входа ── */
   if (path === '/push/key' && method === 'GET') {
-    return json({ ok: true, key: env.VAPID_PUBLIC_KEY || '' }, 200, origin);
+    return json({ ok: true, key: vapidPublicKey(env) }, 200, origin);
   }
 
   /* ── дальше только со входом: ни одна ручка не отвечает без токена ── */
@@ -2485,13 +2567,21 @@ async function api(request, env, url, origin) {
     if (!member) return json({ ok: false, error: 'Нет доступа к чату' }, 403, origin);
 
     const after = url.searchParams.get('after') || '';
+    const before = url.searchParams.get('before') || '';  // аудит, волна 3: подгрузка более ранних
     /* v1.39: раньше отдавались ПЕРВЫЕ 100 сообщений — в длинном чате новые
        не доезжали. Теперь без ?after берём последние N (по умолчанию 200),
        с ?after — инкремент, и в обоих случаях отдаём total. */
     const mTotal = await db.prepare('select count(*) as n from messages where chat_id=?').bind(m[1]).first();
     const mLimit = Math.min(500, Math.max(20, Number(url.searchParams.get('limit')) || 200));
     let rows;
-    if (after) {
+    if (before) {
+      rows = await db.prepare(
+        `select * from (
+           select id, chat_id, author_id, text, attachment, reactions, created_at, edited_at, updated_at from messages
+             where chat_id=? and created_at < ? order by created_at desc limit ?)
+         order by created_at asc`
+      ).bind(m[1], before, mLimit).all();
+    } else if (after) {
       rows = await db.prepare(
         `select id, chat_id, author_id, text, attachment, reactions, created_at, edited_at, updated_at from messages
           where chat_id=? and (created_at>=? or coalesce(edited_at,'')>=? or coalesce(updated_at,'')>=?)
@@ -3015,7 +3105,9 @@ async function api(request, env, url, origin) {
     }
     if (await resolveLogin(env, login)) return json({ ok: false, error: 'Логин занят' }, 409, origin);
 
-    const password = String(body.password || '') || makeOtp();
+    // аудит 2.6: пароль не придумываем и не возвращаем — ученик задаёт его сам по одноразовой ссылке.
+    // Если админ всё же ввёл пароль в форме, ставим его (админ его и так знает), но в ответ не отдаём.
+    const password = String(body.password || '') || hex(crypto.getRandomValues(new Uint8Array(24)));
     const salt = newSalt();
     const id = uid('u');
     const mentor = !!body.mentor || body.orgRole === 'mentor';
@@ -3079,7 +3171,191 @@ async function api(request, env, url, origin) {
     if (!mentor && chosenMentor && chosenMentorName) {
       await audit(env, me.id, 'org.student.mentor', id, chosenMentorName);
     }
-    return json({ ok: true, id, login, password, mentorId: chosenMentor, mentorName: chosenMentorName }, 201, origin);
+    const setup = await issueSetupLink(id, org.id);
+    return json({ ok: true, id, login, setupToken: setup.token, setupExpires: setup.expires,
+      mentorId: chosenMentor, mentorName: chosenMentorName }, 201, origin);
+  }
+
+  /* ── аудит 2.5/2.6: инвайты в организацию и ссылки первого входа ── */
+  async function issueSetupLink(userId, orgId) {
+    const SETUP_DAYS = 7;  // объявлено внутри: функция вызывается из /org/users, который стоит выше по коду
+    const token = hex(crypto.getRandomValues(new Uint8Array(24)));
+    const expires = new Date(Date.now() + SETUP_DAYS * 864e5).toISOString();
+    // старые неиспользованные ссылки этого пользователя гасим: действует только последняя
+    await db.prepare("update org_invites set expires_at=? where kind='setup' and user_id=? and used_at is null").bind(INVITE_REVOKED_AT, userId).run();
+    await db.prepare(
+      "insert into org_invites (id,kind,org_id,user_id,created_by,created_at,expires_at,max_uses) values (?,'setup',?,?,?,?,?,1)"
+    ).bind(await sha256(token), orgId, userId, me.id, nowISO(), expires).run();
+    return { token, expires };
+  }
+  const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const newInviteCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => INVITE_ALPHABET[b % 32]).join('');
+  const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+
+  m = path.match(/^\/org\/users\/([^/]+)\/setup-link$/);
+  if (m && method === 'POST') {
+    if (!isOrgAdmin()) return json({ ok: false, error: 'Доступно главному админу организации' }, 403, origin);
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const target = await db.prepare('select * from users where id=?').bind(m[1]).first();
+    if (!target || !orgMayResetPassword(me, target, org)) {
+      return json({ ok: false, error: 'Ссылку можно выдать только аккаунту, который создала ваша организация' }, 403, origin);
+    }
+    const setup = await issueSetupLink(target.id, org.id);
+    await audit(env, me.id, 'org.user.setup_link', target.id, target.name);
+    return json({ ok: true, setupToken: setup.token, setupExpires: setup.expires }, 200, origin);
+  }
+
+  if (path === '/org/invites' && method === 'GET') {
+    const g = orgGuard(false); if (g) return g;
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const rows = await db.prepare(
+      `select i.*, u.name as mentor_name from org_invites i left join users u on u.id=i.mentor_id
+        where i.kind='join' and i.org_id=? and i.expires_at > ? ${isMentor() ? 'and i.mentor_id=?' : ''}
+        order by i.created_at desc limit 50`
+    ).bind(...(isMentor() ? [org.id, nowISO(), me.id] : [org.id, nowISO()])).all();
+    return json({ ok: true, invites: (rows.results || []).map((r) => ({
+      code: r.code, mentorId: r.mentor_id || null, mentorName: r.mentor_name || '',
+      uses: r.uses || 0, maxUses: r.max_uses || 0, expiresAt: r.expires_at, createdAt: r.created_at
+    })) }, 200, origin);
+  }
+  if (path === '/org/invites' && method === 'POST') {
+    const g = orgGuard(false); if (g) return g;
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    let mentorId = null;
+    if (isMentor()) mentorId = me.id;
+    else if (body.mentorId) {
+      const mRow = await db.prepare("select id from users where id=? and org_id=? and org_role='mentor'").bind(String(body.mentorId), org.id).first();
+      if (!mRow) return json({ ok: false, error: 'Ментор не найден в организации' }, 400, origin);
+      mentorId = mRow.id;
+    }
+    const days = Math.min(60, Math.max(1, Number(body.days) || 14));
+    const maxUses = Math.min(500, Math.max(1, Number(body.maxUses) || 30));
+    const code = newInviteCode();
+    const expires = new Date(Date.now() + days * 864e5).toISOString();
+    await db.prepare(
+      "insert into org_invites (id,kind,code,org_id,mentor_id,created_by,created_at,expires_at,max_uses) values (?,'join',?,?,?,?,?,?,?)"
+    ).bind(uid('inv'), code, org.id, mentorId, me.id, nowISO(), expires, maxUses).run();
+    await audit(env, me.id, 'org.invite.create', code, org.name);
+    return json({ ok: true, code, expiresAt: expires, maxUses }, 201, origin);
+  }
+  m = path.match(/^\/org\/invites\/([A-Za-z0-9-]+)$/);
+  if (m && method === 'DELETE') {
+    const g = orgGuard(false); if (g) return g;
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    await db.prepare(`update org_invites set expires_at=? where kind='join' and org_id=? and code=? ${isMentor() ? 'and mentor_id=?' : ''}`)
+      .bind(...(isMentor() ? [INVITE_REVOKED_AT, org.id, normCode(m[1]), me.id] : [INVITE_REVOKED_AT, org.id, normCode(m[1])])).run();
+    await audit(env, me.id, 'org.invite.revoke', normCode(m[1]), org.name);
+    return json({ ok: true }, 200, origin);
+  }
+
+  // ученик: посмотреть и принять приглашение
+  m = path.match(/^\/invites\/([A-Za-z0-9-]+)(\/accept)?$/);
+  if (m && ((method === 'GET' && !m[2]) || (method === 'POST' && m[2]))) {
+    if (!me) return notAuth();
+    const inv = await db.prepare(
+      `select i.*, o.name as org_name, u.name as mentor_name from org_invites i
+         join organizations o on o.id=i.org_id left join users u on u.id=i.mentor_id
+        where i.kind='join' and i.code=?`
+    ).bind(normCode(m[1])).first();
+    if (!inv || String(inv.expires_at) < nowISO() || (inv.uses || 0) >= (inv.max_uses || 1)) {
+      return json({ ok: false, error: 'Код недействителен или срок приглашения истёк' }, 404, origin);
+    }
+    if (method === 'GET') {
+      return json({ ok: true, orgName: inv.org_name, mentorName: inv.mentor_name || '', alreadyMember: me.orgId === inv.org_id }, 200, origin);
+    }
+    if (me.role !== 'student' || me.orgRole === 'mentor') {
+      return json({ ok: false, error: 'Принять приглашение может только аккаунт ученика' }, 403, origin);
+    }
+    if (me.orgId && me.orgId !== inv.org_id) {
+      return json({ ok: false, error: 'Вы уже подключены к другой организации. Сначала попросите её открепить вас.' }, 409, origin);
+    }
+    await db.batch([
+      db.prepare('update users set org_id=? where id=?').bind(inv.org_id, me.id),
+      db.prepare(
+        `insert into org_students (user_id,mentor_id,tags,grade,gpa,gpa_note,sat,sat_note,ielts,ielts_note,goal,goal_note,status,updated_at)
+         values (?,?,'[]',?,'','','','','','','','','plan',?)
+         on conflict(user_id) do update set mentor_id=coalesce(excluded.mentor_id, org_students.mentor_id)`
+      ).bind(me.id, inv.mentor_id || null, me.grade || '', nowISO()),
+      db.prepare('update org_invites set uses=uses+1 where id=?').bind(inv.id)
+    ]);
+    await audit(env, me.id, 'org.invite.accept', inv.org_id, inv.code);
+    return json({ ok: true, orgId: inv.org_id, orgName: inv.org_name, mentorName: inv.mentor_name || '' }, 200, origin);
+  }
+
+  /* аудит 2.1: главный админ организации читает переписки «ментор ↔ ученик» своей организации.
+     Только чтение; ленты сообщества и чаты без ментора организации сюда не попадают. */
+  const ORG_MENTOR_STUDENT_CHAT = `
+    exists (select 1 from chat_members a join users ua on ua.id=a.user_id
+             where a.chat_id=c.id and ua.org_id=? and ua.org_role='mentor')
+    and exists (select 1 from chat_members b join users ub on ub.id=b.user_id
+             where b.chat_id=c.id and ub.org_id=? and ub.role='student' and coalesce(ub.org_role,'')!='mentor')`;
+  if (path === '/org/chats' && method === 'GET') {
+    if (!isOrgAdmin()) return json({ ok: false, error: 'Доступно главному админу организации' }, 403, origin);
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const rows = await db.prepare(
+      `select c.id, c.title, c.kind, c.last_at,
+              (select count(*) from messages m where m.chat_id=c.id) as total,
+              (select m.text from messages m where m.chat_id=c.id order by m.created_at desc limit 1) as last_text
+         from chats c where ${ORG_MENTOR_STUDENT_CHAT}
+        order by c.last_at desc limit 200`
+    ).bind(org.id, org.id).all();
+    const list = rows.results || [];
+    const members = list.length
+      ? await db.prepare(
+          `select cm.chat_id, u.id, u.name, u.role, u.org_role, u.color, u.avatar from chat_members cm
+             join users u on u.id=cm.user_id
+            where cm.chat_id in (${list.map(() => '?').join(',')})`
+        ).bind(...list.map((c) => c.id)).all()
+      : { results: [] };
+    const byChat = {};
+    (members.results || []).forEach((r) => {
+      (byChat[r.chat_id] = byChat[r.chat_id] || []).push({
+        id: r.id, name: r.name, color: r.color, avatar: r.avatar || null,
+        role: r.org_role === 'mentor' ? 'mentor' : (r.role === 'student' ? 'student' : 'other')
+      });
+    });
+    return json({
+      ok: true,
+      chats: list.map((c) => ({
+        id: c.id, title: c.title, kind: c.kind || 'group', lastAt: c.last_at, total: c.total || 0,
+        lastText: String(c.last_text || '').slice(0, 140), members: byChat[c.id] || []
+      }))
+    }, 200, origin);
+  }
+  m = path.match(/^\/org\/chats\/([^/]+)$/);
+  if (m && method === 'GET') {
+    if (!isOrgAdmin()) return json({ ok: false, error: 'Доступно главному админу организации' }, 403, origin);
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const chat = await db.prepare(`select c.id, c.title, c.kind, c.last_at from chats c where c.id=? and ${ORG_MENTOR_STUDENT_CHAT}`)
+      .bind(m[1], org.id, org.id).first();
+    if (!chat) return json({ ok: false, error: 'Переписка не найдена в вашей организации' }, 404, origin);
+    const [msgs, mem] = await Promise.all([
+      db.prepare('select id, author_id, text, attachment, created_at from messages where chat_id=? order by created_at desc limit 300').bind(chat.id).all(),
+      db.prepare('select u.id, u.name, u.role, u.org_role, u.color, u.avatar from chat_members cm join users u on u.id=cm.user_id where cm.chat_id=?').bind(chat.id).all()
+    ]);
+    await audit(env, me.id, 'org.chat.view', chat.id, chat.title || '');
+    return json({
+      ok: true,
+      chat: { id: chat.id, title: chat.title, kind: chat.kind || 'group', lastAt: chat.last_at },
+      members: (mem.results || []).map((r) => ({
+        id: r.id, name: r.name, color: r.color, avatar: r.avatar || null,
+        role: r.org_role === 'mentor' ? 'mentor' : (r.role === 'student' ? 'student' : 'other')
+      })),
+      messages: (msgs.results || []).reverse().map((x) => {
+        const att = P(x.attachment, null);
+        return {
+          id: x.id, authorId: x.author_id, text: x.text || '', at: x.created_at,
+          // вложения не отдаём целиком (base64), только тип и имя
+          attachment: att ? { kind: att.kind || att.type || 'file', name: att.name || '' } : null
+        };
+      })
+    }, 200, origin);
   }
 
   /* управление доступом (просмотр логина, сброс пароля, одноразовый код) внутри организации — строго для админа организации */
@@ -3257,6 +3533,11 @@ async function api(request, env, url, origin) {
     }
 
     await audit(env, me.id, 'org.slot.create', id, title.trim());
+    // галочка «Уведомить ученика»: push на его устройства
+    if (body.notify && sid) {
+      await pushToUser(env, sid, { title: 'Ментор добавил в роадмап: ' + title.trim().slice(0, 80),
+        body: 'Дата — ' + date.slice(0, 10) + (importance === 'high' ? ' · высокий приоритет' : ''), url: './#/roadmap' });
+    }
     return json({ ok: true, id }, 201, origin);
   }
 
@@ -3296,6 +3577,10 @@ async function api(request, env, url, origin) {
           body.notify == null ? (row.notify || 0) : (body.notify ? 1 : 0),
           row.id).run();
       await audit(env, me.id, 'org.slot.update', row.id, date.slice(0, 10));
+      if (body.notify && row.student_id && body.done == null) {
+        await pushToUser(env, row.student_id, { title: 'Ментор изменил событие: ' + String(body.title != null ? body.title : row.title).slice(0, 80),
+          body: 'Дата — ' + date.slice(0, 10), url: './#/roadmap' });
+      }
       return json({ ok: true }, 200, origin);
     }
 
@@ -3395,16 +3680,33 @@ async function api(request, env, url, origin) {
   }
 
   /* статус ученика: по плану / отстаёт / в зоне риска */
+  /* Аудит 2.4: формула статуса.
+     - нет ни одного события → 'empty' («Нет событий»), а не «по плану»;
+     - просрочка = событие не отмечено «Сделано», а его дата (или конец курса) прошла.
+       Учитываем только просрочки за последние 30 дней: более старые — забытые хвосты, а не текущий риск;
+     - 'risk': ≥2 просроченных High, или одно High просрочено больше чем на 7 дней;
+     - 'lag': есть любая другая просрочка;
+     - иначе 'plan'. */
+  const RISK_WINDOW_DAYS = 30;
+  const RISK_HIGH_LATE_DAYS = 7;
   function studentStatus(slots) {
-    const todayStr = nowISO().slice(0, 10);
-    const open = slots.filter((s) => !s.done);
-    const overdue = open.filter((s) => String(s.end_date || s.date || '').slice(0, 10) < todayStr);
-    if (!overdue.length) return { status: 'plan', overdue: 0, worst: '' };
-    const worst = overdue.reduce((a, b) => (String(a.end_date || a.date) < String(b.end_date || b.date) ? a : b));
-    const days = Math.max(1, Math.round((Date.parse(todayStr + 'T00:00:00Z') - Date.parse(String(worst.end_date || worst.date).slice(0, 10) + 'T00:00:00Z')) / 864e5));
-    const heavy = overdue.some((s) => s.importance === 'high' || s.kind === 'milestone');
-    return { status: (heavy || days > 14) ? 'risk' : 'lag', overdue: overdue.length, worst: worst.title, days };
+    if (!slots.length) return { status: 'empty', overdue: 0, worst: '', days: 0 };
+    const todayMs = Date.parse(nowISO().slice(0, 10) + 'T00:00:00Z');
+    const lateDays = (s) => Math.round((todayMs - Date.parse(String(s.end_date || s.date || '').slice(0, 10) + 'T00:00:00Z')) / 864e5);
+    const isHigh = (s) => s.importance === 'high' || s.kind === 'milestone';
+    const overdue = slots.filter((s) => {
+      if (s.done) return false;
+      const d = lateDays(s);
+      return d >= 1 && d <= RISK_WINDOW_DAYS;
+    });
+    if (!overdue.length) return { status: 'plan', overdue: 0, worst: '', days: 0 };
+    const worst = overdue.reduce((a, b) => (lateDays(a) >= lateDays(b) ? a : b));
+    const days = lateDays(worst);
+    const high = overdue.filter(isHigh);
+    const risk = high.length >= 2 || high.some((s) => lateDays(s) > RISK_HIGH_LATE_DAYS);
+    return { status: risk ? 'risk' : 'lag', overdue: overdue.length, worst: worst.title, days };
   }
+  const isTrouble = (status) => status === 'risk' || status === 'lag';
 
   function cardOf(row) {
     return {
@@ -3567,16 +3869,16 @@ async function api(request, env, url, origin) {
     const uMap = {};
     rows.forEach((u) => { uMap[u.id] = u; });
     const mappedCallSlots = (callSlotRows.results || []).map((cs) => mapCallSlot(cs, uMap));
-    const mentors = rows.filter((u) => u.role === 'org' || u.org_role === 'mentor').map((u) => withOrgLogin(adminUser(toUser(u))));
+    // аудит 2.7: менторы — только org_role mentor. Главный админ в список менторов не попадает,
+    // а «висячий» mentorId (ментора нет в организации или он не ментор) считается «без ментора».
+    const mentors = rows.filter((u) => u.org_role === 'mentor').map((u) => withOrgLogin(adminUser(toUser(u))));
+    const mentorIds = new Set(mentors.map((m) => m.id));
     const students = rows.filter((u) => u.role === 'student' && u.org_role !== 'mentor');
 
     const slotsBy = {};
     (slots.results || []).forEach((s) => { (slotsBy[s.student_id] = slotsBy[s.student_id] || []).push(s); });
-
-    (cards.results || []).forEach((c) => {
-      if (!c.mentor_id || mentors.some((m) => m.id === c.mentor_id)) return;
-      const u = rows.find((x) => x.id === c.mentor_id);
-      if (u) mentors.push(withOrgLogin(adminUser(toUser(u))));
+    Object.keys(cardMap).forEach((k) => {
+      if (cardMap[k].mentor_id && !mentorIds.has(cardMap[k].mentor_id)) cardMap[k] = Object.assign({}, cardMap[k], { mentor_id: null });
     });
 
     const fullList = students.map((u) => {
@@ -3603,6 +3905,22 @@ async function api(request, env, url, origin) {
         goal: card.goal || '', grade: card.grade || u.grade || ''
       }));
     });
+
+    // аудит 2.7: созвоны, которые ментор поставил прямо в роадмап ученика (не через слоты Календаря),
+    // показываем в Календаре рядом с бронями
+    const linkedSlotIds = new Set((callSlotRows.results || []).map((cs) => cs.org_slot_id).filter(Boolean));
+    const studentById = {}; fullList.forEach((s) => { studentById[s.id] = s; });
+    const roadmapCalls = (slots.results || [])
+      .filter((s) => !s.done && studentById[s.student_id] && !linkedSlotIds.has(s.id)
+        && (s.kind === 'call' || /созвон/i.test(s.title || '')) && String(s.date) >= nowISO().slice(0, 10))
+      .filter((s) => !isMentor() || studentById[s.student_id].mentorId === me.id)
+      .map((s) => ({
+        id: s.id, title: s.title, date: String(s.date).slice(0, 10), time: s.slot_time || '', link: s.link || '',
+        importance: s.importance || 'middle', studentId: s.student_id, studentName: studentById[s.student_id].name || '',
+        mentorName: studentById[s.student_id].mentorName || ''
+      }))
+      .sort((a, b) => String(a.date + a.time).localeCompare(String(b.date + b.time)))
+      .slice(0, 100);
 
     /* МЕНТОР: видит строго ТОЛЬКО свою группу учеников и ближайшие созвоны — никаких чужих менторов, шаблонов и статистики! */
     if (isMentor()) {
@@ -3638,10 +3956,19 @@ async function api(request, env, url, origin) {
         mentorStats: [],
         students: myList,
         myCalls,
+        roadmapCalls,
         callSlots: mappedCallSlots,
         templates: [],
         tagGroups: [],
-        kpi: null
+        kpi: {
+          students: myList.length,
+          onPlan: myList.filter((s) => s.status === 'plan').length,
+          onPlanPct: myList.length ? Math.round((myList.filter((s) => s.status === 'plan').length / myList.length) * 100) : 0,
+          lag: myList.filter((s) => s.status === 'lag').length,
+          risk: myList.filter((s) => s.status === 'risk').length,
+          empty: myList.filter((s) => s.status === 'empty').length,
+          mentors: 0
+        }
       }, 200, origin);
     }
 
@@ -3649,6 +3976,7 @@ async function api(request, env, url, origin) {
     const byPlan = fullList.filter((s) => s.status === 'plan').length;
     const lag = fullList.filter((s) => s.status === 'lag').length;
     const risk = fullList.filter((s) => s.status === 'risk').length;
+    const empty = fullList.filter((s) => s.status === 'empty').length;
 
     const mentorStats = mentors.map((m) => {
       const mine = fullList.filter((s) => s.mentorId === m.id);
@@ -3661,7 +3989,10 @@ async function api(request, env, url, origin) {
         createdAt: m.createdAt || '',
         tags: (cardMap[m.id] ? cardOf(cardMap[m.id]).tags : (m.tags || [])),
         students: mine.length, onPlan: mine.length ? Math.round((ok / mine.length) * 100) : 0,
-        risk: mine.filter((s) => s.status !== 'plan').length, updated: 'сегодня'
+        risk: mine.filter((s) => isTrouble(s.status)).length,
+        lag: mine.filter((s) => s.status === 'lag').length,
+        empty: mine.filter((s) => s.status === 'empty').length,
+        updated: 'сегодня'
       };
     });
 
@@ -3671,12 +4002,13 @@ async function api(request, env, url, origin) {
       org: toOrg(Object.assign({}, org, { manager_name: (mentors.find((m) => m.id === org.manager_id) || {}).name || '' })),
       mentors, mentorStats, students: fullList,
       callSlots: mappedCallSlots,
+      roadmapCalls,
       templates: (templates.results || []).map((t) => ({
         id: t.id, title: t.title, tags: P2(t.tags, []), grade: t.grade || '', items: P2(t.items, []),
         assigned: fullList.filter((s) => (cardMap[s.id] || {}).template_id === t.id).length, createdAt: t.created_at
       })),
       tagGroups: (tagGroups.results || []).map((t) => ({ id: t.id, title: t.title, tags: P2(t.tags, []) })),
-      kpi: { students: total, onPlan: byPlan, onPlanPct: total ? Math.round((byPlan / total) * 100) : 0, lag, risk, mentors: mentors.length }
+      kpi: { students: total, onPlan: byPlan, onPlanPct: total ? Math.round((byPlan / total) * 100) : 0, lag, risk, empty, mentors: mentors.length }
     }, 200, origin);
   }
 
@@ -3700,6 +4032,31 @@ async function api(request, env, url, origin) {
         ? db.prepare('select login from user_logins where user_id=? order by created_at limit 1').bind(id).first()
         : Promise.resolve(null)
     ]);
+
+    // аудит 2.3: команды ученика (групповые чаты) и их роадмапы — только чтение для ментора
+    const teamChats = await db.prepare(
+      `select c.id, c.title from chats c
+         join chat_members cm on cm.chat_id=c.id and cm.user_id=?
+        where coalesce(c.kind,'group')!='direct'
+          and exists (select 1 from plan_items p where p.chat_id=c.id)
+        order by c.last_at desc limit 20`
+    ).bind(id).all();
+    const teamList = teamChats.results || [];
+    const [teamItems, teamMembers] = teamList.length
+      ? await Promise.all([
+          db.prepare(`select * from plan_items where chat_id in (${teamList.map(() => '?').join(',')}) order by start_at limit 400`)
+            .bind(...teamList.map((t) => t.id)).all(),
+          db.prepare(`select cm.chat_id, u.name from chat_members cm join users u on u.id=cm.user_id
+                       where cm.chat_id in (${teamList.map(() => '?').join(',')})`)
+            .bind(...teamList.map((t) => t.id)).all()
+        ])
+      : [{ results: [] }, { results: [] }];
+    const teams = teamList.map((t) => ({
+      chatId: t.id,
+      title: t.title || 'Команда',
+      members: (teamMembers.results || []).filter((x) => x.chat_id === t.id).map((x) => x.name),
+      items: (teamItems.results || []).filter((p) => p.chat_id === t.id).map(toPlan)
+    }));
 
     const st = studentStatus(slots.results || []);
     const pf = portfolio.results || [];
@@ -3733,6 +4090,7 @@ async function api(request, env, url, origin) {
         status: x.status || 'plan'
       })),
       plan: (plans.results || []).map(toPlan),
+      teams,
       reports: (reports.results || []).map((r) => ({
         id: r.id, period: r.period, comment: r.comment || '', createdAt: r.created_at, payload: P2(r.payload, null)
       }))
@@ -4226,7 +4584,7 @@ async function api(request, env, url, origin) {
       const mid = cardMap[s.id] ? cardOf(cardMap[s.id]).mentorId : null;
       if (!mid || !load[mid]) return;
       load[mid].students += 1;
-      if (studentStatus(slotsBy[s.id] || []).status !== 'plan') load[mid].risky += 1;
+      if (isTrouble(studentStatus(slotsBy[s.id] || []).status)) load[mid].risky += 1;
     });
     const arr = Object.values(load);
     const avg = arr.length ? arr.reduce((a, b) => a + b.students, 0) / arr.length : 0;
@@ -4242,7 +4600,7 @@ async function api(request, env, url, origin) {
       // переводим учеников со статусом не «по плану», начиная с самых проблемных
       const pool = students.filter((s) => (cardMap[s.id] ? cardOf(cardMap[s.id]).mentorId : null) === h.id)
         .map((s) => ({ id: s.id, name: s.name, status: studentStatus(slotsBy[s.id] || []).status }))
-        .filter((s) => s.status !== 'plan');
+        .filter((s) => isTrouble(s.status));
       const move = pool.slice(0, Math.max(1, Math.floor((plan[h.id] - plan[target.id]) / 2)));
       if (move.length) {
         suggestions.push({
@@ -4418,7 +4776,7 @@ async function api(request, env, url, origin) {
        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).bind(id, str(body.name, 120) || 'Без имени', login.includes('@') ? login : null,
       await hashPassword(password, salt), salt, role, orgId, orgRole, str(body.grade, 40),
-      str(body.school, 120) || (orgRow ? orgRow.name : 'Школа №1520'), (orgRow && orgRow.city) || 'Москва', 'sky',
+      str(body.school, 120) || (orgRow ? orgRow.name : ''), (orgRow && orgRow.city) || '', 'sky',
       JSON.stringify(initAdminTags), initAdminNote || null, nowISO()).run();
     await db.prepare('insert into user_logins (login,user_id,created_at) values (?,?,?)')
       .bind(login, id, nowISO()).run();
@@ -4650,6 +5008,72 @@ async function api(request, env, url, origin) {
     if (target.role === 'root' && me.role !== 'root') return json({ ok: false, error: 'Недостаточно прав' }, 403, origin);
     const res = await db.prepare('delete from sessions where user_id=?').bind(m[1]).run();
     return json({ ok: true, removed: res.meta ? res.meta.changes : 0 }, 200, origin);
+  }
+
+  /* ── аудит, волна 3: жалобы ── */
+  if (path === '/reports' && method === 'POST') {
+    if (!me) return notAuth();
+    const kind = ['post', 'comment', 'message'].includes(body.kind) ? body.kind : '';
+    const targetId = str(body.targetId, 80);
+    if (!kind || !targetId) return json({ ok: false, error: 'Не указано, на что жалоба' }, 400, origin);
+    let target = null; let chatId = null; let postId = null;
+    if (kind === 'post') {
+      target = await db.prepare('select id, author_id, text from posts where id=?').bind(targetId).first();
+      postId = targetId;
+    } else if (kind === 'comment') {
+      target = await db.prepare('select id, author_id, text, post_id from post_comments where id=?').bind(targetId).first();
+      postId = target ? target.post_id : null;
+    } else {
+      target = await db.prepare('select id, author_id, text, chat_id from messages where id=?').bind(targetId).first();
+      chatId = target ? target.chat_id : null;
+      // пожаловаться на сообщение может только участник этого чата
+      const mem = target ? await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(chatId, me.id).first() : null;
+      if (!mem) target = null;
+    }
+    if (!target) return json({ ok: false, error: 'Не найдено' }, 404, origin);
+    if (target.author_id === me.id) return json({ ok: false, error: 'На своё нельзя пожаловаться' }, 400, origin);
+    const dup = await db.prepare("select id from content_reports where kind=? and target_id=? and reporter_id=? and status='open'")
+      .bind(kind, targetId, me.id).first();
+    if (dup) return json({ ok: true, id: dup.id, duplicate: true }, 200, origin);
+    const id = uid('rep');
+    await db.prepare(
+      `insert into content_reports (id,kind,target_id,chat_id,post_id,reporter_id,author_id,reason,excerpt,status,created_at)
+       values (?,?,?,?,?,?,?,?,?,'open',?)`
+    ).bind(id, kind, targetId, chatId, postId, me.id, target.author_id, str(body.reason, 300),
+      // модератор не читает чаты, поэтому сохраняем сам текст, на который пожаловались
+      String(target.text || '').slice(0, 600), nowISO()).run();
+    await audit(env, me.id, 'report.create', targetId, kind);
+    return json({ ok: true, id }, 201, origin);
+  }
+  if (path === '/admin/reports' && method === 'GET') {
+    const g = notAdmin(); if (g) return g;
+    const rows = await db.prepare(
+      `select r.*, a.name as author_name, p.name as reporter_name from content_reports r
+         left join users a on a.id=r.author_id left join users p on p.id=r.reporter_id
+        order by case when r.status='open' then 0 else 1 end, r.created_at desc limit 200`
+    ).all();
+    return json({ ok: true, reports: (rows.results || []).map((r) => ({
+      id: r.id, kind: r.kind, targetId: r.target_id, postId: r.post_id || '', chatId: r.chat_id || '',
+      authorId: r.author_id, authorName: r.author_name || '', reporterName: r.reporter_name || '',
+      reason: r.reason || '', excerpt: r.excerpt || '', status: r.status, createdAt: r.created_at
+    })) }, 200, origin);
+  }
+  m = path.match(/^\/admin\/reports\/([^/]+)$/);
+  if (m && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const r = await db.prepare('select * from content_reports where id=?').bind(m[1]).first();
+    if (!r) return json({ ok: false, error: 'Жалоба не найдена' }, 404, origin);
+    const action = body.action === 'remove' ? 'remove' : 'dismiss';
+    if (action === 'remove') {
+      if (r.kind === 'post') await db.prepare("update posts set status='removed' where id=?").bind(r.target_id).run();
+      else if (r.kind === 'comment') await db.prepare('delete from post_comments where id=?').bind(r.target_id).run();
+      else await db.prepare('delete from messages where id=?').bind(r.target_id).run();
+    }
+    // все открытые жалобы на тот же объект закрываем одним решением
+    await db.prepare("update content_reports set status=?, resolved_by=?, resolved_at=? where kind=? and target_id=? and status='open'")
+      .bind(action === 'remove' ? 'removed' : 'dismissed', me.id, nowISO(), r.kind, r.target_id).run();
+    await audit(env, me.id, 'report.' + action, r.target_id, r.kind);
+    return json({ ok: true }, 200, origin);
   }
 
   /* ── модерация ── */
@@ -6004,10 +6428,9 @@ export default {
       try {
         return await api(request, env, url, origin);
       } catch (e) {
-        return json({
-          ok: false, error: String(e.message || e),
-          stack: String(e.stack || '').split('\n').slice(0, 4)
-        }, 500, origin);
+        // стек — только в логи воркера, клиенту не отдаём (раскрывает внутренности)
+        console.error('api error', e && e.stack ? e.stack : e);
+        return json({ ok: false, error: String(e.message || e) }, 500, origin);
       }
     }
 

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-<title>Student Hub — возможности, команды и план для школьников</title>
-<meta name="description" content="Student Hub — приложение для школьников: олимпиады, курсы, стажировки, поиск команды и личный роадмап. Устанавливается на главный экран без магазина приложений.">
+<title>kk. — возможности, команды и план для школьников</title>
+<meta name="description" content="kk. — приложение для школьников: олимпиады, курсы, стажировки, поиск команды и личный роадмап. Устанавливается на главный экран без магазина приложений.">
 
 <!-- PWA -->
 <link rel="manifest" href="./manifest.webmanifest">
@@ -12,10 +12,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Student Hub">
+<meta name="apple-mobile-web-app-title" content="kk.">
 
 <!-- соцсети -->
-<meta property="og:title" content="Student Hub">
+<meta property="og:title" content="kk.">
 <meta property="og:description" content="Возможности, команды и личный план — в одном приложении для школы.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="./icons/icon-512.png">
@@ -7531,6 +7531,7 @@ html[data-theme='dark'] .kk-srch { background: #1C202E; color: #F2F4F8; }
 .kk-tag--gn { background: #D9F2C4; color: #14161F; }
 .kk-tag--y  { background: #FFF0B8; color: #14161F; }
 .kk-tag--r  { background: #FFD3CC; color: #14161F; }
+.kk-tag--gr { background: #EDEEF1; color: #5B6070; }
 .kk-tag--b  { background: #D6E6FF; color: #14161F; }
 .kk-tag--p  { background: #E7DDFB; color: #14161F; }
 .kk-tag--high   { background: #FF8F80; color: #14161F; }
@@ -8769,6 +8770,15 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   }
 }
 
+/* аудит, волна 3: дашборд без горизонтального скролла, ~800 px, имя в сайдбаре целиком */
+.kk-tbl.kk-tbl--fit { min-width: 0; }
+.kk-tbl.kk-tbl--fit td b { overflow-wrap: anywhere; }
+@media (max-width: 1280px) { .kk-tbl--fit .kk-col-opt { display: none; } }
+.kk-me-pill__info b { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (max-width: 899px) {
+  .kk-sidenav { flex-wrap: wrap; overflow-x: visible; }
+}
+
 </style>
 </head>
 <body>
@@ -8786,7 +8796,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
 <noscript>
   <div style="padding:40px 24px;text-align:center;font-family:-apple-system,sans-serif">
-    <h1 style="font-size:22px">Student Hub</h1>
+    <h1 style="font-size:22px">kk.</h1>
     <p style="color:#6b7280">Для работы приложения включи JavaScript.</p>
   </div>
 </noscript>
@@ -9333,6 +9343,9 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       const q = after ? '?after=' + encodeURIComponent(after) : '';
       return this.request('GET', '/api/chats/' + chatId + '/messages' + q);
     },
+    chatMessagesBefore(chatId, before, limit) {
+      return this.request('GET', '/api/chats/' + chatId + '/messages?before=' + encodeURIComponent(before) + '&limit=' + (limit || 100));
+    },
     directChat(userId) {
       return this.request('POST', '/api/chats/direct', { userId });
     },
@@ -9507,6 +9520,12 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
     orgCancelCallBooking(id, orgId) {
       return this.request('POST', '/api/org/call-slots/' + encodeURIComponent(id) + '/cancel' + (orgId ? '?org=' + encodeURIComponent(orgId) : ''), {});
+    },
+    orgChats(orgId) {
+      return this.request('GET', '/api/org/chats' + (orgId ? '?org=' + encodeURIComponent(orgId) : ''));
+    },
+    orgChat(id, orgId) {
+      return this.request('GET', '/api/org/chats/' + encodeURIComponent(id) + (orgId ? '?org=' + encodeURIComponent(orgId) : ''));
     },
     orgDeleteCallSlot(id, orgId) {
       return this.request('DELETE', '/api/org/call-slots/' + encodeURIComponent(id) + (orgId ? '?org=' + encodeURIComponent(orgId) : ''));
@@ -9825,8 +9844,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       }
       const user = {
         id: uid('u'), name: String(name).trim(), email: key, password,
-        role: 'student', grade: grade || '', school: school || 'Школа №1520',
-        city: 'Москва', color: 'mint', skills: [], interests: [], rating: 10
+        role: 'student', grade: grade || '', school: school || '',
+        city: '', color: 'mint', skills: [], interests: [], rating: 10
       };
       state.users.push(user);
       state.session.userId = user.id;
@@ -11260,6 +11279,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
 
     /* ── подбор: насколько событие подходит ученику ── */
+    /* аудит, волна 3: без навыков и интересов процент — случайное число из хеша,
+       поэтому его не показываем, а предлагаем заполнить профиль */
+    hasProfile(user) { return !!user && ai.profileTags(user).length > 0; },
+
     matchPercent(event, user) {
       const tags = ai.profileTags(user);
       // без профиля (или с пустыми тегами) скоринг разводим по хешу + классу
@@ -11479,6 +11502,23 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   let query = '';
   let freeOnly = false;
 
+  /* аудит, волна 3: события с прошедшим дедлайном — в конец списка; дубли (одинаковое
+     название и организатор) — один раз */
+  function isPast(ev) {
+    const d = String(ev.deadlineDate || ev.deadline || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < new Date().toISOString().slice(0, 10);
+  }
+  function tidy(list) {
+    const seen = new Set();
+    const uniq = list.filter(({ ev }) => {
+      const k = String(ev.title || '').trim().toLowerCase() + '|' + String(ev.organizer || '').trim().toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    return uniq.filter((x) => !isPast(x.ev)).concat(uniq.filter((x) => isPast(x.ev)));
+  }
+
   function filteredEvents() {
     const user = store.currentUser;
     let list = store.events();
@@ -11489,6 +11529,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     else list.sort((a, b) => b.match - a.match);
 
     if (freeOnly) list = list.filter(({ ev }) => ev.isFree !== false);
+    list = tidy(list);
 
     if (query.trim()) {
       const q = query.trim().toLowerCase();
@@ -11670,7 +11711,9 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<span class="eh-pill eh-pill--' + pillTone + '">' + e(cat.label) + '</span>' +
             '<span class="eh-pill eh-pill--glass">' + (ev.isFree !== false ? 'Бесплатно' : 'Платно') + '</span>' +
             '<span class="spacer"></span>' +
-            '<span class="eh-match">' + icon('sparkles', 11) + ' ' + match + '% match</span>' +
+            (ai.hasProfile(store.currentUser)
+              ? '<span class="eh-match">' + icon('sparkles', 11) + ' ' + match + '% match</span>'
+              : '') +
           '</div>' +
           '<div class="eh-bottom">' +
             '<div class="eh-info">' +
@@ -11707,7 +11750,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         '<span class="rank-badge' + (i < 3 ? ' rank-badge--top' : '') + '">' + (i + 1) + '</span>' +
         '<div class="grow">' +
           '<div class="ellipsis" style="font-weight:650;font-size:14px">' + e(ev.title) + '</div>' +
-          '<div class="small muted ellipsis">' + e(cat.label) + ' · ' + (ev.views || 0) + ' просмотров</div>' +
+          '<div class="small muted ellipsis">' + e(cat.label) + ' · ' + (ev.views || 0) + ' ' + ui.plural(ev.views || 0, 'просмотр', 'просмотра', 'просмотров') + '</div>' +
         '</div>' +
         '<span class="muted">' + icon('chevronRight', 18) + '</span>' +
       '</div>'
@@ -11720,7 +11763,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       '<div class="install-banner" style="margin-bottom:18px">' +
         '<span class="install-banner__icon">' + icon('install', 21) + '</span>' +
         '<div class="grow" style="min-width:0">' +
-          '<div style="font-size:13.5px;font-weight:750">Добавь Student Hub на главный экран</div>' +
+          '<div style="font-size:13.5px;font-weight:750">Добавь kk. на главный экран</div>' +
           '<div style="font-size:11.5px;opacity:.82">Три шага — и приложение как обычное</div>' +
         '</div>' +
         '<button class="install-banner__btn" onclick="SH.app.go(\'#/install\')">Открыть</button>' +
@@ -11731,9 +11774,11 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   function html() {
     const user = store.currentUser;
     const list = filteredEvents();
-    const picked = list.slice(0, 3);
-    const popular = list.slice(0, 8);
-    const trending = list.slice().sort((a, b) => (b.ev.views) - (a.ev.views)).slice(0, 5);
+    const fresh = list.filter((x) => !isPast(x.ev));
+    const picked = fresh.slice(0, 3);
+    // «Популярно рядом» не повторяет «Подобрано для тебя»
+    const popular = fresh.slice(3, 11).length ? fresh.slice(3, 11) : fresh.slice(0, 8);
+    const trending = fresh.slice().sort((a, b) => (b.ev.views || 0) - (a.ev.views || 0)).slice(0, 5);
     const fadeCls = filterAnim ? 'pane-fade' : '';
     filterAnim = false;
 
@@ -11851,8 +11896,11 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         '<div style="padding:0 20px">' +
           '<div class="wrap mt-16" style="margin-bottom:10px">' +
             '<span class="tag tag--lav">' + e(cat.label) + '</span>' +
-            '<span class="match-badge" style="background:var(--primary-soft);color:var(--primary)">' +
-              icon('sparkles', 11) + ' ' + match + '% совпадение</span>' +
+            (ai.hasProfile(user)
+              ? '<span class="match-badge" style="background:var(--primary-soft);color:var(--primary)">' +
+                  icon('sparkles', 11) + ' ' + match + '% совпадение</span>'
+              : (user ? '<button class="match-badge" style="background:var(--primary-soft);color:var(--primary);border:0;cursor:pointer" onclick="SH.app.go(\'#/profile\');setTimeout(function(){SH.views.profile.editProfile()},60)">' +
+                  icon('sparkles', 11) + ' Укажи интересы — покажем совпадение</button>' : '')) +
             (ev.isFree ? '<span class="tag tag--mint">Бесплатно</span>' : '<span class="tag">Платно</span>') +
           '</div>' +
 
@@ -11861,14 +11909,16 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
           '<div class="ai-note" data-explain="' + ev.id + '">' + icon('sparkles') +
             '<div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>Почему это тебе:</b> ' +
-              '<span data-explain-text>' + e(ai.explain(ev, user)) + '</span></div>' +
+              '<span data-explain-text>' + e(ai.explain(ev, user)) + '</span>' +
+              // аудит 2.8: честно говорим, кто ответил — модель или локальный шаблон
+              '<div class="caption" data-explain-src style="margin-top:6px;opacity:.75">Быстрая подсказка по тегам · спрашиваю ИИ…</div></div>' +
           '</div>' +
 
           '<div class="card mt-16" style="padding:4px 16px">' +
             metaRow('calendar', dl.label, ui.shortDate(ev.deadlineDate) + ' — последний день подачи') +
             metaRow('wifi', ev.format, ev.location || 'Можно участвовать из дома') +
             metaRow('users', ev.eligibility || 'Все желающие', 'Кто может участвовать') +
-            metaRow('chart', (ev.views || 0) + ' просмотров', saved ? 'Сохранено в профиле' : 'Можно сохранить на будущее') +
+            metaRow('chart', (ev.views || 0) + ' ' + ui.plural(ev.views || 0, 'просмотр', 'просмотра', 'просмотров'), saved ? 'Сохранено в профиле' : 'Можно сохранить на будущее') +
           '</div>' +
 
           (ev.eventDates || ev.benefits || ev.priceDetails || ev.prestigeTier
@@ -11985,9 +12035,14 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           interests: ((me.interests && me.interests.length) ? me.interests : (ai.profileTags ? ai.profileTags(me) : [])).join(', ') || 'не указаны'
         }
       });
-      if (!text) return;
+      const src = document.querySelector('[data-explain="' + id + '"] [data-explain-src]');
+      if (!text) {
+        if (src) src.textContent = 'ИИ сейчас не ответил — это подсказка по шаблону, а не ответ модели';
+        return;
+      }
       const box = document.querySelector('[data-explain="' + id + '"] [data-explain-text]');
       if (box) box.textContent = text.trim().slice(0, 400);
+      if (src) src.textContent = 'Ответ ИИ';
     },
     addToRoadmap(id) {
       // событие из агрегатора встаёт в роадмап вехой на дату дедлайна
@@ -11996,7 +12051,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
     share(id) {
       const url = location.origin + location.pathname + '#/event/' + id;
-      if (navigator.share) navigator.share({ title: 'Student Hub', url }).catch(() => {});
+      if (navigator.share) navigator.share({ title: 'kk.', url }).catch(() => {});
       else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => ui.toast('Ссылка скопирована'));
       else ui.toast(url);
     }
@@ -12064,8 +12119,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   /* ── общий список событий ── */
   function all(mode) {
     const user = store.currentUser;
-    const list = store.events().map((ev) => ({ ev, match: ai.matchPercent(ev, user) }));
-    list.sort((a, b) => b.match - a.match);
+    const list = tidy(store.events().map((ev) => ({ ev, match: ai.matchPercent(ev, user) }))
+      .sort((a, b) => b.match - a.match));
     return (
       '<div class="screen">' +
         '<div class="screen-head">' +
@@ -12387,7 +12442,9 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           '<span class="spacer"></span>' +
           (p.authorId !== me.id
             ? '<button class="btn btn--soft btn--xs" onclick="SH.views.chats.openWith(\'' + e(p.authorId) + '\')">' +
-                icon('message', 14) + 'Автору</button>'
+                icon('message', 14) + 'Автору</button>' +
+              '<button class="icon-btn icon-btn--plain" aria-label="Пожаловаться" title="Пожаловаться" onclick="SH.views.access.reportSheet(\'post\',\'' + e(p.id) + '\')">' +
+                icon('flag', 18) + '</button>'
             : '') +
         '</div>' +
 
@@ -12645,6 +12702,11 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             icon: 'edit',
             label: 'Изменить',
             onClick: () => SH.views.community.editComment(postId, c.id)
+          } : null,
+          !own ? {
+            icon: 'flag',
+            label: 'Пожаловаться',
+            onClick: () => SH.views.access.reportSheet('comment', c.id)
           } : null,
           canDelete ? {
             icon: 'trash',
@@ -13447,16 +13509,17 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         const inlineColor = mk.stone
           ? ' style="--stone-bg:' + mk.stoneBg + ';--stone-fg:' + mk.stoneFg + '"'
           : '';
-        cells += '<button class="' + cls + '"' + inlineColor + ' onclick="SH.views.roadmap.openDay(\'' + key + '\')" ' +
-          'aria-label="' + dd + ' ' + MONTHS[m] + '">' + dd +
+        // аудит, волна 3: на годовом виде дни — не кнопки (13×19 px пальцем не попасть);
+        // тап по месяцу открывает экран месяца, день выбирается там
+        cells += '<span class="' + cls + '"' + inlineColor + '>' + dd +
           (mk.color ? '<i class="rcal__bar" style="background:' + mk.color + '"></i>' : '') +
           (mk.task ? '<i class="rcal__task" style="background:' + (mk.taskColor || '#4da3ff') + '"></i>' : '') +
-        '</button>';
+        '</span>';
       }
       return '<section class="rcal__m rcal__m--' + seasonOf(m) + (isNowMonth ? ' is-now' : '') + '" ' +
-          'data-m="' + y + '-' + pad(m + 1) + '">' +
-        '<button class="rcal__head" onclick="SH.views.roadmap.openMonth(' + y + ', ' + m + ')">' +
-          MON_NOM[m].toUpperCase() + '</button>' +
+          'data-m="' + y + '-' + pad(m + 1) + '" role="button" tabindex="0" style="cursor:pointer" ' +
+          'aria-label="Открыть ' + MON_NOM[m] + '" onclick="SH.views.roadmap.openMonth(' + y + ', ' + m + ')">' +
+        '<div class="rcal__head">' + MON_NOM[m].toUpperCase() + '</div>' +
         '<div class="rcal__wd">' + WD.map((w) => '<span>' + w[0] + '</span>').join('') + '</div>' +
         '<div class="rcal__grid">' + cells + '</div>' +
       '</section>';
@@ -13742,6 +13805,27 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     });
   }
 
+  // аудит 2.2/2.4: событие, которое назначил ментор. Ученик видит его в своём роадмапе
+  // и может отметить «Сделано»; менять и удалять его может только ментор.
+  const isMentorItem = (item) => !!item && (item.fromOrg || String(item.id).indexOf('orgslot_') === 0);
+  function mentorItemSheet(item) {
+    const d = new Date(item.startAt);
+    const left = daysTo(item.startAt);
+    ui.sheet({
+      title: item.title,
+      subtitle: dayLabel(d) + (item.endAt ? ' — ' + dayLabel(new Date(item.endAt)) : ''),
+      body:
+        '<div class="rm-fact">' + icon('person', 16) + '<span>Назначил ментор</span></div>' +
+        (item.note ? '<p class="body" style="margin:12px 0 16px;line-height:1.6">' + e(String(item.note).replace(/ · Сопровождение ментора$/, '').replace(/^Сопровождение ментора$/, '')) + '</p>' : '') +
+        '<div class="rm-fact">' + icon('calendar', 16) + '<span>' +
+          (item.done ? 'Отмечено как выполненное' : (left < 0 ? 'Дата прошла — отметьте, если уже сделали' : 'Осталось ' + left + ' ' + plural(left, 'день', 'дня', 'дней'))) +
+        '</span></div>' +
+        '<button class="btn ' + (item.done ? 'btn--soft' : 'btn--brand') + ' btn--block mt-16" onclick="SH.views.roadmap.toggleDone(\'' + item.id + '\')">' +
+          icon('check', 17) + (item.done ? 'Вернуть в план' : 'Сделано') + '</button>' +
+        '<p class="caption" style="margin-top:10px;text-align:center">Изменить или удалить это событие может только ментор</p>'
+    });
+  }
+
   function stoneSheet(item) {
     const d = new Date(item.startAt);
     const left = daysTo(item.startAt);
@@ -13846,7 +13930,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     /* создание и правка */
     addItem(presetKey) { addItemSheet(presetKey); },
     formItem,
-    editItem(id) { const it = store.planItem(id); if (it) formItem(it.kind, null, id); },
+    editItem(id) { const it = store.planItem(id); if (isMentorItem(it)) return mentorItemSheet(it); if (it) formItem(it.kind, null, id); },
 
     pickColor(btn) {
       btn.parentNode.querySelectorAll('.rm-color').forEach((b) => b.classList.remove('is-sel'));
@@ -13900,6 +13984,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
 
     removeItem(id) {
+      if (isMentorItem(store.planItem(id))) { ui.toast('Это событие назначил ментор — удалить его может только он'); return; }
       ui.confirmSheet('Удалить из роадмапа?', 'Пункт исчезнет со всех дней и из обоих режимов.', 'Удалить', () => {
         store.deletePlanItem(id);
         ui.toast('Удалено');
@@ -13910,6 +13995,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     openItem(id) {
       const item = store.planItem(id);
       if (!item) return;
+      if (isMentorItem(item)) return mentorItemSheet(item);
       if (item.kind === 'track') trackSheet(item);
       else if (item.kind === 'milestone') stoneSheet(item);
       else formItem('task', null, id);
@@ -14110,7 +14196,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
       store.replaceTasks(goal.id, plan);
       ui.closeSheet();
-      ui.toast(usedModel ? 'План от ИИ: ' + plan.length + ' шагов' : 'План из ' + plan.length + ' шагов готов');
+      // аудит 2.8: если модель не ответила, прямо говорим, что это типовой шаблон
+      ui.toast(usedModel ? 'План от ИИ: ' + plan.length + ' шагов' : 'ИИ не ответил — это типовой план-шаблон, не ответ модели');
       SH.app.render();
     }
   };
@@ -14594,6 +14681,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         pinnedBannerHtml(c) +
 
         '<div class="chat-scroll tg-scroll grow" data-chat-id="' + e(c.id) + '">' +
+          // аудит, волна 3: вместо обрезки на 150 — подгрузка более ранних сообщений
+          (c.messages.length >= 50 && c.hasOlder !== false && SH.api && SH.api.enabled()
+            ? '<div style="text-align:center;padding:8px 0 4px"><button class="btn btn--soft btn--xs" data-older-btn onclick="SH.views.chats.loadOlder(\'' + e(c.id) + '\')">Показать более ранние сообщения</button></div>'
+            : '') +
           (c.messages.length
             ? c.messages.map((m) => messageRow(c, m, me)).join('')
             : '<div class="tg-empty-pill">Пока нет сообщений — напишите или отправьте мем-стикер 👋</div>') +
@@ -15748,6 +15839,30 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
 
     /* ── Плавающее контекстное меню сообщения в стиле Telegram (image-27) ── */
+    async loadOlder(chatId) {
+      const c = store.chat(chatId);
+      if (!c || !c.messages || !c.messages.length) return;
+      const btn = document.querySelector('[data-older-btn]');
+      if (btn) { btn.disabled = true; btn.textContent = 'Загружаю…'; }
+      const box = document.querySelector('.chat-scroll');
+      const oldH = box ? box.scrollHeight : 0;
+      const oldTop = box ? box.scrollTop : 0;
+      try {
+        const res = await SH.api.chatMessagesBefore(chatId, c.messages[0].at, 100);
+        const list = (res && res.messages) || [];
+        if (list.length < 100) c.hasOlder = false;
+        store.mergeMessages(chatId, list);
+        SH.app.render();
+        // держим на месте то сообщение, которое пользователь читал
+        const box2 = document.querySelector('.chat-scroll');
+        if (box2) box2.scrollTop = box2.scrollHeight - oldH + oldTop;
+        if (!list.length) ui.toast('Это начало переписки');
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Показать более ранние сообщения'; }
+        ui.toast('Не удалось загрузить: ' + err.message);
+      }
+    },
+
     openMsgMenu(chatId, messageId, surfaceEl) {
       const c = store.chat(chatId);
       const m = c && (c.messages || []).find((x) => x.id === messageId);
@@ -15809,6 +15924,11 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           label: 'Переслать',
           onClick: () => SH.views.chats.forwardMsgPrompt(chatId, m.id)
         },
+        !own ? {
+          icon: 'flag',
+          label: 'Пожаловаться',
+          onClick: () => SH.views.access.reportSheet('message', m.id)
+        } : null,
         canDelete ? {
           icon: 'trash',
           label: 'Удалить',
@@ -16463,7 +16583,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         '<section class="pf-open-sec">' +
           '<div class="pf-sec-head">' +
             '<div>' +
-              '<h3 class="pf-sec-title">' + icon('trophy', 17) + 'Honors</h3>' +
+              '<h3 class="pf-sec-title">' + icon('trophy', 17) + 'Награды и достижения</h3>' +
               '<div class="small muted">Олимпиады, награды и достижения</div>' +
             '</div>' +
             (editable
@@ -16505,7 +16625,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         '<section class="pf-open-sec">' +
           '<div class="pf-sec-head">' +
             '<div>' +
-              '<h3 class="pf-sec-title">' + icon('sparkles', 17) + 'Extracurricular Activities</h3>' +
+              '<h3 class="pf-sec-title">' + icon('sparkles', 17) + 'Внеучебная активность</h3>' +
               '<div class="small muted">Проекты, клубы, волонтёрство, лидерство</div>' +
             '</div>' +
             (editable
@@ -16598,7 +16718,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       return (
         '<div class="screen">' +
           '<div class="screen-head"><h1 class="screen-title">Профиль</h1></div>' +
-          ui.empty('person', 'Соберите свой профиль', 'GPA, экзамены, Honors, Extracurriculars и навыки — всё в одном месте.',
+          ui.empty('person', 'Соберите свой профиль', 'GPA, экзамены, награды, внеучебная активность и навыки — всё в одном месте.',
             '<button class="btn btn--brand" onclick="SH.app.go(\'#/auth\')">Войти или зарегистрироваться</button>') +
         '</div>'
       );
@@ -16622,6 +16742,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
               '</button>' +
               '<button class="icon-btn icon-btn--plain" onclick="SH.views.profile.settings()" aria-label="Настройки" title="Настройки">' +
                 icon('settings', 20) +
+              '</button>' +
+              // аудит, волна 3: выход на виду, как в дашборде (раньше был только внизу настроек)
+              '<button class="icon-btn icon-btn--plain" onclick="SH.views.profile.logout()" aria-label="Выйти из аккаунта" title="Выйти">' +
+                icon('logout', 20) +
               '</button>' +
             '</div>' +
           '</div>' +
@@ -16725,6 +16849,12 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
                   ? 'Панель включена постоянно — нажмите, чтобы скрыть'
                   : 'Панель скрыта — нажмите, чтобы показать',
                 'SH.toggleDiag()', '', 'sky') +
+              // аудит 2.5: ученик сам подключается к агентству по коду
+              (u.role === 'student' && u.orgRole !== 'mentor'
+                ? row('users', u.orgId ? 'Моя организация' : 'Код приглашения',
+                    u.orgId ? ((store.myOrg() && store.myOrg().name) || 'Вы подключены к агентству') : 'Подключиться к агентству или ментору',
+                    u.orgId ? "SH.app.go('#/roadmap')" : 'SH.views.access.enterCodeSheet()', '', 'mint')
+                : '') +
               ((u.role === 'admin' || u.role === 'root')
                 ? row('shield', 'Админ-панель', 'События, пользователи, модерация', "SH.app.go('#/admin')", 'pf-pastel-pill--lav', 'lav')
                 : '') +
@@ -17097,7 +17227,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       pendingCert = cur && cur.certData ? { name: cur.certName, dataUrl: cur.certData } : null;
 
       ui.sheet({
-        title: cur ? (isHonor ? 'Изменить Honor' : 'Изменить Activity') : (isHonor ? 'Добавить Honor' : 'Добавить Extracurricular Activity'),
+        title: cur ? (isHonor ? 'Изменить награду' : 'Изменить активность') : (isHonor ? 'Добавить награду' : 'Добавить внеучебную активность'),
         subtitle: isHonor ? 'Олимпиада, конкурс, премия или грант' : 'Клуб, проект, исследование, волонтёрство или спорт',
         body:
           (isHonor
@@ -17491,7 +17621,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           '</div>' +
           (res.previewCode
             ? '<button type="button" class="pw-mail-preview" onclick="SH.views.profile.fillDemoCode(\'' + e(res.previewCode) + '\')">' +
-                '<div class="small muted">✉️ Входящее письмо · Student Hub</div>' +
+                '<div class="small muted">✉️ Входящее письмо · kk.</div>' +
                 '<div style="font-size:14px;margin-top:2px">Ваш код подтверждения: <b style="letter-spacing:2px;font-size:16px">' + e(res.previewCode) + '</b> <span class="pf-inline-act">(вставить)</span></div>' +
               '</button>'
             : '') +
@@ -17692,7 +17822,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       '<div class="screen auth-screen">' +
         '<div class="auth-hero">' +
           SH.logoMark(66) +
-          '<h1 style="font-size:26px;letter-spacing:-0.8px;margin:16px 0 6px">Student Hub</h1>' +
+          '<h1 style="font-size:26px;letter-spacing:-0.8px;margin:16px 0 6px">kk.</h1>' +
           '<p class="muted" style="margin:0;font-size:14px;max-width:310px;line-height:1.5">' +
             'Возможности, команды и личный план — в одном приложении для школы.</p>' +
         '</div>' +
@@ -17787,7 +17917,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
   /* локальный кэш админских данных */
   const cache = {
-    users: [], aiKeys: [], audit: [], moderation: [], prompts: [], orgs: [], loaded: {},
+    users: [], aiKeys: [], audit: [], moderation: [], reports: [], prompts: [], orgs: [], loaded: {},
     auditTotal: 0, auditError: '', aiKeysError: '', auditLoading: false, aiKeysLoading: false,
     authLost: false
   };
@@ -17865,7 +17995,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     return (
       '<aside class="admin-nav">' +
         '<div class="admin__brand">' + SH.logoMark(30) +
-          '<div><b style="font-size:14px">Student Hub</b>' +
+          '<div><b style="font-size:14px">kk.</b>' +
           '<div class="small muted" style="font-size:11px">' +
             (isRoot() ? 'Владелец' : 'Администратор') + '</div></div>' +
         '</div>' +
@@ -18322,9 +18452,31 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     const flagged = posts.filter((p) => p.status !== 'published');
     const published = posts.filter((p) => p.status === 'published');
 
+    const reports = (cache.reports || []);
+    const openReports = reports.filter((r) => r.status === 'open');
+    const KIND = { post: 'пост', comment: 'комментарий', message: 'личное сообщение' };
     return pageHead('Модерация', 'Жалобы и старые обращения',
       '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.cleanup()">' + icon('trash', 15) + 'Удалить старые</button>') +
       searchBox('Поиск по тексту') +
+      // аудит, волна 3: жалобы пользователей на посты, комментарии и сообщения
+      '<div class="panel panel--flush" style="margin-bottom:14px">' +
+        '<div class="panel__head"><b style="font-size:14px">Жалобы пользователей</b>' +
+          '<span class="tag tag--blush" style="margin-left:auto">' + openReports.length + '</span></div>' +
+        (openReports.length ? openReports.map((r) =>
+          '<div class="rowline" style="align-items:flex-start">' +
+            '<div class="grow" style="min-width:0">' +
+              '<div class="small"><b>' + e(KIND[r.kind] || r.kind) + '</b> · автор ' + e(r.authorName || '—') +
+                ' · пожаловался(ась) ' + e(r.reporterName || '—') + ' · ' + e(ui.relTime(r.createdAt)) + '</div>' +
+              '<div style="font-size:13.5px;line-height:1.45;margin-top:2px;white-space:pre-wrap">' + e(r.excerpt || '(без текста)') + '</div>' +
+              (r.reason ? '<div class="small muted" style="margin-top:2px">Причина: ' + e(r.reason) + '</div>' : '') +
+            '</div>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+              '<button class="btn btn--soft btn--xs" onclick="SH.views.admin.resolveReport(\'' + e(r.id) + '\',\'dismiss\')">' + icon('check', 13) + 'Нарушения нет</button>' +
+              '<button class="btn btn--danger btn--xs" onclick="SH.views.admin.resolveReport(\'' + e(r.id) + '\',\'remove\')">Удалить ' + e(KIND[r.kind] || '') + '</button>' +
+            '</div>' +
+          '</div>').join('')
+          : '<div class="panel__body"><p class="small muted" style="margin:0">Открытых жалоб нет</p></div>') +
+      '</div>' +
       '<div class="panel panel--flush" style="margin-bottom:14px">' +
         '<div class="panel__head"><b style="font-size:14px">Требуют решения</b>' +
           '<span class="tag tag--blush" style="margin-left:auto">' + flagged.length + '</span></div>' +
@@ -19058,6 +19210,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     load('users', () => SH.api.adminUsers().then((r) => r.users || []));
     load('feedEvents', () => SH.api.adminFeedEvents().then((r) => r.events || []));
     load('moderation', () => SH.api.adminModeration().then((r) => r.posts || []));
+    load('reports', () => SH.api.request('GET', '/api/admin/reports').then((r) => r.reports || []));
     load('prompts', () => SH.api.adminPrompts().then((r) => r.prompts || []));
     load('orgs', () => SH.api.adminOrgs().then((r) => r.orgs || []));
     jobs.push(loadAiKeys(force));
@@ -19856,6 +20009,17 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         });
     },
 
+    async resolveReport(id, action) {
+      try {
+        await SH.api.request('POST', '/api/admin/reports/' + encodeURIComponent(id), { action });
+        cache.loaded.reports = false;
+        cache.loaded.moderation = false;
+        await loadData(true);
+        ui.toast(action === 'remove' ? 'Удалено' : 'Жалоба закрыта');
+        SH.app.render();
+      } catch (err) { ui.toast('Ошибка: ' + err.message); }
+    },
+
     /* модерация */
     async moderate(id, action) {
       try {
@@ -20059,7 +20223,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       ui.closeSheet();
       ui.sheet({
         title: 'ИИ-сводка',
-        subtitle: text ? 'Ответ модели' : 'Локальный расчёт',
+        subtitle: text ? 'Ответ модели' : 'ИИ не ответил — сводка посчитана шаблоном, без модели',
         body: '<div class="list">' + lines.map((line) =>
           '<div class="rowline" style="align-items:flex-start"><span class="muted" style="margin-top:2px">' +
             icon('sparkles', 15) + '</span><div style="font-size:13.5px;line-height:1.5">' + e(line) + '</div></div>'
@@ -20195,8 +20359,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   const STATUS = {
     plan: { label: 'По плану', cls: 'gn' },
     lag:  { label: 'Отстаёт', cls: 'y' },
-    risk: { label: 'В зоне риска', cls: 'r' }
+    risk: { label: 'В зоне риска', cls: 'r' },
+    empty: { label: 'Нет событий', cls: 'gr' }
   };
+  const isTrouble = (st) => st === 'risk' || st === 'lag';
 
   const COURSE_COLORS = ['#FF9F43', '#8B8DF0', '#3CC9B5', '#FF7AA8'];
   const CIRCLE_SEASONS = [
@@ -20279,6 +20445,12 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   let calDuration = 60;
   let calTime = '17:00';
   let calMentorFilter = '';   // для админа организации: фильтр по ментору
+
+  // Аудит 2.1: переписки «ментор ↔ ученик» для главного админа (только чтение)
+  let orgChats = null;        // { forOrg, list } | null
+  let orgChatsLoading = false;
+  let orgChatOpen = null;     // { id, chat, members, messages } | null
+  let orgChatLoadingId = '';
 
   /* ─────────────────────────── маршрут ─────────────────────────── */
 
@@ -20463,6 +20635,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   }
 
   const SHORT_MONTHS_GEN = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  function fmtDate(ymd) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+    return m ? Number(m[3]) + ' ' + SHORT_MONTHS_GEN[Number(m[2]) - 1] + ' ' + m[1] : String(ymd || '');
+  }
   function tplGradeTabsFor(t) {
     const gStr = String((t && t.grade) || '').trim();
     if (/год/i.test(gStr)) return [gStr];
@@ -20640,12 +20816,13 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     const pref = orgPrefix();
     const orgName = (data && data.org && data.org.name) ? data.org.name : 'для организаций';
 
-    // Навигация строго по макету kk.:
-    // Ментор — только «Мои ученики»; Админ компании — «Обзор», «Менторы», «Ученики», «Шаблоны» (без Календаря и Чатов)
+    // Ментор — «Мои ученики», «Календарь», «Чаты» (свои переписки, как у ученика);
+    // главный админ — плюс «Чаты»: переписки менторов с учениками, только чтение
     const navItems = mentor
       ? [
           ['overview', 'person', 'Мои ученики', pref + '/overview'],
-          ['calendar', 'calendar', 'Календарь', pref + '/calendar']
+          ['calendar', 'calendar', 'Календарь', pref + '/calendar'],
+          ['chats', 'chat', 'Чаты', '#/chats']
         ]
       : [
           ['overview', 'grid', 'Обзор', pref + '/overview'],
@@ -20653,9 +20830,9 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           ['students', 'person', 'Ученики', pref + '/students'],
           ['templates', 'layers', 'Шаблоны', pref + '/templates'],
           ['calendar', 'calendar', 'Календарь', pref + '/calendar'],
-          ['tags', 'filter', 'Теги', pref + '/tags'],
-          ['posts', 'send', 'Посты и реклама', pref + '/posts']
-        ];
+          ['chats', 'chat', 'Чаты', pref + '/chats'],
+          ['tags', 'filter', 'Теги', pref + '/tags']
+        ].concat(orgHasPosts() ? [['posts', 'send', 'Посты и реклама', pref + '/posts']] : []);
 
     const meTags = (data && data.meMentor && Array.isArray(data.meMentor.tags) && data.meMentor.tags.length)
       ? ' · #' + data.meMentor.tags[0]
@@ -20878,7 +21055,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     const mRows = ((data && data.mentorStats) || []).slice().sort((a, b) =>
       mentorSort === 'risk' ? b.risk - a.risk : mentorSort === 'students' ? b.students - a.students : b.onPlan - a.onPlan
     );
-    const attention = myStudents().filter((s) => s.status !== 'plan').sort((a, b) => (b.days || 0) - (a.days || 0));
+    const attention = myStudents().filter((s) => isTrouble(s.status)).sort((a, b) => (b.days || 0) - (a.days || 0));
     const ys = schoolYearBase();
 
     return (
@@ -20899,17 +21076,17 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         '<div class="kk-card kk-card--mint" style="flex:1 1 200px">' +
           '<div class="kk-k">По плану</div>' +
           '<b class="hf" style="font-size:40px;line-height:44px;display:block">' + k.onPlan + '</b>' +
-          '<span class="kk-mu">' + k.onPlanPct + '% · все события вовремя</span>' +
+          '<span class="kk-mu">' + k.onPlanPct + '% · все события вовремя' + (k.empty ? ' · ещё ' + k.empty + ' без событий' : '') + '</span>' +
         '</div>' +
         '<div class="kk-card kk-card--sun" style="flex:1 1 200px">' +
           '<div class="kk-k">Отстают</div>' +
           '<b class="hf" style="font-size:40px;line-height:44px;display:block">' + k.lag + '</b>' +
-          '<span class="kk-mu">есть просрочка до 14 дней</span>' +
+          '<span class="kk-mu">есть просрочка за последние 30 дней</span>' +
         '</div>' +
         '<div class="kk-card kk-card--blush" style="flex:1 1 200px">' +
           '<div class="kk-k">В зоне риска</div>' +
           '<b class="hf" style="font-size:40px;line-height:44px;display:block">' + k.risk + '</b>' +
-          '<span class="kk-mu">просрочен High или больше 14 дней</span>' +
+          '<span class="kk-mu">2+ просроченных High или High опаздывает больше 7 дней</span>' +
         '</div>' +
       '</div>' +
 
@@ -20920,23 +21097,22 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<button class="kk-btn kk-btn--f kk-btn--sm" onclick="SH.views.org.cycleSort()">Сортировка: ' + sortLabel() + ' ▾</button>' +
           '</div>' +
           (mRows.length
-            ? '<div class="kk-sx"><table class="kk-tbl"><thead><tr>' +
-                '<th>Ментор</th><th>База</th><th>Учеников</th><th>По плану</th><th>В риске</th><th>Обновлял роадмапы</th>' +
+            ? '<div class="kk-sx"><table class="kk-tbl kk-tbl--fit"><thead><tr>' +
+                '<th>Ментор</th><th class="kk-col-opt">База</th><th>Учеников</th><th>По плану</th><th>В риске</th>' +
               '</tr></thead><tbody>' +
               mRows.map((m) =>
                 '<tr style="cursor:pointer" onclick="SH.views.org.selectMentorAndGo(\'' + e(m.id) + '\')">' +
-                  '<td><span style="display:flex;align-items:center;gap:10px">' + av(m, 40) + '<b>' + e(m.name) + '</b></span></td>' +
-                  '<td>' + hashTags(m.tags) + '</td>' +
+                  '<td><span style="display:flex;align-items:center;gap:10px">' + av(m, 32) + '<b>' + e(m.name) + '</b></span></td>' +
+                  '<td class="kk-col-opt">' + hashTags(m.tags) + '</td>' +
                   '<td>' + m.students + '</td>' +
-                  '<td style="min-width:150px"><div style="display:flex;align-items:center;gap:10px"><div class="kk-bar" style="flex:1"><i style="width:' + m.onPlan + '%"></i></div><b>' + m.onPlan + '%</b></div></td>' +
+                  '<td style="min-width:110px"><div style="display:flex;align-items:center;gap:8px"><div class="kk-bar" style="flex:1"><i style="width:' + m.onPlan + '%"></i></div><b>' + m.onPlan + '%</b></div></td>' +
                   '<td>' + (m.risk ? '<span class="kk-tag kk-tag--r">' + m.risk + '</span>' : '<span class="kk-mu">0</span>') + '</td>' +
-                  '<td class="kk-mu">' + e(m.updated || 'сегодня') + '</td>' +
                 '</tr>'
               ).join('') +
               '</tbody></table></div>'
             : '<p class="kk-mu">Менторов пока нет — добавьте первого ментора в разделе «Менторы».</p>') +
           '<div class="kk-mu" style="margin-top:14px;padding:12px 14px;background:#F6F7FA;border-radius:16px;color:#5B6070">' +
-            'Как считается: «По плану» — доля учеников ментора без просроченных событий. «В риске» — ученики с просроченным High-событием или отставанием больше 14 дней.' +
+            'Как считается: «По плану» — доля учеников ментора без просрочек за последние 30 дней. «В риске» — отстающие и в зоне риска: 2+ просроченных High или High опаздывает больше 7 дней.' +
           '</div>' +
         '</div>' +
 
@@ -21095,8 +21271,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
   function filtered() {
     let list = myStudents();
-    if (filters.status === 'risk') list = list.filter((s) => s.status !== 'plan');
-    if (filters.status === 'plan') list = list.filter((s) => s.status === 'plan');
+    if (filters.status === 'trouble') list = list.filter((s) => isTrouble(s.status));
+    else if (filters.status) list = list.filter((s) => s.status === filters.status);
     if (filters.tag) list = list.filter((s) => (s.tags || []).map((x) => String(x).replace(/^#/, '')).includes(filters.tag));
     if (filters.q) {
       const q = filters.q.toLowerCase();
@@ -21128,7 +21304,14 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         tags.map((t) =>
           '<button class="kk-tab' + (filters.tag === t ? ' on' : '') + '" onclick="SH.views.org.setFilter(\'tag\',\'' + e(t) + '\')">#' + e(t) + '</button>'
         ).join('') +
-        '<button class="kk-tab' + (filters.status === 'risk' ? ' on' : '') + '" onclick="SH.views.org.setFilter(\'status\',\'risk\')">В зоне риска</button>' +
+      '</div>' +
+      // аудит, волна 3: статус — отдельный фильтр, не среди тегов
+      '<div class="kk-tabs" style="margin:-6px 0 16px" aria-label="Фильтр по статусу">' +
+        '<span class="kk-mu" style="align-self:center;margin-right:4px;font-size:12.5px">Статус:</span>' +
+        [['plan', 'По плану'], ['lag', 'Отстают'], ['risk', 'В зоне риска'], ['empty', 'Нет событий']].map(([k, label]) => {
+          const n = myStudents().filter((s) => s.status === k).length;
+          return '<button class="kk-tab' + (filters.status === k ? ' on' : '') + '" onclick="SH.views.org.setFilter(\'status\',\'' + k + '\')">' + label + ' · ' + n + '</button>';
+        }).join('') +
       '</div>' +
 
       '<div class="kk-row">' +
@@ -21180,10 +21363,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
                   tpls.map((t) => '<option value="' + e(t.id) + '">' + e(t.title) + (t.grade ? ' · ' + e(fmtGrade(t.grade, 'кл')) : '') + '</option>').join('') +
                 '</select></label>' +
                 '<div class="kk-mu" style="margin-top:6px">Даты и курсы из шаблона сразу появятся в роадмапе ученика. Потом их можно менять.</div>' +
-                '<div style="display:flex;gap:10px">' +
-                  '<label class="kk-fl" style="flex:1">Логин для входа<input class="kk-inp" id="inl-u-login" placeholder="aliya@school.ru"></label>' +
-                  '<label class="kk-fl" style="flex:1">Пароль<input class="kk-inp" id="inl-u-pass" placeholder="авто"></label>' +
-                '</div>' +
+                '<label class="kk-fl">Логин для входа<input class="kk-inp" id="inl-u-login" placeholder="aliya@school.ru"></label>' +
+                '<div class="kk-mu" style="margin-top:6px">Пароль ученик задаст сам по одноразовой ссылке — её покажем после создания.</div>' +
                 '<button class="kk-btn" style="width:100%;margin-top:16px" onclick="SH.views.org.createInlineStudent()">Создать карточку</button>' +
               '</div>' +
 
@@ -21227,7 +21408,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             : '<div class="kk-k" style="margin-top:14px">Групп пока нет</div>') +
           '<button class="kk-btn kk-btn--f" style="margin-top:16px;width:100%" onclick="SH.views.org.tagGroupForm()">' + icon('plus', 16) + 'Новая группа тегов</button>' +
         '</div>' +
-      '</div>'
+      '</div>' +
+      invitesCard()
     );
   }
 
@@ -21317,7 +21499,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
               ).join('')
             : '<p class="kk-mu" style="margin:4px 0 0">Запланированных созвонов пока нет.</p>') +
         '</div>' +
-      '</div>'
+      '</div>' +
+      invitesCard()
     );
   }
 
@@ -21521,9 +21704,15 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         '</span>' +
       '</div>' +
 
+      // аудит, волна 3: якоря — до таблицы событий не нужно листать весь календарь
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 12px">' +
+        [['kk-rm-events', 'К событиям ↓'], ['kk-rm-cal', 'Календарь'], ['kk-rm-circle', 'Круг года']].map(([id, label]) =>
+          '<button class="kk-btn kk-btn--g kk-btn--sm" onclick="var el=document.getElementById(\'' + id + '\');if(el)el.scrollIntoView({behavior:\'smooth\',block:\'start\'})">' + label + '</button>'
+        ).join('') +
+      '</div>' +
       /* Двухколоночный ряд: слева Круг года (max-width:440px), справа 12-месячный Календарь года */
       '<div class="kk-row" style="margin-bottom:16px">' +
-        '<div class="kk-card" style="flex:1 1 360px;max-width:440px">' +
+        '<div class="kk-card" id="kk-rm-circle" style="flex:1 1 360px;max-width:440px">' +
           '<div class="kk-k">Круг года · длительные и High</div>' +
           circleYearSvg({
             yearStart,
@@ -21539,7 +21728,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           circleLegendPills(spanItems, highPoints) +
         '</div>' +
 
-        '<div class="kk-card" style="flex:2 1 520px;min-width:0">' +
+        '<div class="kk-card" id="kk-rm-cal" style="flex:2 1 520px;min-width:0">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">' +
             '<span class="kk-k" style="margin:0">Календарь года · клик по дню добавляет дату</span>' +
             '<span style="display:flex;gap:10px;font-size:11px;font-weight:700">' +
@@ -21553,7 +21742,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       '</div>' +
 
       /* Нижняя карточка во всю ширину: События */
-      '<div class="kk-card">' +
+      '<div class="kk-card" id="kk-rm-events" style="scroll-margin-top:16px">' +
         '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
           '<h2 class="kk-h2 hf" style="margin-right:auto">События · ' + e(roadmapTrack ? 'Проект: ' + roadmapTrack : 'Основной роадмап') + ' · ' + activeGrade + ' класс</h2>' +
           '<button class="kk-btn kk-btn--f" onclick="SH.views.org.slotForm()">' + icon('plus', 17) + 'Дата</button>' +
@@ -21725,7 +21914,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   }
 
   function studentView(id) {
-    const tab = arg(2) === 'portfolio' ? 'portfolio' : 'roadmap';
+    const tab = arg(2) === 'portfolio' ? 'portfolio' : (arg(2) === 'plan' ? 'plan' : 'roadmap');
     const backHref = isMentorRole() ? orgPrefix() + '/overview' : orgPrefix() + '/students';
     const backLbl = isMentorRole() ? '← Мои ученики' : '← Ученики';
 
@@ -21755,9 +21944,55 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       studentHeaderBar() +
       '<div class="kk-tabs" style="margin-bottom:16px">' +
         '<button class="kk-tab' + (tab === 'roadmap' ? ' on' : '') + '" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(id) + '\')">Роадмап</button>' +
+        '<button class="kk-tab' + (tab === 'plan' ? ' on' : '') + '" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(id) + '/plan\')">План ученика и команды</button>' +
         '<button class="kk-tab' + (tab === 'portfolio' ? ' on' : '') + '" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(id) + '/portfolio\')">Портфолио</button>' +
       '</div>' +
-      (tab === 'portfolio' ? portfolioTab() : roadmapTab())
+      (tab === 'portfolio' ? portfolioTab() : (tab === 'plan' ? studentPlanTab() : roadmapTab()))
+    );
+  }
+
+  /* аудит 2.2/2.3: личный план ученика и роадмапы его команд — только чтение */
+  function planRowsHtml(items) {
+    const KIND = { milestone: 'Веха', track: 'Марафон', task: 'Дело' };
+    const today = new Date().toISOString().slice(0, 10);
+    const list = (items || []).slice().sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
+    if (!list.length) return '<div class="kk-mu" style="margin-top:8px">Пусто</div>';
+    return '<div style="display:flex;flex-direction:column;gap:2px;margin-top:8px">' + list.map((it) => {
+      const start = String(it.startAt || '').slice(0, 10);
+      const end = String(it.endAt || '').slice(0, 10);
+      const past = (end || start) < today;
+      return '<div style="display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid rgba(20,22,31,.06)' + (past && !it.done ? ';opacity:.6' : '') + '">' +
+        '<span class="kk-mu" style="font-size:12.5px;white-space:nowrap;min-width:92px">' + e(start ? fmtDate(start) : '—') + (end ? ' – ' + e(fmtDate(end)) : '') + '</span>' +
+        '<span style="flex:1;min-width:0' + (it.done ? ';text-decoration:line-through;color:#8A8F9C' : '') + '">' + e(it.title || 'Без названия') + '</span>' +
+        '<span class="kk-tag">' + e(KIND[it.kind] || 'Дело') + '</span>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function studentPlanTab() {
+    const plan = (card && card.plan) || [];
+    const teams = (card && card.teams) || [];
+    return (
+      '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">' +
+        '<div class="kk-card" style="flex:1 1 420px;min-width:0">' +
+          '<h2 class="kk-h2 hf">Личный роадмап ученика</h2>' +
+          '<div class="kk-mu">То, что ученик сам добавил в приложении. Только просмотр.</div>' +
+          planRowsHtml(plan) +
+        '</div>' +
+        '<div class="kk-card" style="flex:1 1 420px;min-width:0">' +
+          '<h2 class="kk-h2 hf">Команды</h2>' +
+          '<div class="kk-mu">Командные роадмапы проектов ученика. Только просмотр.</div>' +
+          (teams.length
+            ? teams.map((t) =>
+                '<div style="margin-top:16px">' +
+                  '<div style="font-weight:600">' + e(t.title) + '</div>' +
+                  '<div class="kk-mu" style="font-size:12.5px">' + e((t.members || []).join(', ')) + '</div>' +
+                  planRowsHtml(t.items) +
+                '</div>'
+              ).join('')
+            : '<div class="kk-mu" style="margin-top:10px">Ученик пока не ведёт командных роадмапов</div>') +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -22064,7 +22299,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<p style="margin:0" id="doc-comment">' + e(report.comment || 'Ученик движется в соответствии с индивидуальным планом сопровождения.') + '</p>' +
 
             '<div style="margin-top:28px;padding-top:12px;border-top:1px solid #EEF0F5;display:flex;justify-content:space-between;color:#5B6070;font-size:12px">' +
-              '<span>' + e((data && data.org && data.org.name) || 'kk.') + ' · сформировано в Student Hub</span>' +
+              '<span>' + e((data && data.org && data.org.name) || 'kk.') + ' · сформировано в kk.</span>' +
               '<span>' + e(ui.dateNum(new Date())) + '</span>' +
             '</div>' +
           '</div>' +
@@ -22104,6 +22339,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       const k = String(s.date || '').slice(0, 10);
       (byDay[k] = byDay[k] || []).push(s);
     });
+    // созвоны из роадмапов — на сетке как занятые дни
+    ((data && data.roadmapCalls) || []).forEach((c) => {
+      (byDay[c.date] = byDay[c.date] || []).push({ date: c.date, time: c.time, studentId: c.studentId, fromRoadmap: true });
+    });
 
     let cells = '';
     for (let i = 0; i < shift; i++) cells += '<span></span>';
@@ -22127,7 +22366,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
     const selDateObj = parseDay(calSelectedDay);
     const selDayTitle = WEEKDAYS_FULL[selDateObj.getDay()] + ' · ' + ui.dateNum(selDateObj);
-    const selDaySlots = (byDay[calSelectedDay] || []).slice().sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    const selDaySlots = (byDay[calSelectedDay] || []).filter((x) => !x.fromRoadmap).sort((a, b) => String(a.time).localeCompare(String(b.time)));
     const mentors = (data && data.mentorStats) || [];
 
     return (
@@ -22260,6 +22499,182 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
               ).join('')
             : '<p class="kk-mu" style="margin-top:8px">Активных броней впереди пока нет.</p>') +
         '</div>' +
+      '</div>' +
+      roadmapCallsCard()
+    );
+  }
+
+  // аудит 2.7: созвоны, поставленные прямо в роадмап ученика, — в том же разделе, что и слоты
+  function roadmapCallsCard() {
+    const list = (data && data.roadmapCalls) || [];
+    return (
+      '<div class="kk-card" style="margin-top:14px">' +
+        '<h2 class="kk-h2 hf">Созвоны из роадмапов учеников</h2>' +
+        '<div class="kk-mu" style="margin:4px 0 10px">Поставлены прямо в роадмап ученика, без слота календаря.</div>' +
+        (list.length
+          ? list.map((c, idx) =>
+              '<div class="kk-li' + (idx === 0 ? ' z' : '') + '">' +
+                av({ id: c.studentId, name: c.studentName }, 40) +
+                '<span style="flex:1;min-width:0">' +
+                  '<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                    '<b>' + e(ui.dateNum(parseDay(c.date))) + (c.time ? ', ' + e(c.time) : '') + '</b>' + impTag(c.importance) +
+                  '</span>' +
+                  '<span class="kk-mu" style="display:block;margin-top:2px">' +
+                    '<button class="kk-lnk" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(c.studentId) + '\')">' + e(c.studentName || 'Ученик') + '</button>' +
+                    ' · ' + e(c.title) + (!isMentorRole() && c.mentorName ? ' (' + e(c.mentorName) + ')' : '') +
+                    (c.link ? ' · <a href="' + e(c.link) + '" target="_blank" rel="noopener" class="kk-lnk">Войти</a>' : '') +
+                  '</span>' +
+                '</span>' +
+              '</div>').join('')
+          : '<p class="kk-mu" style="margin-top:8px">Таких созвонов впереди нет.</p>') +
+      '</div>'
+    );
+  }
+
+  /* ─────────────────────────── ДОСТУП: ссылки и инвайты (аудит 2.5/2.6) ─────────────────────────── */
+
+  function appUrl(hash) { return location.origin + location.pathname + hash; }
+  function copyBtn(text, label) {
+    return '<button class="btn btn--soft btn--block" style="margin-top:12px" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' +
+      e(text).replace(/'/g, "\\'") + '\');SH.ui.toast(\'Скопировано\')">' + e(label) + '</button>';
+  }
+  // окно после создания аккаунта: логин + одноразовая ссылка первого входа (пароль сервер больше не отдаёт)
+  function createdSheet(title, d, payload, isMentor) {
+    const login = d.login || payload.login;
+    const link = d.setupToken ? appUrl('#/setup/' + d.setupToken) : '';
+    const till = d.setupExpires ? ui.fullDateTime(d.setupExpires) : '';
+    const text = 'Вход в kk.' + '\nЛогин: ' + login + (link ? '\nЗадайте пароль по ссылке (одноразовая' + (till ? ', до ' + till : '') + '): ' + link : '');
+    ui.sheet({
+      title,
+      body:
+        '<p class="small muted" style="margin:0 0 12px">Передайте логин и ссылку. По ссылке человек сам задаст пароль — мы его не видим и не храним в открытом виде.</p>' +
+        '<div class="cred-box">' +
+          '<div class="cred-box__row"><span>Логин</span><b class="mono">' + e(login) + '</b></div>' +
+          (link ? '<div class="cred-box__row"><span>Ссылка</span><b class="mono" style="word-break:break-all;font-size:12px">' + e(link) + '</b></div>' : '') +
+          (till ? '<div class="cred-box__row"><span>Действует до</span><b>' + e(till) + '</b></div>' : '') +
+          (!isMentor && d.mentorName ? '<div class="cred-box__row"><span>Ментор</span><b>' + e(d.mentorName) + '</b></div>' : '') +
+        '</div>' +
+        copyBtn(text, 'Скопировать логин и ссылку') +
+        '<button class="btn btn--brand btn--block" data-close style="margin-top:8px">Готово</button>'
+    });
+  }
+
+  let invites = null;   // { forOrg, list }
+  function loadInvites(force) {
+    const orgId = orgIdArg();
+    if (!force && invites && invites.forOrg === orgId) return;
+    invites = { forOrg: orgId, list: (invites && invites.list) || [], loading: true };
+    SH.api.request('GET', '/api/org/invites' + (viewOrg ? '?org=' + encodeURIComponent(viewOrg) : ''))
+      .then((res) => { invites = { forOrg: orgId, list: res.invites || [] }; })
+      .catch(() => { invites = { forOrg: orgId, list: [] }; })
+      .then(() => SH.app.render());
+  }
+  function invitesCard() {
+    loadInvites(false);
+    const list = (invites && invites.list) || [];
+    return (
+      '<div class="kk-card" style="margin-top:14px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+          '<div><h2 class="kk-h2 hf">Пригласить ученика</h2>' +
+          '<div class="kk-mu">Для тех, у кого уже есть аккаунт в kk.: ученик вводит код или открывает ссылку и сам подключается.</div></div>' +
+          '<button class="kk-btn kk-btn--f kk-btn--sm" onclick="SH.views.org.newInvite()">' + icon('plus', 15) + 'Новый код</button>' +
+        '</div>' +
+        (list.length
+          ? list.map((iv) =>
+              '<div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">' +
+                '<b class="mono" style="font-size:16px;letter-spacing:1px">' + e(iv.code) + '</b>' +
+                '<span class="kk-mu" style="font-size:12.5px;flex:1">' + (iv.mentorName ? 'ментор ' + e(iv.mentorName) + ' · ' : '') +
+                  e(String(iv.uses)) + ' из ' + e(String(iv.maxUses)) + ' · до ' + e(fmtDate(iv.expiresAt)) + '</span>' +
+                '<button class="kk-btn kk-btn--g kk-btn--sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' + e(appUrl('#/join/' + iv.code)) + '\');SH.ui.toast(\'Ссылка скопирована\')">Ссылка</button>' +
+                '<button class="kk-btn kk-btn--g kk-btn--sm" onclick="SH.views.org.revokeInvite(\'' + e(iv.code) + '\')">Отозвать</button>' +
+              '</div>').join('')
+          : '<div class="kk-mu" style="margin-top:10px">Активных кодов нет</div>') +
+      '</div>'
+    );
+  }
+
+  /* ─────────────────────────── ЧАТЫ (аудит 2.1) ─────────────────────────── */
+
+  // аудит 2.7: «Посты и реклама» не нужны агентствам (plan: agency); остаются для будущих типов
+  // организаций — олимпиад, курсов, летних школ. Админ платформы видит раздел всегда.
+  function orgHasPosts() {
+    if (isPlatformAdmin()) return true;
+    const plan = (data && data.org && data.org.plan) || 'agency';
+    return plan !== 'agency';
+  }
+
+  function chatRoleLabel(r) { return r === 'mentor' ? 'ментор' : (r === 'student' ? 'ученик' : ''); }
+
+  function loadOrgChats() {
+    const orgId = orgIdArg();
+    if (orgChatsLoading || (orgChats && orgChats.forOrg === orgId)) return;
+    orgChatsLoading = true;
+    SH.api.orgChats(viewOrg || null)
+      .then((res) => { orgChats = { forOrg: orgId, list: (res && res.chats) || [] }; })
+      .catch((err) => { orgChats = { forOrg: orgId, list: [], error: err.message }; })
+      .then(() => { orgChatsLoading = false; SH.app.render(); });
+  }
+
+  function orgChatsView() {
+    loadOrgChats();
+    const head = '<div class="kk-hd"><h1 class="hf">Чаты</h1><div class="kk-mu">Переписки менторов с учениками вашей организации · только просмотр</div></div>';
+    if (!orgChats) return head + '<div class="kk-card">' + ui.skeletonList(4) + '</div>';
+    if (orgChats.error) return head + '<div class="kk-card">' + ui.empty('alert', 'Не удалось загрузить', orgChats.error) + '</div>';
+    if (!orgChats.list.length) {
+      return head + '<div class="kk-card">' + ui.empty('chat', 'Переписок пока нет', 'Здесь появятся чаты, где есть ментор и ученик вашей организации.') + '</div>';
+    }
+    const pref = orgPrefix();
+    return head + '<div class="kk-card" style="padding:6px 0">' +
+      orgChats.list.map((c) => {
+        const people = (c.members || []).map((m) => e(m.name) + (chatRoleLabel(m.role) ? ' <span class="kk-mu">· ' + chatRoleLabel(m.role) + '</span>' : '')).join(', ');
+        return '<button class="kk-row-btn" style="display:flex;width:100%;gap:12px;align-items:center;padding:12px 18px;border:0;background:none;text-align:left;cursor:pointer" ' +
+            'onclick="SH.app.go(\'' + pref + '/chats/' + e(c.id) + '\')">' +
+            icon('chat', 20) +
+            '<span style="flex:1;min-width:0">' +
+              '<b style="display:block" class="ellipsis">' + e(c.title || 'Личные сообщения') + '</b>' +
+              '<span class="kk-mu ellipsis" style="display:block;font-size:12.5px">' + people + '</span>' +
+              (c.lastText ? '<span class="kk-mu ellipsis" style="display:block;font-size:12.5px">' + e(c.lastText) + '</span>' : '') +
+            '</span>' +
+            '<span class="kk-mu" style="font-size:12px;white-space:nowrap">' + e(String(c.total)) + ' сообщ.' +
+              (c.lastAt ? '<br>' + e(ui.fullDateTime(c.lastAt)) : '') + '</span>' +
+          '</button>';
+      }).join('') +
+    '</div>';
+  }
+
+  function orgChatReadView(id) {
+    const pref = orgPrefix();
+    const back = '<button class="kk-btn kk-btn--g kk-btn--sm" onclick="SH.app.go(\'' + pref + '/chats\')">← Все чаты</button>';
+    if (!orgChatOpen || orgChatOpen.id !== id) {
+      if (orgChatLoadingId !== id) {
+        orgChatLoadingId = id;
+        SH.api.orgChat(id, viewOrg || null)
+          .then((res) => { orgChatOpen = Object.assign({ id }, res); })
+          .catch((err) => { orgChatOpen = { id, error: err.message }; })
+          .then(() => { orgChatLoadingId = ''; SH.app.render(); });
+      }
+      return '<div class="kk-hd">' + back + '</div><div class="kk-card">' + ui.skeletonList(5) + '</div>';
+    }
+    if (orgChatOpen.error) return '<div class="kk-hd">' + back + '</div><div class="kk-card">' + ui.empty('alert', 'Не удалось открыть', orgChatOpen.error) + '</div>';
+    const byId = {};
+    (orgChatOpen.members || []).forEach((m) => { byId[m.id] = m; });
+    const msgs = orgChatOpen.messages || [];
+    return (
+      '<div class="kk-hd">' + back +
+        '<h1 class="hf" style="margin-top:10px">' + e((orgChatOpen.chat && orgChatOpen.chat.title) || 'Переписка') + '</h1>' +
+        '<div class="kk-mu">' + (orgChatOpen.members || []).map((m) => e(m.name) + (chatRoleLabel(m.role) ? ' · ' + chatRoleLabel(m.role) : '')).join(', ') +
+          ' · только просмотр, отправка сообщений отсюда недоступна</div>' +
+      '</div>' +
+      '<div class="kk-card" style="display:flex;flex-direction:column;gap:10px">' +
+        (msgs.length ? msgs.map((x) => {
+          const a = byId[x.authorId] || { name: 'Участник' };
+          return '<div style="display:flex;gap:10px;align-items:flex-start">' + av(a, 32) +
+            '<div style="min-width:0">' +
+              '<div style="font-size:12.5px"><b>' + e(a.name) + '</b> <span class="kk-mu">' + e(ui.fullDateTime(x.at)) + '</span></div>' +
+              (x.text ? '<div style="white-space:pre-wrap;word-break:break-word">' + e(x.text) + '</div>' : '') +
+              (x.attachment ? '<div class="kk-mu" style="font-size:12.5px">' + icon('file', 13) + ' ' + e(x.attachment.name || 'вложение') + '</div>' : '') +
+            '</div></div>';
+        }).join('') : ui.empty('chat', 'Сообщений нет', '')) +
       '</div>'
     );
   }
@@ -22298,7 +22713,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     if (p === 'report') return reportView(arg(1));
     if (p === 'calendar') return calendarView();
     if (p === 'tags') return tagsView();
-    if (p === 'posts') return SH.views.orgposts.postsPage();
+    if (p === 'chats') return arg(1) ? orgChatReadView(arg(1)) : orgChatsView();
+    if (p === 'posts') return orgHasPosts() ? SH.views.orgposts.postsPage() : overviewView();
     return overviewView();
   }
 
@@ -22310,6 +22726,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     } else {
       if (p === 'mentor') activeNav = 'mentors';
       else if (p === 'student' || p === 'report') activeNav = 'students';
+      else if (p === 'chats') activeNav = 'chats';
     }
 
     return (
@@ -22328,6 +22745,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
   function reload() { return load(true); }
   function resetState() {
+    orgChats = null;
+    orgChatOpen = null;
     data = null;
     loadedFor = '';
     card = null;
@@ -22348,8 +22767,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       SH.app.render();
     },
     setFilter(key, value) {
-      if (key === 'tag') { filters.status = ''; filters.tag = filters.tag === value ? '' : value; }
-      else if (key === 'status') { filters.tag = ''; filters.status = filters.status === value ? '' : value; }
+      if (key === 'tag') { filters.tag = filters.tag === value ? '' : value; }
+      else if (key === 'status') { filters.status = filters.status === value ? '' : value; }
       else { filters[key] = filters[key] === value ? '' : value; }
       SH.app.render();
     },
@@ -22443,7 +22862,6 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       const payload = {
         name,
         login,
-        password: val('#inl-u-pass'),
         grade: val('#inl-u-grade') || '10',
         mentor: false,
         mentorId: val('#inl-u-mentor'),
@@ -22456,19 +22874,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         .then((d) => {
           const after = tplId ? SH.api.orgTemplateAssign(tplId, [d.id]) : Promise.resolve();
           return after.then(() => load(true)).then(() => {
-            const copyPair = 'Логин: ' + (d.login || payload.login) + '\nПароль: ' + (d.password || payload.password);
-            ui.sheet({
-              title: 'Ученик создан',
-              body:
-                '<p class="small muted" style="margin:0 0 12px">Передайте ученику данные для входа:</p>' +
-                '<div class="cred-box">' +
-                  '<div class="cred-box__row"><span>Логин</span><b class="mono">' + e(d.login || payload.login) + '</b></div>' +
-                  '<div class="cred-box__row"><span>Пароль</span><b class="mono">' + e(d.password || payload.password) + '</b></div>' +
-                  (d.mentorName ? '<div class="cred-box__row"><span>Ментор</span><b>' + e(d.mentorName) + '</b></div>' : '') +
-                '</div>' +
-                '<button class="btn btn--soft btn--block" style="margin-top:12px" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' + e(copyPair).replace(/'/g, "\\'") + '\');SH.ui.toast(\'Данные скопированы\')">Скопировать логин и пароль</button>' +
-                '<button class="btn btn--brand btn--block" data-close style="margin-top:8px">Готово</button>'
-            });
+            createdSheet('Ученик создан', d, payload, false);
           });
         })
         .catch((err) => ui.toast('Не получилось: ' + err.message));
@@ -23446,6 +23852,9 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           '<button class="btn btn--brand btn--block" style="margin-top:12px" onclick="SH.views.org.doOrgResetPassword(\'' + e(userId) + '\')">' +
             icon('key', 15) + 'Сбросить пароль' +
           '</button>' +
+          '<button class="btn btn--soft btn--block" style="margin-top:8px" onclick="SH.ui.closeSheet();SH.views.org.reissueSetupLink(\'' + e(userId) + '\')">' +
+            icon('send', 15) + 'Новая ссылка, чтобы задать пароль самому' +
+          '</button>' +
           // одноразовый код входа выдаёт только админ платформы (остальным сервер отвечает 403)
           (isPlatformAdmin()
             ? '<button class="btn btn--soft btn--block" style="margin-top:8px" onclick="SH.views.org.doOrgIssueOtp(\'' + e(userId) + '\')">' +
@@ -23587,7 +23996,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
                 tpls.map((t) => '<option value="' + e(t.id) + '">' + e(t.title) + (t.grade ? ' · ' + e(fmtGrade(t.grade, 'кл')) : '') + '</option>').join('') +
               '</select></label>' +
               '<p class="hint" style="margin-top:8px">Даты из шаблона сразу появятся в роадмапе ученика.</p>') +
-          '<label class="fl" style="margin-top:10px">ПАРОЛЬ (пусто — сгенерируем)<input class="inp" id="u-pass" placeholder="автогенерация"></label>' +
+          '<p class="hint" style="margin-top:10px">Пароль не нужен: после создания покажем одноразовую ссылку, по ней человек задаст пароль сам.</p>' +
           '<button class="btn btn--brand btn--block" style="margin-top:16px" onclick="SH.views.org.createUser(' + !!isMentor + ')">Создать карточку</button>'
       });
     },
@@ -23601,7 +24010,6 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       const payload = {
         name: val('#u-name'),
         login: val('#u-login'),
-        password: val('#u-pass'),
         grade: val('#u-grade'),
         mentor: !!isMentor,
         tags
@@ -23613,20 +24021,57 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           ui.closeSheet();
           const after = tplId ? SH.api.orgTemplateAssign(tplId, [d.id]) : Promise.resolve();
           return after.then(() => load(true)).then(() => {
-            const copyPair = 'Логин: ' + (d.login || payload.login) + '\nПароль: ' + (d.password || payload.password);
-            ui.sheet({
-              title: isMentor ? 'Ментор создан' : 'Ученик создан',
-              body:
-                '<p class="small muted" style="margin:0 0 12px">Данные для входа готовы:</p>' +
-                '<div class="cred-box">' +
-                  '<div class="cred-box__row"><span>Логин</span><b class="mono">' + e(d.login || payload.login) + '</b></div>' +
-                  '<div class="cred-box__row"><span>Пароль</span><b class="mono">' + e(d.password || payload.password) + '</b></div>' +
-                  (!isMentor && d.mentorName ? '<div class="cred-box__row"><span>Ментор</span><b>' + e(d.mentorName) + '</b></div>' : '') +
-                '</div>' +
-                '<button class="btn btn--soft btn--block" style="margin-top:12px" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' + e(copyPair).replace(/'/g, "\\'") + '\');SH.ui.toast(\'Данные скопированы\')">Скопировать логин и пароль</button>' +
-                '<button class="btn btn--brand btn--block" data-close style="margin-top:8px">Готово</button>'
-            });
+            createdSheet(isMentor ? 'Ментор создан' : 'Ученик создан', d, payload, isMentor);
           });
+        })
+        .catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+
+    newInvite() {
+      const mentors = isMentorRole() ? [] : ((data && data.mentors) || []).filter((m) => m.orgRole === 'mentor');
+      ui.sheet({
+        title: 'Новый код приглашения',
+        body:
+          (mentors.length
+            ? '<label class="fl">МЕНТОР ДЛЯ ПРИНЯВШИХ<select class="inp" id="inv-mentor"><option value="">Без ментора</option>' +
+                mentors.map((m) => '<option value="' + e(m.id) + '">' + e(m.name) + '</option>').join('') + '</select></label>'
+            : '') +
+          '<label class="fl" style="margin-top:10px">СКОЛЬКО РАЗ МОЖНО ИСПОЛЬЗОВАТЬ<input class="inp" id="inv-uses" type="number" min="1" max="500" value="30"></label>' +
+          '<label class="fl" style="margin-top:10px">ДЕЙСТВУЕТ, ДНЕЙ<input class="inp" id="inv-days" type="number" min="1" max="60" value="14"></label>' +
+          '<button class="btn btn--brand btn--block" style="margin-top:16px" onclick="SH.views.org.createInvite()">Создать код</button>'
+      });
+    },
+    createInvite() {
+      const v = (id) => { const el = document.querySelector(id); return el ? el.value : ''; };
+      const payload = { mentorId: v('#inv-mentor') || undefined, maxUses: Number(v('#inv-uses')) || 30, days: Number(v('#inv-days')) || 14 };
+      if (viewOrg) payload.orgId = viewOrg;
+      SH.api.request('POST', '/api/org/invites' + (viewOrg ? '?org=' + encodeURIComponent(viewOrg) : ''), payload)
+        .then((res) => {
+          loadInvites(true);
+          const link = appUrl('#/join/' + res.code);
+          ui.sheet({
+            title: 'Код готов',
+            body:
+              '<div class="cred-box">' +
+                '<div class="cred-box__row"><span>Код</span><b class="mono" style="font-size:18px;letter-spacing:1px">' + e(res.code) + '</b></div>' +
+                '<div class="cred-box__row"><span>Ссылка</span><b class="mono" style="word-break:break-all;font-size:12px">' + e(link) + '</b></div>' +
+              '</div>' +
+              copyBtn('Подключитесь к нашей организации в kk.: ' + link + ' (или код ' + res.code + ' в профиле)', 'Скопировать приглашение') +
+              '<button class="btn btn--brand btn--block" data-close style="margin-top:8px">Готово</button>'
+          });
+        })
+        .catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    revokeInvite(code) {
+      SH.api.request('DELETE', '/api/org/invites/' + encodeURIComponent(code) + (viewOrg ? '?org=' + encodeURIComponent(viewOrg) : ''))
+        .then(() => { ui.toast('Код отозван'); loadInvites(true); })
+        .catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    reissueSetupLink(userId) {
+      SH.api.request('POST', '/api/org/users/' + encodeURIComponent(userId) + '/setup-link' + (viewOrg ? '?org=' + encodeURIComponent(viewOrg) : ''), viewOrg ? { orgId: viewOrg } : {})
+        .then((res) => {
+          const st = ((data && data.students) || []).find((x) => x.id === userId) || {};
+          createdSheet('Новая ссылка для входа', Object.assign({ login: (card && card.user && card.user.login) || '' }, res), { login: st.login || '' }, false);
         })
         .catch((err) => ui.toast('Не получилось: ' + err.message));
     },
@@ -23729,7 +24174,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           (org.note ? '<p class="orgp-note">' + e(org.note) + '</p>' : '') +
           '<div class="orgp-stats">' +
             '<div class="orgp-stat"><b>' + (stats.published || 0) + '</b><span>мероприятий</span></div>' +
-            '<div class="orgp-stat"><b>' + (stats.views || 0) + '</b><span>просмотров</span></div>' +
+            '<div class="orgp-stat"><b>' + (stats.views || 0) + '</b><span>' + ui.plural(stats.views || 0, 'просмотр', 'просмотра', 'просмотров') + '</span></div>' +
             '<div class="orgp-stat"><b>' + (stats.applicants || 0) + '</b><span>заявок</span></div>' +
           '</div>' +
         '</div>' +
@@ -23841,7 +24286,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     const kpi =
       '<div class="orgp-kpi">' +
         [['Постов', totals.posts], ['Опубликовано', totals.published], ['Просмотры', totals.views],
-         ['Заявки', totals.applicants], ['Учеников в базе', totals.students]]
+         ['Заявки', totals.applicants], ['Аудитория kk. (все ученики платформы)', totals.students]]
           .map(([k, v]) => '<div class="orgp-kpi__cell"><b>' + e(String(v)) + '</b><span>' + e(k) + '</span></div>').join('') +
         '<div class="orgp-kpi__cell orgp-kpi__cell--note"><b>бета</b><span>продвижение бесплатно</span></div>' +
       '</div>';
@@ -24050,7 +24495,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     }
     return [
       ['Открой сайт в <b>Chrome или Edge</b>', 'Подойдёт любой браузер на Chromium.'],
-      ['Нажми <b>иконку установки</b> в адресной строке', 'Или меню «⋮» → «Установить Student Hub».'],
+      ['Нажми <b>иконку установки</b> в адресной строке', 'Или меню «⋮» → «Установить kk.».'],
       ['Готово — приложение в системе', 'Запускается в отдельном окне, без вкладок.']
     ];
   }
@@ -24073,8 +24518,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             (installed ? 'Уже установлено' : 'Добавь на главный экран') + '</h1>' +
           '<p class="muted" style="margin:0 auto;max-width:310px;font-size:14px;line-height:1.55">' +
             (installed
-              ? 'Student Hub открывается как обычное приложение — без браузера и вкладок.'
-              : 'Одно нажатие — и Student Hub будет рядом с остальными приложениями. Без магазина и скачивания.') +
+              ? 'kk. открывается как обычное приложение — без браузера и вкладок.'
+              : 'Одно нажатие — и kk. будет рядом с остальными приложениями. Без магазина и скачивания.') +
           '</p>' +
         '</div>' +
 
@@ -24133,6 +24578,190 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   };
 })(window.SH = window.SH || {});
 
+/* kk. — доступ по ссылкам (аудит 2.5, 2.6)
+   #/setup/<token>  — первый вход: ученик, которого создала организация, сам задаёт пароль
+   #/join/<код>     — существующий ученик принимает приглашение в организацию */
+(function () {
+  'use strict';
+
+  const SH = window.SH = window.SH || {};
+  const e = (s) => SH.ui.esc(s);
+  const PENDING_KEY = 'kk:pendingInvite';
+
+  let setupState = { token: '', loading: false, info: null, error: '' };
+  let joinState = { code: '', loading: false, info: null, error: '', done: null };
+
+  function shell(title, body) {
+    return (
+      '<div class="screen auth-screen">' +
+        '<div class="auth-hero">' +
+          SH.logoMark(66) +
+          '<h1 style="font-size:24px;letter-spacing:-0.6px;margin:16px 0 6px">' + e(title) + '</h1>' +
+        '</div>' +
+        '<div style="width:100%;max-width:380px;margin:0 auto">' + body + '</div>' +
+      '</div>'
+    );
+  }
+
+  /* ── первый вход ── */
+
+  function setup(token) {
+    if (setupState.token !== token) {
+      setupState = { token, loading: true, info: null, error: '' };
+      SH.api.request('GET', '/api/auth/setup/' + encodeURIComponent(token))
+        .then((res) => { setupState.info = res; })
+        .catch((err) => { setupState.error = err.message; })
+        .then(() => { setupState.loading = false; SH.app.render(); });
+    }
+    if (setupState.loading) return shell('Первый вход', SH.ui.skeletonList(2));
+    if (setupState.error) {
+      return shell('Ссылка не работает',
+        '<p class="center muted" style="line-height:1.5">' + e(setupState.error) + '</p>' +
+        '<button class="btn btn--soft btn--block mt-16" onclick="SH.app.go(\'#/auth\')">Ко входу</button>');
+    }
+    const info = setupState.info || {};
+    return shell('Привет, ' + (info.name || 'ученик') + '!',
+      '<p class="center muted" style="margin:0 0 16px;line-height:1.5">Придумайте пароль — дальше входите с ним и логином ' +
+        '<b class="mono">' + e(info.login || '') + '</b>.</p>' +
+      SH.ui.field('setup-pass', 'Новый пароль', { type: 'password', placeholder: 'Минимум 8 символов', autocomplete: 'new-password' }) +
+      SH.ui.field('setup-pass2', 'Ещё раз', { type: 'password', autocomplete: 'new-password', style: 'margin-top:12px' }) +
+      '<div id="setup-error"></div>' +
+      '<button class="btn btn--brand btn--block mt-16" id="setup-submit" onclick="SH.views.access.submitSetup()">Сохранить и войти</button>' +
+      '<p class="center small muted mt-16">Ссылка одноразовая: после сохранения она перестанет работать.</p>'
+    );
+  }
+
+  function submitSetup() {
+    const v = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+    const p1 = v('setup-pass');
+    const err = (msg) => { const box = document.getElementById('setup-error'); if (box) box.innerHTML = '<div class="alert alert--danger">' + e(msg) + '</div>'; };
+    if (p1.length < 8) return err('Пароль — минимум 8 символов');
+    if (p1 !== v('setup-pass2')) return err('Пароли не совпадают');
+    const btn = document.getElementById('setup-submit');
+    if (btn) { btn.disabled = true; btn.textContent = 'Сохраняю…'; }
+    SH.api.request('POST', '/api/auth/setup/' + encodeURIComponent(setupState.token), { password: p1 })
+      .then((res) => {
+        SH.api.setToken(res.token);
+        return SH.store.afterLogin(res.user);
+      })
+      .then(() => {
+        setupState = { token: '', loading: false, info: null, error: '' };
+        SH.ui.toast('Пароль сохранён');
+        SH.app.go('#/roadmap');
+      })
+      .catch((ex) => {
+        if (btn) { btn.disabled = false; btn.textContent = 'Сохранить и войти'; }
+        err(ex.message);
+      });
+  }
+
+  /* ── приглашение в организацию ── */
+
+  function rememberInvite(code) { try { localStorage.setItem(PENDING_KEY, code); } catch (x) { /* приватный режим */ } }
+  function pendingInvite() {
+    try { return localStorage.getItem(PENDING_KEY) || ''; } catch (x) { return ''; }
+  }
+  function clearPendingInvite() { try { localStorage.removeItem(PENDING_KEY); } catch (x) { /* */ } }
+
+  function join(code) {
+    code = String(code || '').toUpperCase();
+    if (joinState.code !== code) {
+      joinState = { code, loading: true, info: null, error: '', done: null };
+      SH.api.request('GET', '/api/invites/' + encodeURIComponent(code))
+        .then((res) => { joinState.info = res; })
+        .catch((err) => { joinState.error = err.message; })
+        .then(() => { joinState.loading = false; SH.app.render(); });
+    }
+    if (joinState.loading) return shell('Приглашение', SH.ui.skeletonList(2));
+    if (joinState.error) {
+      return shell('Приглашение не найдено',
+        '<p class="center muted" style="line-height:1.5">' + e(joinState.error) + '</p>' +
+        '<button class="btn btn--soft btn--block mt-16" onclick="SH.app.go(\'#/explore\')">На главную</button>');
+    }
+    const info = joinState.info || {};
+    if (joinState.done || info.alreadyMember) {
+      return shell('Готово',
+        '<p class="center muted" style="line-height:1.5">Вы подключены к организации <b>' + e(info.orgName) + '</b>' +
+          (info.mentorName ? ', ваш ментор — <b>' + e(info.mentorName) + '</b>' : '') +
+          '. События от ментора появятся в вашем роадмапе.</p>' +
+        '<button class="btn btn--brand btn--block mt-16" onclick="SH.app.go(\'#/roadmap\')">Открыть роадмап</button>');
+    }
+    return shell('Приглашение',
+      '<p class="center muted" style="line-height:1.5;margin:0 0 6px">Организация <b>' + e(info.orgName) + '</b> приглашает вас в kk.' +
+        (info.mentorName ? ' Ваш ментор — <b>' + e(info.mentorName) + '</b>.' : '') + '</p>' +
+      '<p class="center small muted" style="line-height:1.5">Ментор увидит ваш роадмап и сможет добавлять в него события. ' +
+        'Переписки и сообщество остаются вашими.</p>' +
+      '<div id="join-error"></div>' +
+      '<button class="btn btn--brand btn--block mt-16" id="join-submit" onclick="SH.views.access.acceptJoin()">Принять приглашение</button>' +
+      '<button class="btn btn--soft btn--block" style="margin-top:8px" onclick="SH.app.go(\'#/explore\')">Не сейчас</button>'
+    );
+  }
+
+  function acceptJoin() {
+    const btn = document.getElementById('join-submit');
+    if (btn) { btn.disabled = true; btn.textContent = 'Подключаю…'; }
+    SH.api.request('POST', '/api/invites/' + encodeURIComponent(joinState.code) + '/accept', {})
+      .then((res) => {
+        clearPendingInvite();
+        joinState.done = res;
+        return SH.api.bootstrap().then((snap) => { if (snap) SH.store.hydrate(snap); });
+      })
+      .then(() => SH.app.render())
+      .catch((ex) => {
+        if (btn) { btn.disabled = false; btn.textContent = 'Принять приглашение'; }
+        const box = document.getElementById('join-error');
+        if (box) box.innerHTML = '<div class="alert alert--danger">' + e(ex.message) + '</div>';
+      });
+  }
+
+  /* Ввод кода вручную — из профиля ученика */
+  function enterCodeSheet() {
+    SH.ui.sheet({
+      title: 'Код приглашения',
+      body:
+        '<p class="small muted" style="margin:0 0 12px">Код выдаёт ваше агентство или ментор.</p>' +
+        '<input class="inp mono" id="join-code-inp" placeholder="Например, 7KQ2M9XA" autocapitalize="characters" style="text-transform:uppercase">' +
+        '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.access.goCode()">Продолжить</button>'
+    });
+  }
+  function goCode() {
+    const el = document.getElementById('join-code-inp');
+    const code = String(el ? el.value : '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length < 6) { SH.ui.toast('Проверьте код'); return; }
+    SH.ui.closeSheet();
+    SH.app.go('#/join/' + code);
+  }
+
+  /* ── аудит, волна 3: «Пожаловаться» на пост, комментарий, сообщение ── */
+  const REPORT_REASONS = ['Оскорбления или травля', 'Спам или реклама', 'Неприемлемый контент', 'Мошенничество', 'Другое'];
+  function reportSheet(kind, targetId) {
+    if (SH.ui.closePopMenu) SH.ui.closePopMenu();
+    SH.ui.sheet({
+      title: 'Пожаловаться',
+      subtitle: 'Жалобу увидят только модераторы kk. Автор не узнает, кто пожаловался.',
+      body:
+        '<div class="list">' + REPORT_REASONS.map((r, i) =>
+          '<label class="rowline" style="cursor:pointer"><input type="radio" name="rep-reason" value="' + e(r) + '"' + (i === 0 ? ' checked' : '') + '> ' +
+            '<span style="font-size:14px">' + e(r) + '</span></label>').join('') + '</div>' +
+        '<textarea class="inp" id="rep-note" rows="2" placeholder="Подробности (необязательно)" style="margin-top:10px"></textarea>' +
+        '<button class="btn btn--danger btn--block mt-16" id="rep-send" onclick="SH.views.access.sendReport(\'' + e(kind) + '\',\'' + e(targetId) + '\')">Отправить жалобу</button>'
+    });
+  }
+  function sendReport(kind, targetId) {
+    const sel = document.querySelector('input[name="rep-reason"]:checked');
+    const note = (document.getElementById('rep-note') || {}).value || '';
+    const reason = (sel ? sel.value : 'Другое') + (note.trim() ? ': ' + note.trim() : '');
+    const btn = document.getElementById('rep-send');
+    if (btn) btn.disabled = true;
+    SH.api.request('POST', '/api/reports', { kind, targetId, reason })
+      .then(() => { SH.ui.closeSheet(); SH.ui.toast('Жалоба отправлена модераторам'); })
+      .catch((ex) => { if (btn) btn.disabled = false; SH.ui.toast('Не получилось: ' + ex.message); });
+  }
+
+  SH.views = SH.views || {};
+  SH.views.access = { reportSheet, sendReport, setup, submitSetup, join, acceptJoin, enterCodeSheet, goCode, rememberInvite, pendingInvite, clearPendingInvite };
+})();
+
 /* Роутер и оболочка приложения */
 (function (SH) {
   'use strict';
@@ -24167,7 +24796,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       });
       window.addEventListener('appinstalled', () => {
         this.promptEvent = null;
-        ui.toast('Student Hub установлен ✓');
+        ui.toast('kk. установлен ✓');
         SH.app.render();
       });
     }
@@ -24317,6 +24946,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       case 'admin': return { html: SH.views.admin.html(), wide: true, mount: () => SH.views.admin.mount() };
       case 'org': return { html: SH.views.org.html(), wide: true, mount: () => SH.views.org.mount() };
       case 'orgview': return { html: SH.views.orgposts.publicPage(p1) };
+      case 'setup': return { html: SH.views.access.setup(p1) };
+      case 'join': return { html: SH.views.access.join(p1) };
       default: return { html: SH.views.explore.html(), mount: SH.views.explore.mount };
     }
   }
@@ -24332,20 +24963,23 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   }
 
   /* экраны, доступные без входа */
-  const PUBLIC = ['auth', 'install'];
+  const PUBLIC = ['auth', 'install', 'setup'];
 
   function render() {
     let route = parse();
 
     // гард: без сессии — только вход и экран установки
     if (!store.isAuthed && PUBLIC.indexOf(route.name) === -1) {
+      // приглашение в организацию запоминаем и откроем сразу после входа
+      if (route.name === 'join' && route.params[0] && SH.views.access) SH.views.access.rememberInvite(route.params[0]);
       setHash('#/auth');
       route = { name: 'auth', params: [] };
     }
 
     // авторизованному на экране входа делать нечего
     if (store.isAuthed && route.name === 'auth') {
-      const target = store.isAdmin ? '#/admin' : (isOrgStaff() ? '#/org' : '#/explore');
+      const pendingJoin = (!store.isAdmin && !isOrgStaff() && SH.views.access) ? SH.views.access.pendingInvite() : '';
+      const target = pendingJoin ? '#/join/' + pendingJoin : (store.isAdmin ? '#/admin' : (isOrgStaff() ? '#/org' : '#/explore'));
       setHash(target);
       route = { name: target.slice(2), params: [] };
     }
@@ -24353,7 +24987,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     // жёсткое разделение ролей: никакой «франкенштейн»-смеси интерфейса ученика и организации
     if (store.isAuthed) {
       if (isOrgStaff()) {
-        const orgAllowed = ['org', 'orgview', 'install'];
+        // аудит 2.1: сотрудникам доступны свои чаты (без ленты сообщества и Explore)
+        const orgAllowed = ['org', 'orgview', 'install', 'chats', 'chat', 'user'];
         if (orgAllowed.indexOf(route.name) === -1) {
           setHash('#/org');
           route = { name: 'org', params: [] };
@@ -24376,7 +25011,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     // на десктопе меню слева есть на всех экранах ученика; в админке и в кабинете организации — собственная оболочка
     const activeTab = tabFor(route);
     const aux = !isTab(route.name);
-    const tabbar = (view.wide || orgChatWrap || route.name === 'admin' || route.name === 'org' || route.name === 'auth')
+    const tabbar = (view.wide || orgChatWrap || route.name === 'admin' || route.name === 'org' || route.name === 'auth' || route.name === 'setup')
       ? ''
       : buildTabbar(activeTab, aux);
 
@@ -24449,7 +25084,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       auth: 'Вход', install: 'Установка', admin: 'Админ-панель', all: 'События', user: 'Профиль',
       org: 'kk. · Организация'
     };
-    return 'Student Hub — ' + (names[route.name] || 'Главная');
+    return 'kk. — ' + (names[route.name] || 'Главная');
   }
 
   function buildTabbar(active, aux) {
