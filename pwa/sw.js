@@ -1,5 +1,5 @@
 /* Service worker: офлайн-режим и мгновенный запуск */
-const VERSION = 'v1.46.0';
+const VERSION = 'v1.47.0';
 const CACHE = 'studenthub-' + VERSION;
 
 const PRECACHE = [
@@ -72,15 +72,24 @@ self.addEventListener('message', (event) => {
 
 /* ── push: показываем уведомление от сервера ── */
 self.addEventListener('push', (event) => {
-  let data = { title: 'Student Hub', body: 'Дело на носу', url: './#/roadmap' };
+  let data = { title: 'kk.', body: 'Дело на носу', url: './#/roadmap' };
   try { if (event.data) data = Object.assign(data, event.data.json()); } catch (e) {}
-  event.waitUntil(self.registration.showNotification(data.title, {
-    body: data.body,
-    icon: './pwa/icons/icon-192.png',
-    badge: './pwa/icons/icon-192.png',
-    data: { url: data.url || './#/roadmap' },
-    vibrate: [40, 60, 40]
-  }));
+  const url = String(data.url || './#/roadmap').replace(/^#/, './#');
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      // чат уже открыт на экране — не дублируем уведомлением
+      if (data.tag && list.some((c) => c.visibilityState === 'visible' && c.focused && String(c.url).includes(url.replace('./', '')))) return;
+      return self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: './pwa/icons/icon-192.png',
+        badge: './pwa/icons/icon-192.png',
+        data: { url },
+        tag: data.tag || undefined,
+        renotify: !!data.tag,
+        vibrate: [40, 60, 40]
+      });
+    })
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {

@@ -1210,7 +1210,7 @@ html[data-theme='dark'] .toast { background: #f2f2f5; color: #14151a; }
   }
 
   .app > .tabbar::before {
-    content: 'Student Hub';
+    content: 'kk.';
     font-size: 15px;
     font-weight: 800;
     letter-spacing: -0.3px;
@@ -7075,6 +7075,7 @@ html[data-theme='dark'] .audit-row__icon--danger {
   .kk-main.kk-main--room .tg-head,
   .kk-main.kk-main--room .tg-pinbar,
   .kk-main.kk-main--room .tg-compose-ctx,
+  .kk-main.kk-main--room .tg-ai-bar,
   .kk-main.kk-main--room .tg-composer {
     padding-left: max(18px, calc((100% - 920px) / 2)) !important;
     padding-right: max(18px, calc((100% - 920px) / 2)) !important;
@@ -7100,6 +7101,7 @@ html[data-theme='dark'] .audit-row__icon--danger {
   .app.app--chat .tg-head,
   .app.app--chat .tg-pinbar,
   .app.app--chat .tg-compose-ctx,
+  .app.app--chat .tg-ai-bar,
   .app.app--chat .tg-composer {
     padding-left: max(18px, calc((100% - 920px) / 2)) !important;
     padding-right: max(18px, calc((100% - 920px) / 2)) !important;
@@ -8504,7 +8506,7 @@ html[data-theme='dark'] .tg-sender { color: var(--accent-ink); }
 
 
 /* ── шапки экранов ────────────────────────────────────────────────────── */
-.tg-head, .topbar, .screen-head { background: var(--surface) !important; border-bottom: 1px solid var(--border); }
+.tg-head, .topbar { background: var(--surface) !important; border-bottom: 1px solid var(--border); }
 html[data-theme='dark'] .screen--chat, html[data-theme='dark'] .tg-scroll { background: var(--bg) !important; }
 
 /* ── кнопки/чипы-«пастель»: было голубое, стало нейтральное ───────────── */
@@ -8778,6 +8780,128 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 @media (max-width: 899px) {
   .kk-sidenav { flex-wrap: wrap; overflow-x: visible; }
 }
+
+/* календарь года: заголовок месяца — div (не кнопка), центрируем текст сами */
+.rcal__head { display: flex; align-items: center; justify-content: center; }
+
+/* ── Сообщество: ответы лесенкой прямо в ленте (как Threads) ───────────── */
+.th-post.is-open { border-bottom: 0; padding-bottom: 6px; }
+.th-act.is-on { color: var(--text); }
+.th-ladder {
+  position: relative;
+  padding: 0 2px 14px 54px;
+  border-bottom: 1px solid var(--border);
+}
+.th-ladder::before {            /* ветка от аватара поста вниз через все ответы */
+  content: '';
+  position: absolute;
+  left: 22px; top: -6px; bottom: 30px;
+  width: 2px; border-radius: 2px;
+  background: var(--border);
+}
+.th-ladder__row, .th-ladder__reply, .th-ladder__more {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 8px 0;
+}
+.th-ladder__row::before, .th-ladder__reply::before, .th-ladder__more::before {  /* «ступенька» к ответу */
+  content: '';
+  position: absolute;
+  left: -32px; top: 20px;
+  width: 26px; height: 2px;
+  background: var(--border);
+}
+.th-ladder__ava { flex: 0 0 26px; }
+.th-ladder__body { flex: 1 1 auto; min-width: 0; }
+.th-ladder__text {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.th-ladder__more {
+  align-items: center;
+  border: 0; background: transparent;
+  font: inherit; font-size: 13px; font-weight: 650;
+  color: var(--muted);
+  cursor: pointer;
+}
+.th-ladder__more:hover { color: var(--text); }
+.th-ladder__dot { display: none; }
+.th-ladder__reply { align-items: center; }
+.th-ladder__inp {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 120px;
+  overflow-y: auto;
+  padding: 8px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  outline: none;
+}
+.th-ladder__inp:focus { border-color: var(--ink-fg); }
+.th-ladder__inp:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+.th-ladder__send {
+  flex: 0 0 auto;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: var(--ink); color: #fff;
+  cursor: pointer;
+}
+
+/* ── люди: глобальный поиск по @юзернейму, создание команды ───────────── */
+.pf-hero__handle { font-size: 13.5px; font-weight: 650; color: var(--muted); margin-top: 1px; }
+.tg-people { padding-bottom: 8px; }
+.tg-people__head {
+  padding: 14px 16px 6px;
+  font-size: 12px; font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--muted);
+}
+.tg-person {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; padding: 8px 16px;
+  border: 0; background: transparent; text-align: left; font: inherit; cursor: pointer;
+}
+.tg-person:hover { background: var(--chip); }
+.tg-person__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.tg-person__body b { font-size: 14.5px; font-weight: 700; color: var(--text); }
+.tg-person__sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg-person__check {
+  flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1.5px solid var(--border); color: transparent;
+}
+.tg-person__check.is-on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.tg-picked { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tg-picked:empty { display: none; }
+.tg-chip-user {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 4px 3px 3px; border-radius: 999px;
+  background: var(--chip); font-size: 13px; font-weight: 650;
+}
+.tg-chip-user button { border: 0; background: transparent; font-size: 16px; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 4px; }
+
+/* ── карточка чата: быстрые действия ───────────────────────────────────── */
+.tg-info-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.tg-info-act {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 12px 6px; border: 0; border-radius: 14px;
+  background: var(--chip); color: var(--text);
+  font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer;
+}
+.tg-info-act:hover { background: var(--border); }
+.tg-people mark { background: #ffe58a; color: inherit; border-radius: 3px; padding: 0 1px; }
+.tg-row__muted { color: var(--muted); display: inline-flex; margin-left: 4px; }
+.tg-unread--muted { background: var(--muted) !important; }
 
 </style>
 </head>
@@ -10184,12 +10308,15 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         id: uid('tm'), leadId: u.id, members: [u.id], createdAt: iso(now()),
         status: 'open', inviteCode: localInvite
       }, draft);
+      if (Array.isArray(draft.members)) team.members = [u.id].concat(draft.members.filter((x) => x !== u.id));
       if (SH.api && SH.api.enabled()) {
         try {
           const res = await SH.api.request('POST', '/api/teams', team);
           if (res && res.id) team.id = res.id;
           if (res && res.inviteCode) team.inviteCode = res.inviteCode;
+          if (res && Array.isArray(res.members)) team.members = res.members;
         } catch (e) {
+          if (draft.private) return { ok: false, error: e.message };
           SH.api.push('POST', '/api/teams', team);
         }
       }
@@ -10197,7 +10324,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       if (!state.chats.some((c) => c.id === 'chat_' + team.id)) {
         state.chats.unshift({
           id: 'chat_' + team.id, title: team.title, kind: 'team',
-          memberIds: [u.id], messages: [], unread: 0, lastAt: iso(now())
+          memberIds: team.members.slice(), messages: [], unread: 0, lastAt: iso(now())
         });
       }
       emit('teams');
@@ -10281,7 +10408,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           c.pinnedMsgId = row.pinnedMsgId || '';
           changed = true;
         }
-        if ((c.unread || 0) !== (row.unread || 0)) { c.unread = row.unread || 0; changed = true; }
+        const openNow = (location.hash || '') === '#/chat/' + c.id;
+        const un = openNow ? 0 : (row.unread || 0);
+        if ((c.unread || 0) !== un) { c.unread = un; changed = true; }
+        if (row.muted !== undefined && !!c.muted !== !!row.muted) { c.muted = !!row.muted; changed = true; }
         if (row.lastAt && c.lastAt !== row.lastAt) {
           c.lastAt = row.lastAt; changed = true;
           c.preview = { text: row.lastText || '', authorId: row.lastAuthorId || '', at: row.lastAt };
@@ -10605,15 +10735,22 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         saved: (state.saved || []).length
       };
     },
+    /* человек из глобального поиска: кладём в справочник, чтобы чат и профиль знали имя */
+    rememberUser(u) {
+      if (!u || !u.id) return;
+      const ex = state.users.find((x) => x.id === u.id);
+      if (ex) { if (u.username && !ex.username) ex.username = u.username; return; }
+      state.users.push(Object.assign({ skills: [], interests: [] }, u));
+    },
     userById(id) { return state.users.find((u) => u.id === id) || { name: 'Неизвестный', color: 'sky' }; }
   };
 
-  function applyTheme(theme) {
-    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const resolved = theme === 'system' ? (prefersDark ? 'dark' : 'light') : theme;
-    document.documentElement.setAttribute('data-theme', resolved);
+  // Тёмная тема убрана: приложение всегда светлое (стили html[data-theme='dark']
+  // остались в CSS, но больше никогда не включаются). Сохранённый выбор игнорируем.
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', 'light');
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#121317' : '#F7F7FA');
+    if (meta) meta.setAttribute('content', '#F7F7FA');
   }
 
   SH.applyTheme = applyTheme;
@@ -10674,8 +10811,21 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     return dateNum(d) + ' ' + timeSec(d);
   }
 
+  // Время как в мессенджерах: «только что», «5 мин», «3 ч», «вчера 14:05», «12 дек»
+  // (раньше здесь была полная дата с секундами — «11.12.2026 19:30:21»)
+  const MON_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   function relTime(dateStr) {
-    return fullDateTime(dateStr);
+    const d = new Date(dateStr);
+    if (!dateStr || isNaN(d)) return '';
+    const diff = (Date.now() - d.getTime()) / 1000;
+    const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (diff < 0) return d.getDate() + ' ' + MON_SHORT[d.getMonth()] + ' ' + hm;
+    if (diff < 60) return 'только что';
+    if (diff < 3600) return Math.floor(diff / 60) + ' мин';
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    if (d >= today) return Math.floor(diff / 3600) + ' ч';
+    if (d >= new Date(today.getTime() - 864e5)) return 'вчера ' + hm;
+    return d.getDate() + ' ' + MON_SHORT[d.getMonth()] + (d.getFullYear() !== today.getFullYear() ? ' ' + d.getFullYear() : '');
   }
 
   function shortDate(dateStr) {
@@ -11330,8 +11480,29 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       }
 
       if (matchedCount >= 2) score += 6;
-      score += ai.hash(event.id + (user.id || '')) % 6;
+      // случайную добавку из хеша убрали: число — только сумма реальных совпадений
       return Math.max(34, Math.min(98, score));
+    },
+
+    /* Что именно совпало с профилем — это и показываем на карточке вместо «56% match»:
+       процент выглядел точным, а был суммой баллов за слова. */
+    matchReason(event, user) {
+      const tags = ai.profileTags(user);
+      if (!user || !tags.length) return null;
+      const hay = (event.tags || [])
+        .concat([event.title, event.description, event.organizer, event.category])
+        .join(' ').toLowerCase();
+      const direct = [];
+      let near = false;
+      tags.forEach((rawTag) => {
+        const t = rawTag.toLowerCase();
+        const stem = t.length >= 5 ? t.slice(0, Math.max(4, t.length - 2)) : t;
+        if (hay.includes(t) || (stem.length >= 4 && hay.includes(stem))) { direct.push(rawTag); return; }
+        if (ai._topicClusters.some((cl) => cl.keys.some((k) => t.includes(k) || k.includes(t)) && cl.keys.some((k) => hay.includes(k)))) near = true;
+      });
+      if (direct.length) return direct.slice(0, 2).join(', ');
+      if (near) return 'По твоим интересам';
+      return null;
     },
 
     /* ── объяснение подбора человеческим языком ── */
@@ -11371,11 +11542,11 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         chunks.push('проходит в г. ' + user.city);
       }
 
-      const pct = ai.matchPercent(event, user);
       if (chunks.length) {
-        return 'Подходит на ' + pct + '% — ' + chunks.join('; ') + '.';
+        const s = chunks.join('; ');
+        return s.charAt(0).toUpperCase() + s.slice(1) + '.';
       }
-      return 'Подходит на ' + pct + '% — это направление расширит портфолио смежным опытом.';
+      return 'Прямых совпадений с профилем нет — это направление расширит портфолио смежным опытом.';
     },
 
     /* ── рекомендация топ-событий ── */
@@ -11711,8 +11882,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<span class="eh-pill eh-pill--' + pillTone + '">' + e(cat.label) + '</span>' +
             '<span class="eh-pill eh-pill--glass">' + (ev.isFree !== false ? 'Бесплатно' : 'Платно') + '</span>' +
             '<span class="spacer"></span>' +
-            (ai.hasProfile(store.currentUser)
-              ? '<span class="eh-match">' + icon('sparkles', 11) + ' ' + match + '% match</span>'
+            (ai.matchReason(ev, store.currentUser)
+              ? '<span class="eh-match">' + icon('sparkles', 11) + ' ' + e(ai.matchReason(ev, store.currentUser)) + '</span>'
               : '') +
           '</div>' +
           '<div class="eh-bottom">' +
@@ -11897,8 +12068,10 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           '<div class="wrap mt-16" style="margin-bottom:10px">' +
             '<span class="tag tag--lav">' + e(cat.label) + '</span>' +
             (ai.hasProfile(user)
-              ? '<span class="match-badge" style="background:var(--primary-soft);color:var(--primary)">' +
-                  icon('sparkles', 11) + ' ' + match + '% совпадение</span>'
+              ? (ai.matchReason(ev, user)
+                  ? '<span class="match-badge" style="background:var(--primary-soft);color:var(--primary)">' +
+                      icon('sparkles', 11) + ' Совпадает: ' + e(ai.matchReason(ev, user)) + '</span>'
+                  : '')
               : (user ? '<button class="match-badge" style="background:var(--primary-soft);color:var(--primary);border:0;cursor:pointer" onclick="SH.app.go(\'#/profile\');setTimeout(function(){SH.views.profile.editProfile()},60)">' +
                   icon('sparkles', 11) + ' Укажи интересы — покажем совпадение</button>' : '')) +
             (ev.isFree ? '<span class="tag tag--mint">Бесплатно</span>' : '<span class="tag">Платно</span>') +
@@ -12156,6 +12329,15 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   let tabAnim = false;
   /* Контекст редактирования комментария в нижней панели треда: { postId, commentId, previewText, draft, autoFocus } */
   let editCommentCtx = null;
+  /* Треды в ленте раскрываются на месте, лесенкой (как в Threads), без перехода на страницу */
+  const openThreads = new Set();
+  const fullThreads = new Set();
+  const LADDER_PREVIEW = 3;
+  const onDetail = () => /^#\/post\//.test(location.hash || '');
+  function refreshComments(postId, scrollBottom) {
+    if (onDetail()) syncPostDetail(postId, scrollBottom);
+    else SH.app.render();
+  }
 
   function ceRead(el) {
     if (!el) return '';
@@ -12363,18 +12545,19 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     const me = store.currentUser || {};
     const comments = p.comments || [];
     const liked = !!p.liked;
+    const isOpen = openThreads.has(p.id);
     const replyUsers = [];
     comments.forEach((c) => {
       if (!replyUsers.some((u) => u.id === c.authorId)) replyUsers.push(store.userById(c.authorId));
     });
 
     return (
-      '<article class="th-post" data-post="' + e(p.id) + '" onclick="SH.app.go(\'#/post/' + e(p.id) + '\')">' +
+      '<article class="th-post' + (isOpen ? ' is-open' : '') + '" data-post="' + e(p.id) + '" onclick="SH.views.community.toggleThread(\'' + e(p.id) + '\')">' +
         '<div class="th-post__rail" onclick="event.stopPropagation()">' +
           '<button class="avatar-btn" onclick="SH.app.go(\'#/user/' + e(p.authorId) + '\')" aria-label="Профиль">' +
             ui.avatar(author, 38) +
           '</button>' +
-          (comments.length ? '<span class="th-post__line"></span>' : '') +
+          ((comments.length && !isOpen) ? '<span class="th-post__line"></span>' : '') +
         '</div>' +
 
         '<div class="th-post__main">' +
@@ -12392,7 +12575,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<button class="th-act' + (liked ? ' is-liked' : '') + '" onclick="SH.views.community.like(\'' + e(p.id) + '\')" aria-label="Нравится">' +
               icon('heart', 18) + '<span>' + (p.likes || 0) + '</span>' +
             '</button>' +
-            '<button class="th-act" onclick="SH.app.go(\'#/post/' + e(p.id) + '\')" aria-label="Комментарии">' +
+            '<button class="th-act' + (isOpen ? ' is-on' : '') + '" onclick="SH.views.community.toggleThread(\'' + e(p.id) + '\')" aria-label="Ответы">' +
               icon('message', 18) + '<span>' + comments.length + '</span>' +
             '</button>' +
             (p.authorId !== me.id
@@ -12402,16 +12585,63 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
               : '') +
           '</div>' +
 
-          (comments.length
+          ((comments.length && !isOpen)
             ? '<div class="th-post__replies">' +
                 '<span class="th-post__avatars">' +
                   replyUsers.slice(0, 2).map((u) => ui.avatar(u, 18)).join('') +
                 '</span>' +
-                '<span>Посмотреть ответы (' + comments.length + ')</span>' +
+                '<span>' + comments.length + ' ' + ui.plural(comments.length, 'ответ', 'ответа', 'ответов') + '</span>' +
               '</div>'
             : '') +
         '</div>' +
-      '</article>'
+      '</article>' +
+      (isOpen ? ladder(p) : '')
+    );
+  }
+
+  /* Раскрытый тред в ленте: ответы лесенкой с линией-веткой и поле ответа */
+  function ladder(p) {
+    const me = store.currentUser || {};
+    const comments = p.comments || [];
+    const all = fullThreads.has(p.id) || comments.length <= LADDER_PREVIEW + 1;
+    const shown = all ? comments : comments.slice(-LADDER_PREVIEW);
+    const hidden = comments.length - shown.length;
+    return (
+      '<div class="th-ladder" data-ladder="' + e(p.id) + '">' +
+        (hidden > 0
+          ? '<button class="th-ladder__more" onclick="SH.views.community.showAllReplies(\'' + e(p.id) + '\')">' +
+              '<span class="th-ladder__dot"></span>Показать ещё ' + hidden + ' ' + ui.plural(hidden, 'ответ', 'ответа', 'ответов') +
+            '</button>'
+          : '') +
+        shown.map((c) => ladderRow(p.id, c)).join('') +
+        '<div class="th-ladder__reply">' +
+          '<span class="th-ladder__ava">' + ui.avatar(me, 26) + '</span>' +
+          '<div id="cm-inline-' + e(p.id) + '" class="th-ladder__inp tg-ce" contenteditable="true" role="textbox" enterkeyhint="send" ' +
+            'data-placeholder="Ответить ' + e((store.userById(p.authorId).name || '').split(' ')[0]) + '…" ' +
+            'onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();SH.views.community.sendInlineComment(\'' + e(p.id) + '\')}"></div>' +
+          '<button type="button" class="th-ladder__send" onpointerdown="event.preventDefault()" ' +
+            'onclick="SH.views.community.sendInlineComment(\'' + e(p.id) + '\')" aria-label="Отправить">' + icon('send', 15) + '</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function ladderRow(postId, c) {
+    const a = store.userById(c.authorId);
+    return (
+      '<div class="th-ladder__row" data-comment="' + e(c.id) + '" data-post="' + e(postId) + '">' +
+        '<button class="avatar-btn th-ladder__ava" onclick="SH.app.go(\'#/user/' + e(c.authorId) + '\')">' + ui.avatar(a, 26) + '</button>' +
+        '<div class="th-ladder__body">' +
+          '<div class="th-post__head">' +
+            '<button class="link-name th-post__author" style="font-size:13.5px" onclick="SH.app.go(\'#/user/' + e(c.authorId) + '\')">' + e(a.name) + '</button>' +
+            '<span class="th-post__time">' + e(ui.relTime(c.editedAt || c.createdAt)) + '</span>' +
+            '<span class="spacer"></span>' +
+            '<button type="button" class="th-reply__more" onclick="event.stopPropagation();SH.views.community.openCommentMenu(\'' +
+              e(postId) + '\',\'' + e(c.id) + '\',this)" aria-label="Действия">' + icon('more', 15) + '</button>' +
+          '</div>' +
+          '<div class="th-ladder__text">' + e(c.text) + (c.editedAt ? ' <span class="edited">изменено</span>' : '') + '</div>' +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -12645,6 +12875,37 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
       SH.app.render();
     },
 
+    toggleThread(id) {
+      if (window.getSelection && String(window.getSelection())) return; // выделяли текст — не сворачиваем
+      if (openThreads.has(id)) openThreads.delete(id); else openThreads.add(id);
+      SH.app.render();
+      if (openThreads.has(id)) {
+        const inp = document.getElementById('cm-inline-' + id);
+        const post = (store.posts().find((x) => x.id === id) || {});
+        if (inp && !(post.comments || []).length) inp.focus();
+      }
+    },
+
+    showAllReplies(id) {
+      fullThreads.add(id);
+      SH.app.render();
+    },
+
+    sendInlineComment(postId) {
+      if (!store.isAuthed) { SH.app.go('#/auth'); return; }
+      const el = document.getElementById('cm-inline-' + postId);
+      const text = ceRead(el).trim();
+      if (!text) return;
+      if (el) el.textContent = '';
+      fullThreads.add(postId);
+      store.addComment(postId, text).then((res) => {
+        if (!res || !res.ok) { ui.toast((res && res.error) || 'Не отправлено'); if (el) el.textContent = text; return; }
+        SH.app.render();
+        const again = document.getElementById('cm-inline-' + postId);
+        if (again) again.focus();
+      });
+    },
+
     sendDetailComment(postId) {
       if (!store.isAuthed) { SH.app.go('#/auth'); return; }
       const el = document.getElementById('cm-detail-' + postId);
@@ -12716,7 +12977,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
               store.deleteComment(postId, c.id).then((res) => {
                 if (!res || !res.ok) { ui.toast((res && res.error) || 'Не удалось удалить'); return; }
                 ui.toast('Комментарий удалён');
-                syncPostDetail(postId);
+                refreshComments(postId);
               });
             }
           } : null
@@ -12736,6 +12997,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
         draft: c.text || '',
         autoFocus: true
       };
+      if (!onDetail()) { SH.app.go('#/post/' + postId); return; }
       SH.app.render();
     },
 
@@ -14240,6 +14502,52 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   const e = ui.esc;
 
   let listQuery = '';
+  /* глобальный поиск людей (по @юзернейму и имени) */
+  let people = { q: '', users: [], loading: false };
+  let peopleTimer = null;
+  function searchPeople(q) {
+    const qq = String(q || '').trim();
+    if (qq.replace(/^@/, '').length < 2) return Promise.resolve([]);
+    if (SH.api && SH.api.enabled()) {
+      return SH.api.request('GET', '/api/users/search?q=' + encodeURIComponent(qq))
+        .then((r) => { (r.users || []).forEach((u) => store.rememberUser(u)); return r.users || []; })
+        .catch(() => []);
+    }
+    const me = store.currentUser || {};
+    const n = qq.toLowerCase().replace(/^@/, '');
+    return Promise.resolve(store.state.users.filter((u) => u.id !== me.id && !u.blocked &&
+      (String(u.username || '').startsWith(n) || String(u.name || '').toLowerCase().includes(n))).slice(0, 20));
+  }
+  function personRow(u, onclick, right) {
+    const sub = ['@' + (u.username || '—'), u.grade, u.school].filter((x) => x && x !== '@—').join(' · ');
+    return '<button type="button" class="tg-row tg-person" onclick="' + onclick + '">' +
+      ui.avatar(u, 44) +
+      '<span class="tg-person__body"><b>' + e(u.name) + '</b><span class="tg-person__sub">' + e(sub || 'Ученик') + '</span></span>' +
+      (right || '') +
+    '</button>';
+  }
+  function peopleSection() {
+    const q = listQuery.trim();
+    if (q.replace(/^@/, '').length < 2) return '';
+    if (people.q !== q) {
+      clearTimeout(peopleTimer);
+      peopleTimer = setTimeout(() => {
+        people = { q, users: people.users, loading: true };
+        searchPeople(q).then((users) => {
+          if (listQuery.trim() !== q) return;
+          people = { q, users, loading: false };
+          const box = document.querySelector('[data-people]');
+          if (box) box.outerHTML = peopleSection();
+        });
+      }, 250);
+      return '<div data-people class="tg-people"><div class="tg-people__head">Люди</div><div class="small muted" style="padding:6px 16px">Ищу…</div></div>';
+    }
+    return '<div data-people class="tg-people"><div class="tg-people__head">Люди на kk.</div>' +
+      (people.users.length
+        ? people.users.map((u) => personRow(u, "SH.views.chats.openWith('" + e(u.id) + "')")).join('')
+        : '<div class="small muted" style="padding:6px 16px 12px">' + (people.loading ? 'Ищу…' : 'Никого не нашли. Попробуйте @юзернейм.') + '</div>') +
+    '</div>';
+  }
   let stickerOpen = false;
   let viewportListener = null;
   /* Активный контекст полосы ввода: { chatId, mode: 'reply'|'edit', msgId, authorName, previewText, draft, autoFocus } */
@@ -14546,20 +14854,23 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<h1 class="screen-title" style="margin:0">Чаты</h1>' +
             '<span class="spacer"></span>' +
             (store.unreadTotal() ? '<span class="badge-count">' + store.unreadTotal() + '</span>' : '') +
+            '<button class="icon-btn icon-btn--plain" style="margin-left:6px" onclick="SH.views.chats.newMenu(this)" aria-label="Новый чат или команда" title="Новый чат или команда">' +
+              icon('plus', 22) + '</button>' +
           '</div>' +
           '<label class="search tg-search">' +
             icon('search', 18) +
-            '<input id="tg-chat-search" value="' + e(listQuery) + '" placeholder="Поиск по чатам и людям…" autocomplete="off">' +
+            '<input id="tg-chat-search" value="' + e(listQuery) + '" placeholder="Поиск по чатам и людям, @юзернейм" autocomplete="off" autocapitalize="off">' +
           '</label>' +
         '</div>' +
 
         (chats.length
-          ? '<div class="tg-list">' + chats.map((c) => chatRow(c, me)).join('') + '</div>'
-          : '<div style="padding:20px">' +
-              ui.empty('chat', q ? 'Ничего не найдено' : 'Чатов пока нет',
-                q ? 'Попробуйте другой запрос.' : 'Откройте карточку команды или пост в «Сообществе» и нажмите «Начать чат с автором».',
-                !q ? '<button class="btn btn--brand" onclick="SH.app.go(\'#/community\')">Перейти в сообщество</button>' : '') +
-            '</div>') +
+          ? (q ? '<div class="tg-people__head">Чаты</div>' : '') + '<div class="tg-list">' + chats.map((c) => chatRow(c, me)).join('') + '</div>'
+          : (q ? '' : '<div style="padding:20px">' +
+              ui.empty('chat', 'Чатов пока нет',
+                'Найдите друзей по имени или @юзернейму в поиске выше — или соберите команду кнопкой «+».',
+                '<button class="btn btn--brand" onclick="SH.views.chats.peopleSheet(\'team\')">' + icon('users', 16) + 'Создать команду</button>') +
+            '</div>')) +
+        peopleSection() +
       '</div>'
     );
   }
@@ -14602,7 +14913,8 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
                 ? (prefix ? '<b>' + e(prefix) + '</b>' : '') + e(pvText)
                 : 'Начните переписку…') +
             '</span>' +
-            (c.unread ? '<span class="tg-unread">' + c.unread + '</span>' : '') +
+            (c.muted ? '<span class="tg-row__muted" title="Без звука">' + icon('bellOff', 13) + '</span>' : '') +
+            (c.unread ? '<span class="tg-unread' + (c.muted ? ' tg-unread--muted' : '') + '">' + (c.unread > 99 ? '99+' : c.unread) + '</span>' : '') +
           '</div>' +
         '</div>' +
       '</button>'
@@ -16093,6 +16405,106 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
 
     /* открыть личную переписку с пользователем */
+    newMenu(anchor) {
+      ui.popMenu({
+        anchorEl: anchor, align: 'right',
+        items: [
+          { icon: 'message', label: 'Написать человеку', onClick: () => SH.views.chats.peopleSheet('dm') },
+          { icon: 'users', label: 'Создать команду', onClick: () => SH.views.chats.peopleSheet('team') }
+        ]
+      });
+    },
+
+    /* Поиск людей: mode 'dm' — открыть личку, 'team' — собрать команду из друзей */
+    peopleSheet(mode, chatId) {
+      if (ui.closePopMenu) ui.closePopMenu();
+      if (!store.isAuthed) { SH.app.go('#/auth'); return; }
+      const addTo = mode === 'add' ? store.chat(chatId) : null;
+      const team = mode === 'team' || !!addTo;
+      const picked = new Map();
+      let last = [];
+      ui.sheet({
+        title: addTo ? 'Добавить в «' + addTo.title + '»' : team ? 'Новая команда' : 'Написать человеку',
+        subtitle: addTo ? 'Новые участники увидят переписку и общий роадмап'
+          : team ? 'Своя команда для проекта или стартапа: общий чат и командный роадмап. В «Найти команду» она не публикуется.'
+          : 'Ищите по имени или @юзернейму',
+        body:
+          (team && !addTo ? ui.field('nt-title', 'Название команды', { placeholder: 'Например: Стартап «Эко-бот»' }) : '') +
+          (team ? '<div id="nt-picked" class="tg-picked"></div>' : '') +
+          '<label class="search tg-search" style="margin-top:' + (team ? '12px' : '0') + '">' + icon('search', 18) +
+            '<input id="pp-q" placeholder="Имя или @юзернейм" autocomplete="off" autocapitalize="off"></label>' +
+          '<div id="pp-res" class="tg-people" style="margin:8px -16px 0;max-height:46vh;overflow:auto">' +
+            '<div class="small muted" style="padding:6px 16px">Начните вводить — минимум 2 буквы</div></div>' +
+          (team ? '<button class="btn btn--brand btn--block mt-16" id="nt-create">Создать команду</button>' : ''),
+        onMount(el) {
+          const q = el.querySelector('#pp-q');
+          const res = el.querySelector('#pp-res');
+          const pickedBox = el.querySelector('#nt-picked');
+          const drawPicked = () => {
+            if (!pickedBox) return;
+            pickedBox.innerHTML = [...picked.values()].map((u) =>
+              '<span class="tg-chip-user">' + ui.avatar(u, 20) + e(u.name.split(' ')[0]) +
+              '<button type="button" data-unpick="' + e(u.id) + '" aria-label="Убрать">×</button></span>').join('');
+            const btn = el.querySelector('#nt-create');
+            if (btn && addTo) btn.textContent = picked.size ? 'Добавить · ' + picked.size : 'Добавить';
+            else if (btn) btn.textContent = picked.size ? 'Создать команду · ' + (picked.size + 1) + ' ' + ui.plural(picked.size + 1, 'участник', 'участника', 'участников') : 'Создать команду';
+          };
+          const draw = () => {
+            res.innerHTML = last.length
+              ? last.map((u) => personRow(u, '', team
+                  ? '<span class="tg-person__check' + (picked.has(u.id) ? ' is-on' : '') + '">' + icon('check', 14) + '</span>' : '')
+                  .replace('<button type="button" class="tg-row tg-person" onclick=""', '<button type="button" class="tg-row tg-person" data-pick="' + e(u.id) + '"')).join('')
+              : '<div class="small muted" style="padding:6px 16px">' + (q.value.trim().length >= 2 ? 'Никого не нашли' : 'Начните вводить — минимум 2 буквы') + '</div>';
+          };
+          let t = null;
+          q.addEventListener('input', () => {
+            clearTimeout(t);
+            const v = q.value;
+            t = setTimeout(() => searchPeople(v).then((users) => { if (q.value === v) { last = users; draw(); } }), 220);
+          });
+          res.addEventListener('click', (ev) => {
+            const b = ev.target.closest('[data-pick]');
+            if (!b) return;
+            const u = last.find((x) => x.id === b.getAttribute('data-pick'));
+            if (!u) return;
+            if (addTo && (addTo.memberIds || []).includes(u.id)) { ui.toast(u.name.split(' ')[0] + ' уже в чате'); return; }
+            if (!team) { ui.closeSheet(); SH.views.chats.openWith(u.id); return; }
+            if (picked.has(u.id)) picked.delete(u.id); else picked.set(u.id, u);
+            draw(); drawPicked();
+          });
+          if (pickedBox) pickedBox.addEventListener('click', (ev) => {
+            const b = ev.target.closest('[data-unpick]');
+            if (b) { picked.delete(b.getAttribute('data-unpick')); draw(); drawPicked(); }
+          });
+          const create = el.querySelector('#nt-create');
+          if (create && addTo) create.textContent = 'Добавить';
+          if (create && addTo) create.addEventListener('click', async () => {
+            if (!picked.size) { ui.toast('Выберите, кого добавить'); return; }
+            create.disabled = true;
+            try {
+              const ids = [...picked.keys()];
+              if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/chats/' + encodeURIComponent(addTo.id) + '/members', { userIds: ids });
+              ids.forEach((id) => { if (!addTo.memberIds.includes(id)) addTo.memberIds.push(id); });
+              ui.closeSheet(); ui.toast('Добавлено'); SH.app.render();
+            } catch (err) { create.disabled = false; ui.toast('Не получилось: ' + err.message); }
+          });
+          if (create && !addTo) create.addEventListener('click', async () => {
+            const title = (el.querySelector('#nt-title').value || '').trim();
+            if (!title) { ui.toast('Назовите команду'); el.querySelector('#nt-title').focus(); return; }
+            create.disabled = true;
+            const r = await store.addTeam({ title, private: true, visibility: 'private', type: 'Проект', spotsOpen: 0,
+              description: '', tags: [], members: [...picked.keys()] });
+            create.disabled = false;
+            if (!r || !r.ok) { ui.toast('Не получилось: ' + ((r && r.error) || 'ошибка')); return; }
+            ui.closeSheet();
+            ui.toast('Команда создана');
+            SH.app.go('#/chat/chat_' + r.team.id);
+          });
+          setTimeout(() => ((team && !addTo) ? el.querySelector('#nt-title') : q).focus(), 120);
+        }
+      });
+    },
+
     async openWith(userId) {
       if (!store.isAuthed) { SH.app.go('#/auth'); return; }
       const me = store.currentUser;
@@ -16154,18 +16566,121 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
                   '</button>'
                 : '')
             : '') +
+          '<div class="tg-info-acts">' +
+            '<button class="tg-info-act" onclick="SH.views.chats.searchInChat(\'' + e(c.id) + '\')">' + icon('search', 18) + '<span>Поиск</span></button>' +
+            '<button class="tg-info-act" onclick="SH.views.chats.toggleMute(\'' + e(c.id) + '\')">' + icon(c.muted ? 'bell' : 'bellOff', 18) +
+              '<span>' + (c.muted ? 'Включить звук' : 'Без звука') + '</span></button>' +
+            (isGroup
+              ? '<button class="tg-info-act" onclick="SH.views.chats.peopleSheet(\'add\',\'' + e(c.id) + '\')">' + icon('plus', 18) + '<span>Добавить</span></button>' +
+                '<button class="tg-info-act" onclick="SH.views.chats.renameChat(\'' + e(c.id) + '\')">' + icon('edit', 18) + '<span>Название</span></button>'
+              : '') +
+          '</div>' +
           '<div class="list">' + members.map((u) =>
             '<button class="item" style="width:100%;text-align:left" onclick="SH.views.chats.closeAndGo(\'#/user/' + e(u.id) + '\')">' +
               ui.avatar(u, 36) +
               '<div class="grow"><div style="font-weight:650;font-size:14px">' + e(u.name) +
                 (u.id === me.id ? ' <span class="tag">вы</span>' : '') + '</div>' +
-              '<div class="small muted">' + e([u.grade, u.position].filter(Boolean).join(' · ') || 'участник') + '</div></div>' +
+              '<div class="small muted">' + e([u.username ? '@' + u.username : '', u.grade, u.position].filter(Boolean).join(' · ') || 'участник') + '</div></div>' +
               icon('chevronRight', 16) +
             '</button>'
           ).join('') + '</div>' +
           (isGroup
-            ? '<p class="small muted mt-16" style="margin-bottom:0">Все участники группового чата могут смотреть и редактировать общий роадмап команды и получают от него общие уведомления.</p>'
+            ? '<p class="small muted mt-16" style="margin-bottom:0">Все участники группового чата могут смотреть и редактировать общий роадмап команды и получают от него общие уведомления.</p>' +
+              '<button class="btn btn--soft btn--block mt-16" style="color:var(--danger,#d33)" onclick="SH.views.chats.leaveChat(\'' + e(c.id) + '\')">' + icon('logout', 16) + 'Выйти из чата</button>'
             : '<p class="small muted mt-16" style="margin-bottom:0">Зажмите сообщение, чтобы поставить реакцию, ответить, закрепить или переслать.</p>')
+      });
+    },
+
+    async toggleMute(id) {
+      const c = store.chat(id);
+      if (!c) return;
+      const next = !c.muted;
+      try {
+        if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/chats/' + encodeURIComponent(id) + '/mute', { muted: next });
+        c.muted = next;
+        ui.closeSheet(); ui.toast(next ? 'Уведомления из чата выключены' : 'Уведомления включены'); SH.app.render();
+      } catch (err) { ui.toast('Не получилось: ' + err.message); }
+    },
+
+    renameChat(id) {
+      const c = store.chat(id);
+      if (!c) return;
+      ui.sheet({
+        title: 'Название чата',
+        body: ui.field('rn-title', 'Название', { value: c.title }) +
+          '<button class="btn btn--brand btn--block mt-16" id="rn-save">Сохранить</button>',
+        onMount(el) {
+          const inp = el.querySelector('#rn-title');
+          setTimeout(() => inp && inp.select(), 100);
+          el.querySelector('#rn-save').addEventListener('click', async () => {
+            const t = (inp.value || '').trim();
+            if (!t) return;
+            try {
+              if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/chats/' + encodeURIComponent(id) + '/title', { title: t });
+              c.title = t;
+              ui.closeSheet(); SH.app.render();
+            } catch (err) { ui.toast('Не получилось: ' + err.message); }
+          });
+        }
+      });
+    },
+
+    leaveChat(id) {
+      const c = store.chat(id);
+      if (!c) return;
+      ui.sheet({
+        title: 'Выйти из «' + c.title + '»?',
+        subtitle: 'Переписка и общий роадмап команды пропадут из твоего списка. Вернуться можно по приглашению участника.',
+        body: '<button class="btn btn--danger btn--block" id="lv-ok">Выйти</button>' +
+          '<button class="btn btn--soft btn--block mt-8" onclick="SH.ui.closeSheet()">Отмена</button>',
+        onMount(el) {
+          el.querySelector('#lv-ok').addEventListener('click', async () => {
+            try {
+              if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/chats/' + encodeURIComponent(id) + '/leave', {});
+              const i = store.state.chats.findIndex((x) => x.id === id);
+              if (i >= 0) store.state.chats.splice(i, 1);
+              ui.closeSheet(); ui.toast('Вы вышли из чата'); SH.app.go('#/chats');
+            } catch (err) { ui.toast('Не получилось: ' + err.message); }
+          });
+        }
+      });
+    },
+
+    /* поиск по переписке (по загруженной истории) */
+    searchInChat(id) {
+      const c = store.chat(id);
+      if (!c) return;
+      ui.sheet({
+        title: 'Поиск в чате',
+        body: '<label class="search tg-search">' + icon('search', 18) + '<input id="cs-q" placeholder="Слово или фраза" autocomplete="off"></label>' +
+          '<div id="cs-res" class="tg-people" style="margin:8px -16px 0;max-height:50vh;overflow:auto"></div>',
+        onMount(el) {
+          const q = el.querySelector('#cs-q');
+          const res = el.querySelector('#cs-res');
+          q.addEventListener('input', () => {
+            const n = q.value.trim().toLowerCase();
+            if (n.length < 2) { res.innerHTML = ''; return; }
+            const hits = (c.messages || []).filter((m) => String(m.text || '').toLowerCase().includes(n)).slice(-50).reverse();
+            res.innerHTML = hits.length
+              ? hits.map((m) => {
+                  const a = store.userById(m.authorId);
+                  const t = String(m.text);
+                  const i = t.toLowerCase().indexOf(n);
+                  const snip = (i > 40 ? '…' : '') + e(t.slice(Math.max(0, i - 40), i)) + '<mark>' + e(t.slice(i, i + n.length)) + '</mark>' + e(t.slice(i + n.length, i + n.length + 80));
+                  return '<button type="button" class="tg-row tg-person" data-jump="' + e(m.id) + '">' + ui.avatar(a, 34) +
+                    '<span class="tg-person__body"><b style="font-size:13.5px">' + e(a.name) + ' <span class="tg-person__sub" style="display:inline">' + e(ui.relTime(m.at)) + '</span></b>' +
+                    '<span style="font-size:13.5px;color:var(--text);white-space:normal">' + snip + '</span></span></button>';
+                }).join('')
+              : '<div class="small muted" style="padding:6px 16px">Ничего не нашли' + (c.hasOlder !== false && (c.messages || []).length >= 50 ? ' в загруженной истории — подгрузите ранние сообщения и повторите' : '') + '</div>';
+          });
+          res.addEventListener('click', (ev) => {
+            const b = ev.target.closest('[data-jump]');
+            if (!b) return;
+            ui.closeSheet();
+            setTimeout(() => SH.views.chats.jumpToMsg(b.getAttribute('data-jump')), 120);
+          });
+          setTimeout(() => q.focus(), 100);
+        }
       });
     },
 
@@ -16764,6 +17279,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
                   ? ' <span class="pf-pastel-pill pf-pastel-pill--lav">' + (u.role === 'root' ? 'Владелец' : 'Администратор') + '</span>'
                   : '') +
               '</div>' +
+              (u.username ? '<div class="pf-hero__handle">@' + e(u.username) + '</div>' : '') +
               '<div class="pf-hero__sub">' +
                 e([u.school, u.grade, u.city].filter(Boolean).join(' · ') || 'Укажите школу, класс и город') +
               '</div>' +
@@ -16840,10 +17356,9 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           pushCard() +
 
           '<section class="pf-open-sec">' +
-            '<div class="pf-sec-head"><h2 class="pf-sec-title">Приложение и оформление</h2></div>' +
+            '<div class="pf-sec-head"><h2 class="pf-sec-title">Приложение</h2></div>' +
             '<div class="pf-flat-list">' +
               row('install', 'Установить приложение', 'Иконка на главном экране', "SH.app.go('#/install')", '', 'sky') +
-              row('moon', 'Тема оформления', themeLabel(), 'SH.views.profile.themeSheet()', '', 'sun') +
               row('tune', 'Диагностика клавиатуры',
                 (typeof SH.diagOn === 'function' && SH.diagOn())
                   ? 'Панель включена постоянно — нажмите, чтобы скрыть'
@@ -16955,6 +17470,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '<div class="pf-hero__av">' + ui.avatar(u, 68) + '</div>' +
             '<div class="pf-hero__meta">' +
               '<div class="pf-hero__name">' + e(u.name) + '</div>' +
+              (u.username ? '<div class="pf-hero__handle">@' + e(u.username) + '</div>' : '') +
               '<div class="pf-hero__sub">' + e([u.school, u.grade, u.city].filter(Boolean).join(' · ') || 'Ученик') + '</div>' +
               (achCount
                 ? '<div class="pf-hero__ach">★ ' + achCount + ' ' + ui.plural(achCount, 'достижение', 'достижения', 'достижений') + '</div>'
@@ -17484,6 +18000,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             '</div>' +
           '</div>' +
           ui.field('p-name', 'Имя и фамилия', { value: u.name }) +
+          ui.field('p-username', 'Юзернейм — по нему вас найдут друзья', { value: u.username ? '@' + u.username : '', placeholder: '@username', style: 'margin-top:12px' }) +
           '<div class="form-grid" style="margin-top:12px">' +
             ui.field('p-grade', 'Класс', { value: u.grade || '', placeholder: '10 класс' }) +
             ui.field('p-city', 'Город', { value: u.city || '' }) +
@@ -17517,8 +18034,17 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
             });
           }
           if (saveBtn) {
-            saveBtn.addEventListener('click', () => {
+            saveBtn.addEventListener('click', async () => {
               const v = (id) => (document.getElementById(id) || {}).value || '';
+              const un = v('p-username').trim().toLowerCase().replace(/^@+/, '');
+              if (un !== (u.username || '')) {
+                if (!/^[a-z0-9_.]{3,24}$/.test(un)) { ui.toast('Юзернейм: 3–24 символа, латиница, цифры, точка и _'); return; }
+                if (SH.api && SH.api.enabled()) {
+                  try { await SH.api.request('PATCH', '/api/auth/profile', { username: un }); }
+                  catch (err) { ui.toast(err.message || 'Юзернейм занят'); return; }
+                }
+                u.username = un;
+              }
               actions.persist({
                 name: v('p-name').trim() || 'Ученик',
                 grade: v('p-grade'),
@@ -20870,9 +21396,6 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
               '<span>' + e(roleLabel) + '</span>' +
             '</div>' +
             '<div class="kk-me-pill__acts">' +
-              '<button class="kk-ib kk-ib--sm" onclick="SH.views.profile.themeSheet()" title="Тема оформления" aria-label="Тема оформления">' +
-                icon('moon', 15) +
-              '</button>' +
               '<button class="kk-ib kk-ib--sm" onclick="SH.views.profile.logout()" title="Выйти из аккаунта" aria-label="Выйти из аккаунта">' +
                 icon('logout', 15) +
               '</button>' +

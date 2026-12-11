@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-11 21:42 · 4f50cda8
+   Сборка: 2026-12-12 00:10 · 1a95049a
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-11 21:42 · 4f50cda8';
+const BUILD = '2026-12-12 00:10 · 1a95049a';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -513,8 +513,32 @@ const COLUMNS = [
   ['users', 'admin_tags', "text default '[]'"],
   ['users', 'admin_note', 'text'],
   /* аудит 1.5: какая организация создала аккаунт — только ей можно сбрасывать пароль */
-  ['users', 'created_by_org_id', 'text']
+  ['users', 'created_by_org_id', 'text'],
+  /* юзернеймы как в Telegram: @name, по ним ищут друзей */
+  ['users', 'username', 'text'],
+  /* команда, собранная из друзей в чатах, не светится в «Найти команду» */
+  ['teams', 'visibility', "text default 'public'"],
+  /* непрочитанные — у каждого участника свои (раньше один счётчик на чат, всегда 0) */
+  ['chat_members', 'last_read_at', 'text'],
+  ['chat_members', 'muted', 'integer default 0']
 ];
+
+/* непрочитанные по моим чатам: { chatId: n } */
+async function unreadMap(db, userId) {
+  const r = await db.prepare(
+    `select m.chat_id, count(*) as n from messages m
+       join chat_members cm on cm.chat_id=m.chat_id and cm.user_id=?
+      where m.author_id<>? and m.created_at > coalesce(cm.last_read_at,'')
+      group by m.chat_id`
+  ).bind(userId, userId).all();
+  const out = {};
+  (r.results || []).forEach((x) => { out[x.chat_id] = x.n; });
+  return out;
+}
+
+const USERNAME_RE = /^[a-z0-9_.]{3,24}$/;
+const USERNAME_RESERVED = new Set(['admin', 'root', 'support', 'kk', 'moderator', 'system', 'help', 'api']);
+const normUsername = (v) => String(v || '').trim().toLowerCase().replace(/^@+/, '');
 
 const MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
@@ -765,8 +789,45 @@ async function ensureReady(env) {
   await seedPlanDemo(env);
   await normalizeMentorsAndTeams(env);
   await backfillCreatedByOrg(env);
+  await backfillUsernames(env);
+  await backfillReadMarks(env);
 
   ready = true;
+}
+
+/* Однократно: всё, что было до появления счётчиков, считаем прочитанным
+   (иначе у всех разом всплыли бы сотни «непрочитанных»). */
+async function backfillReadMarks(env) {
+  try {
+    const done = await env.DB.prepare("select value from meta where key='read_marks_backfill'").first();
+    if (done) return;
+    await env.DB.prepare('update chat_members set last_read_at=? where last_read_at is null').bind(nowISO()).run();
+    await env.DB.prepare("insert or replace into meta (key,value) values ('read_marks_backfill',?)").bind(nowISO()).run();
+  } catch (e) { console.error('read marks backfill', e && e.message); }
+}
+
+/* Однократно: юзернейм = логин (если он годится как @имя и свободен). */
+async function backfillUsernames(env) {
+  try {
+    await env.DB.prepare('create unique index if not exists idx_users_username on users(username)').run();
+    const done = await env.DB.prepare("select value from meta where key='username_backfill'").first();
+    if (done) return;
+    const rows = await env.DB.prepare(
+      `select l.user_id, l.login from user_logins l join users u on u.id=l.user_id
+        where u.username is null order by length(l.login), l.created_at`
+    ).all();
+    const taken = new Set(((await env.DB.prepare('select username from users where username is not null').all()).results || [])
+      .map((r) => r.username));
+    const pick = {};
+    for (const r of rows.results || []) {
+      const n = normUsername(r.login);
+      if (pick[r.user_id] || !USERNAME_RE.test(n) || USERNAME_RESERVED.has(n) || taken.has(n)) continue;
+      pick[r.user_id] = n; taken.add(n);
+    }
+    const stmts = Object.keys(pick).map((id) => env.DB.prepare('update users set username=? where id=? and username is null').bind(pick[id], id));
+    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    await env.DB.prepare("insert or replace into meta (key,value) values ('username_backfill',?)").bind(nowISO()).run();
+  } catch (e) { console.error('username backfill', e && e.message); }
 }
 
 /* Аудит 1.5: однократно проставить created_by_org_id аккаунтам, которые организация
@@ -1390,11 +1451,12 @@ const toUser = (r) => ({
   city: r.city, color: r.color, position: r.position, rating: r.rating, avatar: r.avatar,
   blocked: !!r.blocked, skills: P(r.skills, []), interests: P(r.interests, []),
   portfolio: P(r.portfolio, null),
-  orgId: r.org_id || null, orgRole: r.org_role || null, createdAt: r.created_at
+  orgId: r.org_id || null, orgRole: r.org_role || null, createdAt: r.created_at,
+  username: r.username || ''
 });
 
 const publicUser = (u, keepBlobs) => ({
-  id: u.id, name: u.name, email: keepBlobs ? (u.email || '') : undefined,
+  id: u.id, name: u.name, email: keepBlobs ? (u.email || '') : undefined, username: u.username || '',
   role: u.role, grade: u.grade, school: u.school, city: u.city,
   color: u.color, position: u.position, rating: u.rating, avatar: u.avatar,
   skills: u.skills, interests: u.interests,
@@ -1608,6 +1670,10 @@ async function authRegister(request, env, origin, body) {
 
   await env.DB.prepare('insert into user_logins (login,user_id,created_at) values (?,?,?)')
     .bind(login, id, nowISO()).run();
+  if (USERNAME_RE.test(login) && !USERNAME_RESERVED.has(login)) {
+    await env.DB.prepare('update users set username=? where id=? and not exists (select 1 from users where username=?)')
+      .bind(login, id, login).run().catch(() => {});
+  }
 
   const session = await createSession(env, id, request.headers.get('user-agent'));
   const user = await env.DB.prepare('select * from users where id=?').bind(id).first();
@@ -1702,6 +1768,10 @@ async function bootstrap(env, origin, me) {
   const likesByPost = {};
   likes.results.forEach((l) => (likesByPost[l.post_id] = (likesByPost[l.post_id] || 0) + 1));
 
+  const unread = me ? await unreadMap(db, me.id) : {};
+  const mutedSet = {};
+  if (me) (chatMembers.results || []).forEach((r) => { if (r.user_id === me.id && r.muted) mutedSet[r.chat_id] = 1; });
+
   return json({
     ok: true, source: 'cloud', serverTime: nowISO(), build: BUILD,
     me: me ? publicUser(me, true) : null,
@@ -1713,18 +1783,20 @@ async function bootstrap(env, origin, me) {
     posts: posts.results.map((p) => Object.assign(toPost(p), {
       comments: byPost[p.id] || [], likedBy: likesByPost[p.id] || 0
     })),
-    teams: teams.results.map((t) => {
+    teams: teams.results.filter((t) => (t.visibility || 'public') !== 'private' ||
+        (me && (t.lead_id === me.id || (memByTeam[t.id] || []).includes(me.id)))).map((t) => {
       const tMembers = memByTeam[t.id] || [];
       const canInvite = !!(me && (t.lead_id === me.id || tMembers.includes(me.id)));
       return {
         id: t.id, title: t.title, description: t.description, type: t.type,
         spotsOpen: t.spots_open, leadId: t.lead_id, tags: P(t.tags, []),
-        status: t.status, createdAt: t.created_at, members: tMembers,
+        status: t.status, createdAt: t.created_at, members: tMembers, visibility: t.visibility || 'public',
         inviteCode: canInvite ? (t.invite_code || '') : ''
       };
     }),
     chats: chats.results.map((c) => ({
-      id: c.id, title: c.title, kind: c.kind || 'group', unread: c.unread || 0,
+      id: c.id, title: c.title, kind: c.kind || 'group', unread: unread[c.id] || 0,
+      muted: !!mutedSet[c.id],
       lastAt: c.last_at, pinnedMsgId: c.pinned_msg_id || '',
       memberIds: memByChat[c.id] || [], messages: byChat[c.id] || []
     })),
@@ -1873,7 +1945,7 @@ async function callGemini(env, prompt, model, keyOverride, endpointOverride, mod
 
 /* ───────────────────────── ОСНОВНОЙ РОУТЕР ───────────────────────── */
 
-async function api(request, env, url, origin) {
+async function api(request, env, url, origin, ctx) {
   await ensureReady(env);
 
   // id приходят из encodeURIComponent — декодируем, иначе кириллица в id не найдётся
@@ -2092,6 +2164,18 @@ async function api(request, env, url, origin) {
 
   if (path === '/auth/profile' && method === 'PATCH') {
     if (!me) return notAuth();
+    if (body.username !== undefined) {
+      const un = normUsername(body.username);
+      if (!USERNAME_RE.test(un)) return json({ ok: false, error: 'Юзернейм: 3–24 символа, латиница, цифры, точка и _' }, 400, origin);
+      if (USERNAME_RESERVED.has(un)) return json({ ok: false, error: 'Этот юзернейм занят' }, 409, origin);
+      const busy = await db.prepare('select id from users where username=? and id<>?').bind(un, me.id).first();
+      if (busy) return json({ ok: false, error: 'Юзернейм @' + un + ' уже занят' }, 409, origin);
+      await db.prepare('update users set username=? where id=?').bind(un, me.id).run();
+      if (Object.keys(body).length === 1) {
+        const upd = await db.prepare('select * from users where id=?').bind(me.id).first();
+        return json({ ok: true, user: publicUser(toUser(upd), true) }, 200, origin);
+      }
+    }
     const name = body.name != null ? (str(body.name, 120) || me.name) : me.name;
     const grade = body.grade != null ? str(body.grade, 40) : (me.grade || '');
     const school = body.school != null ? str(body.school, 120) : (me.school || '');
@@ -2394,19 +2478,40 @@ async function api(request, env, url, origin) {
   /* ── команды ── */
   if (path === '/teams' && method === 'POST') {
     if (!me) return notAuth();
+    const title = str(body.title, 160);
+    if (!title) return json({ ok: false, error: 'Назовите команду' }, 400, origin);
     const id = uid('tm');
     const inviteCode = hex(crypto.getRandomValues(new Uint8Array(6)));
+    // команда из друзей (кнопка в чатах) — закрытая: не публикуется в «Найти команду»
+    const isPrivate = !!body.private;
+    const at = nowISO();
     await db.prepare(
-      "insert into teams (id,title,description,type,spots_open,lead_id,tags,status,invite_code,created_at) values (?,?,?,?,?,?,?,'open',?,?)"
-    ).bind(id, str(body.title, 160), str(body.description, 2000), str(body.type, 60),
-      Number(body.spotsOpen) || 1, me.id, K(body.tags || []), inviteCode, nowISO()).run();
+      "insert into teams (id,title,description,type,spots_open,lead_id,tags,status,invite_code,created_at,visibility) values (?,?,?,?,?,?,?,'open',?,?,?)"
+    ).bind(id, title, str(body.description, 2000), str(body.type, 60) || (isPrivate ? 'Проект' : ''),
+      isPrivate ? 0 : (Number(body.spotsOpen) || 1), me.id, K(body.tags || []), inviteCode, at,
+      isPrivate ? 'private' : 'public').run();
     await db.prepare('insert or ignore into team_members (team_id,user_id,created_at) values (?,?,?)')
-      .bind(id, me.id, nowISO()).run();
+      .bind(id, me.id, at).run();
     await db.prepare("insert or ignore into chats (id,title,kind,unread,last_at) values (?,?,'team',0,?)")
-      .bind('chat_' + id, str(body.title, 160), nowISO()).run();
+      .bind('chat_' + id, title, at).run();
     await db.prepare('insert or ignore into chat_members (chat_id,user_id) values (?,?)')
       .bind('chat_' + id, me.id).run();
-    return json({ ok: true, id, inviteCode, chatId: 'chat_' + id }, 201, origin);
+    const memberIds = [...new Set((Array.isArray(body.members) ? body.members : []).map(String))]
+      .filter((x) => x && x !== me.id).slice(0, 30);
+    const added = [];
+    for (const uidM of memberIds) {
+      const u = await db.prepare("select id from users where id=? and coalesce(blocked,0)=0 and role in ('student','org')").bind(uidM).first();
+      if (!u) continue;
+      await db.prepare('insert or ignore into team_members (team_id,user_id,created_at) values (?,?,?)').bind(id, u.id, at).run();
+      await db.prepare('insert or ignore into chat_members (chat_id,user_id) values (?,?)').bind('chat_' + id, u.id).run();
+      added.push(u.id);
+    }
+    if (isPrivate) {
+      await db.prepare('insert into messages (id,chat_id,author_id,text,created_at) values (?,?,?,?,?)')
+        .bind(uid('m'), 'chat_' + id, me.id, '👋 ' + me.name + ' создал(а) команду «' + title + '»', at).run();
+      for (const uidM of added) await pushToUser(env, uidM, { title: 'Новая команда', body: me.name + ' добавил(а) тебя в «' + title + '»', url: '#/chat/chat_' + id }).catch(() => {});
+    }
+    return json({ ok: true, id, inviteCode, chatId: 'chat_' + id, members: [me.id].concat(added) }, 201, origin);
   }
 
   /* проверка ссылки-приглашения в команду */
@@ -2471,8 +2576,9 @@ async function api(request, env, url, origin) {
           .bind('chat_' + m[1], row.user_id).run();
       }
     } else {
-      await db.prepare('insert or ignore into chat_members (chat_id,user_id) values (?,?)')
-        .bind('chat_' + m[1], me.id).run();
+      // вступивший видит историю, но она не валится ему «непрочитанными»
+      await db.prepare('insert or ignore into chat_members (chat_id,user_id,last_read_at) values (?,?,?)')
+        .bind('chat_' + m[1], me.id, nowISO()).run();
     }
 
     if (!already && team.lead_id !== me.id) {
@@ -2527,7 +2633,7 @@ async function api(request, env, url, origin) {
   if (path === '/chats' && method === 'GET') {
     if (!me) return notAuth();
     const rows = await db.prepare(
-      `select c.id, c.title, c.kind, c.unread, c.last_at,
+      `select c.id, c.title, c.kind, c.unread, c.last_at, cm.muted,
               (select m.text from messages m where m.chat_id=c.id order by m.created_at desc limit 1) as last_text,
               (select m.attachment from messages m where m.chat_id=c.id order by m.created_at desc limit 1) as last_att,
               (select m.author_id from messages m where m.chat_id=c.id order by m.created_at desc limit 1) as last_author
@@ -2549,9 +2655,10 @@ async function api(request, env, url, origin) {
       });
     }
 
+    const unread = await unreadMap(db, me.id);
     return json({ ok: true, chats: list.map((r) => ({
       id: r.id, title: r.title, kind: r.kind || 'group',
-      unread: r.unread || 0, lastAt: r.last_at,
+      unread: unread[r.id] || 0, lastAt: r.last_at, muted: !!r.muted,
       memberIds: byChat[r.id] || [],
       lastText: r.last_text || attSummary(P(r.last_att, null)) || '',
       lastAuthorId: r.last_author || ''
@@ -2619,7 +2726,23 @@ async function api(request, env, url, origin) {
     }
     await db.prepare('insert into messages (id,chat_id,author_id,text,attachment,created_at) values (?,?,?,?,?,?)')
       .bind(id, m[1], me.id, textVal, attJson, at).run();
-    await db.prepare('update chats set last_at=?, unread=0 where id=?').bind(at, m[1]).run();
+    await db.prepare('update chats set last_at=? where id=?').bind(at, m[1]).run();
+    await db.prepare('update chat_members set last_read_at=? where chat_id=? and user_id=?').bind(at, m[1], me.id).run();
+    // push остальным участникам (кроме тех, кто выключил звук у чата)
+    const pushJob = (async () => {
+      const chat = await db.prepare('select title, kind from chats where id=?').bind(m[1]).first();
+      const others = await db.prepare('select user_id from chat_members where chat_id=? and user_id<>? and coalesce(muted,0)=0').bind(m[1], me.id).all();
+      const preview = textVal.trim() ? textVal.trim().slice(0, 120) : (attSummary(body.attachment) || 'Вложение');
+      const direct = chat && chat.kind === 'direct';
+      for (const r of (others.results || []).slice(0, 50)) {
+        await pushToUser(env, r.user_id, {
+          title: direct ? me.name : ((chat && chat.title) || 'Чат'),
+          body: direct ? preview : me.name.split(' ')[0] + ': ' + preview,
+          url: '#/chat/' + m[1], tag: 'chat-' + m[1]
+        }).catch(() => {});
+      }
+    })().catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(pushJob); else await pushJob;
     return json({ ok: true, id, at }, 201, origin);
   }
 
@@ -2687,8 +2810,67 @@ async function api(request, env, url, origin) {
   m = path.match(/^\/chats\/([^/]+)\/read$/);
   if (m && method === 'POST') {
     if (!me) return notAuth();
-    await db.prepare('update chats set unread=0 where id=?').bind(m[1]).run();
+    await db.prepare('update chat_members set last_read_at=? where chat_id=? and user_id=?').bind(nowISO(), m[1], me.id).run();
     return json({ ok: true }, 200, origin);
+  }
+
+  /* ── управление чатом: участники, выход, название, без звука ── */
+  m = path.match(/^\/chats\/([^/]+)\/(members|leave|mute|title)$/);
+  if (m && method === 'POST') {
+    if (!me) return notAuth();
+    const chatId = m[1], act = m[2];
+    const chat = await db.prepare('select * from chats where id=?').bind(chatId).first();
+    const member = chat && await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(chatId, me.id).first();
+    if (!chat || !member) return json({ ok: false, error: 'Нет доступа к чату' }, 403, origin);
+    const isGroup = (chat.kind || 'group') !== 'direct';
+    const teamId = chatId.startsWith('chat_tm') ? chatId.slice(5) : '';
+    const sys = async (text) => {
+      const at = nowISO();
+      await db.prepare('insert into messages (id,chat_id,author_id,text,created_at) values (?,?,?,?,?)').bind(uid('m'), chatId, me.id, text, at).run();
+      await db.prepare('update chats set last_at=? where id=?').bind(at, chatId).run();
+    };
+    if (act === 'mute') {
+      await db.prepare('update chat_members set muted=? where chat_id=? and user_id=?').bind(body.muted ? 1 : 0, chatId, me.id).run();
+      return json({ ok: true, muted: !!body.muted }, 200, origin);
+    }
+    if (!isGroup) return json({ ok: false, error: 'Это личный чат' }, 400, origin);
+    if (act === 'title') {
+      const title = str(body.title, 160).trim();
+      if (!title) return json({ ok: false, error: 'Пустое название' }, 400, origin);
+      await db.prepare('update chats set title=? where id=?').bind(title, chatId).run();
+      if (teamId) await db.prepare('update teams set title=? where id=?').bind(title, teamId).run();
+      await sys('✏️ ' + me.name.split(' ')[0] + ' переименовал(а) чат в «' + title + '»');
+      return json({ ok: true, title }, 200, origin);
+    }
+    if (act === 'members') {
+      const ids = [...new Set((Array.isArray(body.userIds) ? body.userIds : []).map(String))].slice(0, 30);
+      const added = [];
+      for (const id of ids) {
+        const u = await db.prepare("select id, name from users where id=? and coalesce(blocked,0)=0 and role in ('student','org')").bind(id).first();
+        if (!u) continue;
+        const r = await db.prepare('insert or ignore into chat_members (chat_id,user_id,last_read_at) values (?,?,?)').bind(chatId, u.id, nowISO()).run();
+        if (teamId) await db.prepare('insert or ignore into team_members (team_id,user_id,created_at) values (?,?,?)').bind(teamId, u.id, nowISO()).run();
+        if (r.meta && r.meta.changes) added.push(u);
+      }
+      if (added.length) {
+        await sys('➕ ' + me.name.split(' ')[0] + ' добавил(а): ' + added.map((u) => u.name).join(', '));
+        for (const u of added) await pushToUser(env, u.id, { title: chat.title, body: me.name + ' добавил(а) тебя в чат', url: '#/chat/' + chatId }).catch(() => {});
+      }
+      return json({ ok: true, added: added.map((u) => u.id) }, 200, origin);
+    }
+    if (act === 'leave') {
+      await sys('🚪 ' + me.name + ' вышел(а) из чата');
+      await db.prepare('delete from chat_members where chat_id=? and user_id=?').bind(chatId, me.id).run();
+      if (teamId) {
+        await db.prepare('delete from team_members where team_id=? and user_id=?').bind(teamId, me.id).run();
+        const t = await db.prepare('select lead_id from teams where id=?').bind(teamId).first();
+        if (t && t.lead_id === me.id) {
+          const next = await db.prepare('select user_id from team_members where team_id=? order by created_at limit 1').bind(teamId).first();
+          if (next) await db.prepare('update teams set lead_id=? where id=?').bind(next.user_id, teamId).run();
+        }
+      }
+      return json({ ok: true }, 200, origin);
+    }
   }
 
   /* ── роадмап: личный + общий роадмап командных/групповых чатов ── */
@@ -5721,6 +5903,39 @@ async function api(request, env, url, origin) {
     return json({ ok: true, log, total: (totalRow && totalRow.n) || 0, limit: jLimit, offset: jOffset, shuffled: false }, 200, origin);
   }
 
+  /* ── глобальный поиск людей по @юзернейму и имени (для чатов и команд) ── */
+  if (path === '/users/search' && method === 'GET') {
+    if (!me) return notAuth();
+    const raw = String(url.searchParams.get('q') || '').trim();
+    const qn = raw.toLowerCase().replace(/^@+/, '');
+    if (qn.length < 2) return json({ ok: true, users: [] }, 200, origin);
+    // имя — кириллица: SQLite lower() её не понимает, поэтому фильтруем в JS
+    const rows = await db.prepare(
+      `select id, name, username, grade, school, city, color, role, org_role,
+              case when length(coalesce(avatar,'')) < 60000 then avatar else null end as avatar
+         from users where coalesce(blocked,0)=0 and id<>? and role in ('student','org') limit 5000`
+    ).bind(me.id).all();
+    const byUser = raw.startsWith('@');
+    const scored = [];
+    for (const r of rows.results || []) {
+      const un = r.username || '';
+      const nm = String(r.name || '').toLowerCase();
+      let score = 0;
+      if (un === qn) score = 100;
+      else if (un.startsWith(qn)) score = 80;
+      else if (!byUser && nm.split(/\s+/).some((w) => w.startsWith(qn))) score = 60;
+      else if (!byUser && nm.includes(qn)) score = 40;
+      else if (un.includes(qn)) score = 30;
+      if (score) scored.push([score, r]);
+    }
+    scored.sort((a, b) => b[0] - a[0] || String(a[1].name).localeCompare(String(b[1].name), 'ru'));
+    return json({ ok: true, users: scored.slice(0, 20).map(([, r]) => ({
+      id: r.id, name: r.name, username: r.username || '', grade: r.grade || '', school: r.school || '',
+      city: r.city || '', color: r.color, avatar: r.avatar || null,
+      role: r.role, orgRole: r.org_role || null
+    })) }, 200, origin);
+  }
+
   /* ── профиль пользователя (чтение с сертификатами / редактирование) ── */
   m = path.match(/^\/users\/([^/]+)$/);
   if (m && method === 'GET') {
@@ -6357,7 +6572,7 @@ export default {
     ctx.waitUntil(pushDigest(env, {}));
   },
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = env.ALLOW_ORIGIN || '*';
 
@@ -6426,7 +6641,7 @@ export default {
         }, 503, origin);
       }
       try {
-        return await api(request, env, url, origin);
+        return await api(request, env, url, origin, ctx);
       } catch (e) {
         // стек — только в логи воркера, клиенту не отдаём (раскрывает внутренности)
         console.error('api error', e && e.stack ? e.stack : e);
