@@ -8806,9 +8806,9 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     const inDays = (n) => iso(t + n * DAY);
 
     const users = [
-      { id: 'u_admin', name: 'Ирина Соколова', email: 'admin@school.ru', password: 'admin', role: 'admin', position: 'Завуч по учебной работе', city: 'Москва', school: 'Школа №1520', color: 'lavender' },
+      { id: 'u_admin', name: 'Ирина Соколова', email: 'admin@school.ru', role: 'admin', position: 'Завуч по учебной работе', city: 'Москва', school: 'Школа №1520', color: 'lavender' },
       {
-        id: 'u_me', name: 'Азиз Рахимов', email: 'aziz@school.ru', password: 'demo', role: 'student',
+        id: 'u_me', name: 'Азиз Рахимов', email: 'aziz@school.ru', role: 'student',
         grade: '10 класс', city: 'Москва', school: 'Школа №1520', color: 'sun',
         skills: ['Python', 'HTML/CSS', 'Figma', 'ИИ', 'Хакатоны'], interests: ['Дизайн'], rating: 78,
         portfolio: {
@@ -20373,6 +20373,11 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     return !isMentorRole() && me.role === 'org';
   }
 
+  function isPlatformAdmin() {
+    const me = store.currentUser || {};
+    return ['root', 'admin'].includes(me.role);
+  }
+
   function myStudents() {
     const list = (data && data.students) || [];
     const me = store.currentUser || {};
@@ -23441,10 +23446,17 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
           '<button class="btn btn--brand btn--block" style="margin-top:12px" onclick="SH.views.org.doOrgResetPassword(\'' + e(userId) + '\')">' +
             icon('key', 15) + 'Сбросить пароль' +
           '</button>' +
-          '<button class="btn btn--soft btn--block" style="margin-top:8px" onclick="SH.views.org.doOrgIssueOtp(\'' + e(userId) + '\')">' +
-            icon('clock', 15) + 'Одноразовый код входа на 24 часа' +
-          '</button>' +
-          '<p class="hint" style="margin-top:10px">Сброс пароля закрывает старые сессии пользователя. Одноразовый код позволяет войти один раз, не меняя основной пароль.</p>'
+          // одноразовый код входа выдаёт только админ платформы (остальным сервер отвечает 403)
+          (isPlatformAdmin()
+            ? '<button class="btn btn--soft btn--block" style="margin-top:8px" onclick="SH.views.org.doOrgIssueOtp(\'' + e(userId) + '\')">' +
+                icon('clock', 15) + 'Одноразовый код входа на 24 часа' +
+              '</button>'
+            : '') +
+          '<p class="hint" style="margin-top:10px">Сброс пароля закрывает старые сессии пользователя.' +
+            (isPlatformAdmin()
+              ? ' Одноразовый код позволяет войти один раз, не меняя основной пароль.'
+              : ' Сбросить пароль можно только аккаунту, который создала ваша организация.') +
+          '</p>'
       });
     },
 
@@ -23472,7 +23484,7 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     },
 
     doOrgIssueOtp(userId) {
-      if (!isOrgAdminRole()) return;
+      if (!isPlatformAdmin()) return;
       SH.api.orgIssueUserOtp(userId, orgIdArg())
         .then((res) => {
           ui.closeSheet();
@@ -24513,11 +24525,13 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
        Включить: ?diag=1 в адресе, либо 5 тапов по строке версии в профиле. */
     function initDiag() {
       const KEY = 'studenthub:diag';
-      /* v1.41.2: прибор включён ВСЕГДА, пока его явно не выключили
-         (Профиль → «Диагностика клавиатуры»). Выключение — флаг '0'. */
-      let off = false;
-      try { off = localStorage.getItem(KEY) === '0'; } catch (e) {}
-      if (off) return;
+      /* Аудит 1.7: прибор выключен по умолчанию, включается только явно —
+         ?diag=1 в адресе (?diag=0 выключает) или 5 тапов по версии в профиле. */
+      try {
+        const q = new URLSearchParams(location.search).get('diag');
+        if (q === '1' || q === '0') localStorage.setItem(KEY, q);
+      } catch (e) {}
+      if (!diagOn()) return;
 
       const log = [];
       const push = (what) => {
@@ -24666,14 +24680,13 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
     }
 
     function diagOn() {
-      try { return localStorage.getItem('studenthub:diag') !== '0'; } catch (e) { return true; }
+      try { return localStorage.getItem('studenthub:diag') === '1'; } catch (e) { return false; }
     }
 
     function toggleDiag() {
       const KEY = 'studenthub:diag';
-      let cur = '1';
-      try { cur = localStorage.getItem(KEY) || '1'; } catch (e) {}
-      try { localStorage.setItem(KEY, cur === '0' ? '1' : '0'); } catch (e) {}
+      const next = diagOn() ? '0' : '1';
+      try { localStorage.setItem(KEY, next); } catch (e) {}
       location.reload();
     }
 

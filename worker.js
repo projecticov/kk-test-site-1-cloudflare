@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-07 18:52 · 2e879007
+   Сборка: 2026-12-11 20:56 · 50704b3c
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -20,9 +20,9 @@
     const inDays = (n) => iso(t + n * DAY);
 
     const users = [
-      { id: 'u_admin', name: 'Ирина Соколова', email: 'admin@school.ru', password: 'admin', role: 'admin', position: 'Завуч по учебной работе', city: 'Москва', school: 'Школа №1520', color: 'lavender' },
+      { id: 'u_admin', name: 'Ирина Соколова', email: 'admin@school.ru', role: 'admin', position: 'Завуч по учебной работе', city: 'Москва', school: 'Школа №1520', color: 'lavender' },
       {
-        id: 'u_me', name: 'Азиз Рахимов', email: 'aziz@school.ru', password: 'demo', role: 'student',
+        id: 'u_me', name: 'Азиз Рахимов', email: 'aziz@school.ru', role: 'student',
         grade: '10 класс', city: 'Москва', school: 'Школа №1520', color: 'sun',
         skills: ['Python', 'HTML/CSS', 'Figma', 'ИИ', 'Хакатоны'], interests: ['Дизайн'], rating: 78,
         portfolio: {
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-07 18:52 · 2e879007';
+const BUILD = '2026-12-11 20:56 · 50704b3c';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -450,6 +450,8 @@ const TABLES = [
     organizer text, priority integer default 0, views integer default 0, applicants integer default 0,
     created_by text, created_at text, updated_at text)`,
   `create table if not exists meta (key text primary key, value text)`,
+  /* аудит 1.4: дневной счётчик запросов к ИИ на пользователя */
+  `create table if not exists ai_usage (user_id text, day text, count integer default 0, primary key (user_id, day))`,
   /* v1.30: стикер-паки. atlas — картинка-сетка (dataURL), items — JSON описаний */
   `create table if not exists sticker_packs (
     id text primary key, owner_id text, title text, emoji text, atlas text,
@@ -498,7 +500,9 @@ const COLUMNS = [
   ['chats', 'pinned_msg_id', 'text'],
   ['plan_items', 'chat_id', 'text'],
   ['users', 'admin_tags', "text default '[]'"],
-  ['users', 'admin_note', 'text']
+  ['users', 'admin_note', 'text'],
+  /* аудит 1.5: какая организация создала аккаунт — только ей можно сбрасывать пароль */
+  ['users', 'created_by_org_id', 'text']
 ];
 
 const MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -638,6 +642,27 @@ async function pushDigest(env, opts) {
 
 /* ───────────────────────── системные промты для ИИ ───────────────────────── */
 
+/* ИИ: клиент присылает только ключ шаблона, сырой промпт не принимается.
+   digest — сводка для админки, остальным ролям недоступна. */
+const AI_DAILY_LIMIT = 50;
+const AI_PROMPT_KEYS = ['plan', 'why', 'digest'];
+const AI_ADMIN_ONLY_KEYS = ['digest'];
+const AI_VAR_MAX = 2000;
+
+/* +1 к счётчику пользователя за сегодня (UTC). true — лимит ещё не превышен. */
+async function aiQuotaTake(env, userId) {
+  const day = nowISO().slice(0, 10);
+  const row = await env.DB.prepare(
+    `insert into ai_usage (user_id, day, count) values (?, ?, 1)
+     on conflict (user_id, day) do update set count = count + 1
+     returning count`
+  ).bind(userId, day).first();
+  return !!row && row.count <= AI_DAILY_LIMIT;
+}
+const aiLimitResponse = (origin) => json({
+  ok: false, error: 'Дневной лимит запросов к ИИ исчерпан (' + AI_DAILY_LIMIT + '). Попробуйте завтра.'
+}, 429, origin);
+
 const DEFAULT_PROMPTS = [
   {
     key: 'plan',
@@ -702,9 +727,30 @@ async function ensureReady(env) {
   await backfillLinks(env);
   await seedPlanDemo(env);
   await normalizeMentorsAndTeams(env);
+  await backfillCreatedByOrg(env);
 
   ready = true;
 }
+
+/* Аудит 1.5: однократно проставить created_by_org_id аккаунтам, которые организация
+   создала до появления флага. Источник — журнал аудита (action org.user.create). */
+async function backfillCreatedByOrg(env) {
+  try {
+    const done = await env.DB.prepare("select value from meta where key='created_by_org_backfill'").first();
+    if (done) return;
+    await env.DB.prepare(
+      `update users set created_by_org_id = org_id
+        where created_by_org_id is null and org_id is not null
+          and id in (select target from audit_log where action='org.user.create')`
+    ).run();
+    await env.DB.prepare("insert or replace into meta (key,value) values ('created_by_org_backfill',?)").bind(nowISO()).run();
+  } catch (e) { /* не критично: без флага сброс пароля организацией просто недоступен */ }
+}
+
+/* Может ли текущий пользователь менять пароль target от имени организации org. */
+const orgMayResetPassword = (me, target, org) =>
+  me.role === 'admin' || me.role === 'root' ||
+  (!!org && !!target.created_by_org_id && target.created_by_org_id === org.id);
 
 async function normalizeMentorsAndTeams(env) {
   try {
@@ -826,7 +872,10 @@ async function seedDemo(env) {
     if (dup) continue;
 
     const salt = newSalt();
-    const hash = await hashPassword(u.password || 'demo', salt);
+    // пароли в сиде не храним (он попадает в клиентский бандл). Демо-ученики входят
+    // с паролем 'demo', как раньше; демо-админу admin@school.ru — случайный пароль
+    const pass = u.id === 'u_admin' ? hex(crypto.getRandomValues(new Uint8Array(16))) : 'demo';
+    const hash = await hashPassword(pass, salt);
     const id = u.id === 'u_admin' ? 'u_admin_demo' : u.id;
 
     st.push(env.DB.prepare(
@@ -957,13 +1006,14 @@ async function seedOrgDemo(env) {
        values (?,null,?,'','','','','','','','','','plan',?)`,
       dm.id, JSON.stringify(dm.tags), nowISO());
   }
-  const mentorAssign = ['u_kk_daniyar', 'u_kk_daniyar', 'u_kk_madina', 'u_kk_madina', org.manager_id || 'u_kk_daniyar', 'u_kk_daniyar'];
+  // главный админ организации — не ментор: учеников к нему не привязываем
+  const mentorAssign = ['u_kk_daniyar', 'u_kk_daniyar', 'u_kk_madina', 'u_kk_madina', 'u_kk_daniyar', 'u_kk_daniyar'];
   const tplAssign = ['tpl_kk_usa_premium', 'tpl_kk_usa_base', 'tpl_kk_italy', 'tpl_kk_italy', 'tpl_kk_usa_premium', 'tpl_kk_usa_premium'];
   let pi = 0;
   for (const p of people) {
     const id = 'u_kk_' + p.email.split('@')[0].replace(/[^a-z0-9]/g, '');
     const idx = pi++;
-    const assignedMentor = mentorAssign[idx] || org.manager_id || null;
+    const assignedMentor = mentorAssign[idx] || null;
     await put(
       `insert or ignore into users (id,name,email,pass_hash,salt,role,grade,school,city,color,org_id,admin_tags,admin_note,created_at)
        values (?,?,?,?,?,'student',?,?,?,?,?,?,?,?)`,
@@ -1571,18 +1621,23 @@ async function bootstrap(env, origin, me) {
     ? await db.prepare('select * from org_slots where student_id=? order by date limit 300').bind(me.id).all()
     : { results: [] };
 
+  // личное (чаты, сообщения, цели, задачи) — только своё: чужие переписки и планы не отдаём никому,
+  // включая админов платформы (у них свои ручки в админке)
+  const mine = (sql) => db.prepare(sql).bind(me.id).all();
+  const MY_CHATS = 'select chat_id from chat_members where user_id=?';
+
   const [users, events, posts, goals, tasks, teams, members, chats, chatMembers, messages, comments, likes] =
     await Promise.all([
       q('select * from users order by created_at limit 500'),
       q("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc limit 300"),
       q('select * from posts order by created_at desc limit 200'),
-      q('select * from goals limit 500'),
-      q('select * from tasks limit 2000'),
+      mine('select * from goals where user_id=? limit 500'),
+      mine('select * from tasks where user_id=? limit 2000'),
       q('select * from teams order by created_at desc limit 100'),
       q('select * from team_members'),
-      q('select * from chats order by last_at desc'),
-      q('select * from chat_members'),
-      q('select * from messages order by created_at desc limit 2000'),
+      mine(`select * from chats where id in (${MY_CHATS}) order by last_at desc`),
+      mine(`select * from chat_members where chat_id in (${MY_CHATS})`),
+      mine(`select * from messages where chat_id in (${MY_CHATS}) order by created_at desc limit 2000`),
       q('select * from post_comments order by created_at'),
       q('select * from post_likes')
     ]);
@@ -2873,7 +2928,7 @@ async function api(request, env, url, origin) {
     }
     const chosenMentorId = body.mentorId !== undefined
       ? (mentor ? mentor.id : null)
-      : (org.manager_id || null);
+      : null;
 
     const cleanTags = (Array.isArray(body.tags) ? body.tags : String(body.tags || '').split(','))
       .map((t) => str(t, 40).trim().replace(/^#/, '')).filter(Boolean).slice(0, 20);
@@ -2967,12 +3022,12 @@ async function api(request, env, url, origin) {
     const colors = ['mint', 'sky', 'sun', 'blush', 'lavender'];
     const color = colors[Math.floor(Math.random() * colors.length)];
     await db.prepare(
-      `insert into users (id,name,email,pass_hash,salt,role,org_id,grade,school,city,color,org_role,created_at)
-       values (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      `insert into users (id,name,email,pass_hash,salt,role,org_id,grade,school,city,color,org_role,created_by_org_id,created_at)
+       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).bind(id, str(body.name, 120) || 'Без имени', login.includes('@') ? login : null,
       await hashPassword(password, salt), salt, mentor ? 'org' : 'student', org.id, str(body.grade, 40),
       str(body.school, 120) || org.name, str(body.city, 60) || org.city || '', color,
-      mentor ? 'mentor' : null, nowISO()).run();
+      mentor ? 'mentor' : null, org.id, nowISO()).run();
     await db.prepare('insert into user_logins (login,user_id,created_at) values (?,?,?)')
       .bind(login, id, nowISO()).run();
     const cleanTags = Array.isArray(body.tags)
@@ -2992,7 +3047,8 @@ async function api(request, env, url, origin) {
           chosenMentor = null;
         }
       } else {
-        chosenMentor = me.role === 'org' ? me.id : (org.manager_id || null);
+        // по умолчанию ментор — сам создающий, только если он ментор; админ организации ментором не становится
+        chosenMentor = me.orgRole === 'mentor' ? me.id : null;
       }
     }
     await db.prepare(
@@ -3038,6 +3094,14 @@ async function api(request, env, url, origin) {
     if (!target) return json({ ok: false, error: 'Участник не найден в вашей организации' }, 404, origin);
     if (target.role === 'root' || target.role === 'admin') {
       return json({ ok: false, error: 'Недостаточно прав для смены пароля администратора платформы' }, 403, origin);
+    }
+    // одноразовый вход под чужим аккаунтом — только админ платформы
+    if (m[2] === 'otp' && me.role !== 'admin' && me.role !== 'root') {
+      return json({ ok: false, error: 'Одноразовый код входа выдаёт только администратор платформы' }, 403, origin);
+    }
+    // сброс пароля — только аккаунтам, которые создала сама организация
+    if (m[2] === 'password' && !orgMayResetPassword(me, target, org)) {
+      return json({ ok: false, error: 'Сбросить пароль можно только аккаунту, который создала ваша организация' }, 403, origin);
     }
     const loginRow = await db.prepare('select login from user_logins where user_id=? order by created_at limit 1').bind(target.id).first();
     const resolvedLogin = (loginRow && loginRow.login) || target.email || target.id;
@@ -3096,6 +3160,9 @@ async function api(request, env, url, origin) {
         if (pw.length < 4) return json({ ok: false, error: 'Пароль минимум 4 символа' }, 400, origin);
         if (target.role === 'root' || target.role === 'admin') {
           return json({ ok: false, error: 'Недостаточно прав для смены пароля администратора' }, 403, origin);
+        }
+        if (!orgMayResetPassword(me, target, org)) {
+          return json({ ok: false, error: 'Сменить пароль можно только аккаунту, который создала ваша организация' }, 403, origin);
         }
         const salt = newSalt();
         await db.prepare('update users set pass_hash=?, salt=?, pass=null where id=?')
@@ -3181,7 +3248,7 @@ async function api(request, env, url, origin) {
     // Если назначен прямой созвон ученику — отражаем его и в таблице слотов/броней календаря ментора
     if (kind === 'call' && sid) {
       const stCard = await db.prepare('select mentor_id from org_students where user_id=?').bind(sid).first();
-      const targetMentorId = isMentor() ? me.id : ((stCard && stCard.mentor_id) || org.manager_id || me.id);
+      const targetMentorId = isMentor() ? me.id : ((stCard && stCard.mentor_id) || me.id);
       const csId = uid('cs');
       await db.prepare(
         'insert into org_call_slots (id,org_id,mentor_id,slot_date,slot_time,duration,link,student_id,topic,importance,org_slot_id,created_at,booked_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?)'
@@ -3290,7 +3357,7 @@ async function api(request, env, url, origin) {
     const link = str(body.link, 300).trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ ok: false, error: 'Укажите дату слота' }, 400, origin);
     if (!/^\d{2}:\d{2}$/.test(time)) return json({ ok: false, error: 'Укажите время слота (ЧЧ:ММ)' }, 400, origin);
-    const targetMentorId = isMentor() ? me.id : String(body.mentorId || org.manager_id || me.id);
+    const targetMentorId = isMentor() ? me.id : String(body.mentorId || me.id);
 
     const dup = await db.prepare('select id from org_call_slots where org_id=? and mentor_id=? and slot_date=? and slot_time=?')
       .bind(org.id, targetMentorId, date, time).first();
@@ -3395,7 +3462,7 @@ async function api(request, env, url, origin) {
     const row = await db.prepare('select * from org_students where user_id=?').bind(me.id).first();
     const org = me.orgId ? await db.prepare('select id,name,manager_id from organizations where id=?').bind(me.orgId).first() : null;
     if (!row && !org) return json({ ok: true, card: null, openSlots: [], myBookings: [] }, 200, origin);
-    const mentorId = (row && row.mentor_id) || (org && org.manager_id) || null;
+    const mentorId = (row && row.mentor_id) || null;
     const mentor = mentorId ? await db.prepare('select id,name,color from users where id=?').bind(mentorId).first() : null;
     const todayStr = nowISO().slice(0, 10);
     let openSlots = [];
@@ -3441,8 +3508,7 @@ async function api(request, env, url, origin) {
       return json({ ok: false, error: 'Слот принадлежит другой организации' }, 403, origin);
     }
     const stCard = await db.prepare('select mentor_id from org_students where user_id=?').bind(me.id).first();
-    const orgRow = await db.prepare('select manager_id from organizations where id=?').bind(me.orgId).first();
-    const allowedMentor = (stCard && stCard.mentor_id) || (orgRow && orgRow.manager_id) || null;
+    const allowedMentor = (stCard && stCard.mentor_id) || null;
     if (allowedMentor && slotRow.mentor_id !== allowedMentor) {
       return json({ ok: false, error: 'Этот слот открыт другим ментором' }, 403, origin);
     }
@@ -3523,10 +3589,10 @@ async function api(request, env, url, origin) {
       const ongoingCourse = mine.filter((s) => !s.done && s.end_date && String(s.end_date).slice(0, 10) >= todayIso)
         .sort((a, b) => String(a.end_date).localeCompare(String(b.end_date)))[0];
       const next = upcomingPoint || ongoingCourse || null;
-      const mentor = mentors.find((m) => m.id === (card.mentorId || org.manager_id));
+      const mentor = mentors.find((m) => m.id === card.mentorId);
       return withOrgLogin(Object.assign({}, adminUser(toUser(u)), {
         tags: card.tags && card.tags.length ? card.tags : [],
-        mentorId: card.mentorId || org.manager_id || null,
+        mentorId: card.mentorId || null,
         mentorName: mentor ? mentor.name.split(' ')[0] + (mentor.name.split(' ')[1] ? ' ' + mentor.name.split(' ')[1].charAt(0) + '.' : '') : '',
         mentorFullName: mentor ? mentor.name : '',
         status: st.status, overdue: st.overdue, worst: st.worst, days: st.days || 0,
@@ -3640,7 +3706,7 @@ async function api(request, env, url, origin) {
     const tu = toUser(row);
     const mentorRow = (cardRow && cardRow.mentor_id)
       ? await db.prepare('select id,name from users where id=?').bind(cardRow.mentor_id).first()
-      : (org.manager_id ? await db.prepare('select id,name from users where id=?').bind(org.manager_id).first() : null);
+      : null;  // нет ментора — так и показываем, админ организации ментором не подставляется
     const userPayload = Object.assign(adminUser(tu), { portfolio: tu.portfolio || null });
     if (isOrgAdmin()) {
       userPayload.login = (stLoginRow && stLoginRow.login) || tu.email || '';
@@ -3681,7 +3747,7 @@ async function api(request, env, url, origin) {
     if (!(await canSeeStudent(org, id))) return json({ ok: false, error: 'Нет доступа к карточке ученика' }, 403, origin);
 
     const cur = await db.prepare('select * from org_students where user_id=?').bind(id).first();
-    const base = cur ? cardOf(cur) : { tags: [], gpa: '', sat: '', ielts: '', goal: '', mentorId: org.manager_id || null };
+    const base = cur ? cardOf(cur) : { tags: [], gpa: '', sat: '', ielts: '', goal: '', mentorId: null };
     const pick = (k, cur2) => (body[k] != null ? str(body[k], 200) : cur2);
     const tags = body.tags != null ? JSON.stringify((Array.isArray(body.tags) ? body.tags : []).slice(0, 20).map((t) => str(t, 40))) : JSON.stringify(base.tags);
     const nextMentorId = isMentor() ? base.mentorId : (body.mentorId !== undefined ? (body.mentorId || null) : base.mentorId);
@@ -3937,7 +4003,7 @@ async function api(request, env, url, origin) {
           `insert into org_students (user_id,mentor_id,tags,grade,gpa,gpa_note,sat,sat_note,ielts,ielts_note,goal,goal_note,status,template_id,updated_at)
            values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            on conflict(user_id) do update set template_id=excluded.template_id, updated_at=excluded.updated_at`
-        ).bind(sid, org.manager_id || null, '[]', String(stuGrade), '', '', '', '', '', '', '', '', 'plan', row.id, nowISO()).run();
+        ).bind(sid, null, '[]', String(stuGrade), '', '', '', '', '', '', '', '', 'plan', row.id, nowISO()).run();
 
         const COURSE_PALETTE = ['#FF9F43', '#8B8DF0', '#3CC9B5', '#FF7AA8'];
         let cIdx = 0;
@@ -4146,10 +4212,8 @@ async function api(request, env, url, origin) {
       db.prepare('select * from org_students').all(),
       db.prepare('select * from org_slots where org_id=? order by date limit 2000').bind(org.id).all()
     ]);
-    const mentorRows = (members.results || []).filter((u) => u.org_role === 'mentor' || u.role === 'org');
-    // менеджер организации может не иметь org_role — добавляем его как ментора по умолчанию
-    const mgr = (members.results || []).find((u) => u.id === org.manager_id);
-    const mentors = mgr && !mentorRows.some((u) => u.id === mgr.id) ? mentorRows.concat([mgr]) : mentorRows;
+    // главный админ организации — не ментор: в балансе нагрузки только org_role mentor
+    const mentors = (members.results || []).filter((u) => u.org_role === 'mentor');
     const cardMap = {}; (cards.results || []).forEach((c) => { cardMap[c.user_id] = c; });
     // те же правила, что и в /org/crm: ученик — это роль student без роли ментора
     const students = (members.results || []).filter((u) => u.role === 'student' && u.org_role !== 'mentor');
@@ -4159,7 +4223,7 @@ async function api(request, env, url, origin) {
     const load = {};
     mentors.forEach((m) => { load[m.id] = { id: m.id, name: m.name, students: 0, risky: 0 }; });
     students.forEach((s) => {
-      const mid = (cardMap[s.id] ? cardOf(cardMap[s.id]).mentorId : null) || org.manager_id;
+      const mid = cardMap[s.id] ? cardOf(cardMap[s.id]).mentorId : null;
       if (!mid || !load[mid]) return;
       load[mid].students += 1;
       if (studentStatus(slotsBy[s.id] || []).status !== 'plan') load[mid].risky += 1;
@@ -4176,7 +4240,7 @@ async function api(request, env, url, origin) {
       const target = light.find((l) => plan[l.id] < plan[h.id] - 1);
       if (!target) continue;
       // переводим учеников со статусом не «по плану», начиная с самых проблемных
-      const pool = students.filter((s) => ((cardMap[s.id] ? cardOf(cardMap[s.id]).mentorId : null) || org.manager_id) === h.id)
+      const pool = students.filter((s) => (cardMap[s.id] ? cardOf(cardMap[s.id]).mentorId : null) === h.id)
         .map((s) => ({ id: s.id, name: s.name, status: studentStatus(slotsBy[s.id] || []).status }))
         .filter((s) => s.status !== 'plan');
       const move = pool.slice(0, Math.max(1, Math.floor((plan[h.id] - plan[target.id]) / 2)));
@@ -4360,7 +4424,7 @@ async function api(request, env, url, origin) {
       .bind(login, id, nowISO()).run();
 
     if (role === 'student' && orgId && orgRow) {
-      let chosenMentorId = orgRow.manager_id || null;
+      let chosenMentorId = null;
       let chosenMentorName = '';
       if (body.mentorId !== undefined) {
         if (body.mentorId) {
@@ -4469,7 +4533,7 @@ async function api(request, env, url, origin) {
         }
         if (finalDbRole === 'student' && finalDbOrgRole !== 'mentor') {
           if (nextOrg && orgRow) {
-            let chosenMentorId = orgRow.manager_id || null;
+            let chosenMentorId = null;
             let chosenMentorName = '';
             if (body.mentorId !== undefined) {
               if (body.mentorId) {
@@ -5239,7 +5303,12 @@ async function api(request, env, url, origin) {
     if (!me) return notAuth();
     const cur = await db.prepare('select * from users where id=?').bind(m[1]).first();
     if (!cur) return json({ ok: false, error: 'not found' }, 404, origin);
-    return json({ ok: true, user: publicUser(toUser(cur), true) }, 200, origin);
+    // email видят только сам пользователь, сотрудники его организации и админы платформы
+    const sameOrgStaff = me.role === 'org' && !!me.orgId && me.orgId === cur.org_id;
+    const canSeeEmail = me.id === cur.id || sameOrgStaff || me.role === 'admin' || me.role === 'root';
+    const user = publicUser(toUser(cur), true);
+    if (!canSeeEmail) delete user.email;
+    return json({ ok: true, user }, 200, origin);
   }
   if (m && method === 'PATCH') {
     if (!me) return notAuth();
@@ -5452,6 +5521,7 @@ async function api(request, env, url, origin) {
     if (mode === 'agent') {
       try { passport = await chatPassport(m[1], chatRow, teamChat0, me.id); } catch (e) { passport = ''; }
     }
+    if (!(await aiQuotaTake(env, me.id))) return aiLimitResponse(origin);
     let res;
     try {
       const promptText = passport
@@ -5893,25 +5963,30 @@ export default {
       if (!me) return json({ ok: false, error: 'Нужен вход' }, 401, origin);
 
       const body = await request.json().catch(() => ({}));
-      const { prompt, model, promptKey, vars } = body;
-
-      let text = String(prompt || '');
-      let usedKey = null;
-      if (promptKey) {
-        const row = await env.DB.prepare('select * from ai_prompts where key=?').bind(String(promptKey)).first();
-        if (!row) return json({ ok: false, error: 'Промт не найден' }, 404, origin);
-        const v = vars && typeof vars === 'object' ? vars : {};
-        text = String(row.template).replace(/\{\{\s*([\w.]+)\s*\}\}/g, (all, name) => {
-          const val = v[name];
-          return typeof val === 'undefined' || val === null ? '' : String(val);
-        });
-        usedKey = row.key;
+      // только ключ шаблона из своего списка: сырой prompt и выбор модели клиентом не принимаются
+      const { promptKey, vars } = body;
+      const key = String(promptKey || '');
+      if (!AI_PROMPT_KEYS.includes(key)) {
+        return json({ ok: false, error: 'Неизвестный шаблон запроса к ИИ' }, 400, origin);
       }
+      if (AI_ADMIN_ONLY_KEYS.includes(key) && me.role !== 'admin' && me.role !== 'root') {
+        return json({ ok: false, error: 'Нет доступа' }, 403, origin);
+      }
+      const row = await env.DB.prepare('select * from ai_prompts where key=?').bind(key).first();
+      if (!row) return json({ ok: false, error: 'Промт не найден' }, 404, origin);
+      const v = vars && typeof vars === 'object' ? vars : {};
+      const text = String(row.template).replace(/\{\{\s*([\w.]+)\s*\}\}/g, (all, name) => {
+        const val = v[name];
+        if (typeof val === 'undefined' || val === null) return '';
+        return (typeof val === 'object' ? JSON.stringify(val) : String(val)).slice(0, AI_VAR_MAX);
+      });
+      const usedKey = row.key;
       if (!text.trim()) return json({ ok: false, error: 'Пустой запрос к ИИ' }, 400, origin);
       if (text.length > 6000) return json({ ok: false, error: 'Слишком длинный запрос' }, 413, origin);
+      if (!(await aiQuotaTake(env, me.id))) return aiLimitResponse(origin);
 
       try {
-        const out = await callGemini(env, text, model);
+        const out = await callGemini(env, text);
         return json({ ok: true, text: out.text, key: out.key, model: out.model, provider: 'gemini', promptKey: usedKey }, 200, origin);
       } catch (e) {
         // 200 + ok:false — штатная ситуация: клиент уходит в локальный расчёт
