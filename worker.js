@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 01:51 · 125f454c
+   Сборка: 2026-12-12 02:02 · 50a0d312
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 01:51 · 125f454c';
+const BUILD = '2026-12-12 02:02 · 50a0d312';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -6184,6 +6184,8 @@ async function api(request, env, url, origin, ctx) {
         '\n{"action":"edit","items":[{"op":"move|rename|delete","title":"точное название задачи из роадмапа",' +
         '"when":"YYYY-MM-DDTHH:MM","newTitle":"новое название"}]} — если просят перенести, переименовать ' +
         'или удалить УЖЕ существующую задачу. Новая задача — это всегда plan, не edit.' +
+        '\n{"action":"tasks","items":[{"title":"…","when":"YYYY-MM-DD"}]} — если просят ПРЕДЛОЖИТЬ или ' +
+        'выделить задачи из переписки (не добавлять сразу): 2–6 конкретных шагов, участник сам выберет кнопками.' +
         '\n{"action":"answer","text":"…"} — на любой другой вопрос.' +
         '\nНе предлагай то, что уже есть в роадмапе (список выше) — дубли запрещены.' +
         '\nПравил: не выдумывай факты, которых нет в переписке; 1–6 пунктов; по-русски; без эмодзи.';
@@ -6205,7 +6207,7 @@ async function api(request, env, url, origin, ctx) {
       if (salv) return salv;
       return { action: 'answer', text: text.slice(0, 1200) };
     }
-    const action = ['plan', 'summary', 'answer', 'edit'].includes(obj.action) ? obj.action : 'answer';
+    const action = ['plan', 'summary', 'answer', 'edit', 'tasks'].includes(obj.action) ? obj.action : 'answer';
     if (action === 'edit') {
       const arr = Array.isArray(obj.items) ? obj.items : (obj.title ? [obj] : []);
       const items = arr.slice(0, 4).map((it) => ({
@@ -6215,6 +6217,12 @@ async function api(request, env, url, origin, ctx) {
         when: str(it && it.when, 40).trim()
       })).filter((it) => it.title);
       return { action: 'edit', items };
+    }
+    if (action === 'tasks') {
+      const items = (Array.isArray(obj.items) ? obj.items : []).slice(0, 6)
+        .map((it) => ({ title: str(it && it.title, 160).trim(), date: str(it && (it.when || it.date), 10).trim() }))
+        .filter((it) => it.title);
+      return { action: 'tasks', items };
     }
     if (action === 'plan') {
       const items = (Array.isArray(obj.items) ? obj.items : (obj.title ? [{ title: obj.title, when: obj.when }] : []))
@@ -6334,7 +6342,8 @@ async function api(request, env, url, origin, ctx) {
     const chatRow = await db.prepare('select id,title,kind from chats where id=?').bind(m[1]).first();
     const mode = ['summary', 'tasks', 'ask', 'agent'].includes(str(body.mode, 20)) ? str(body.mode, 20) : 'summary';
     const lines = await chatContextLines(m[1], body.limit);
-    if (lines.length < 2) {
+    // просьбе боту («добавь созвон в 12:00») переписка не нужна — только саммари и разбору задач
+    if (lines.length < 2 && mode !== 'agent') {
       return json({ ok: false, error: 'В чате слишком мало сообщений для анализа' }, 400, origin);
     }
     const teamChat0 = !(chatRow && chatRow.kind === 'direct');
@@ -6396,6 +6405,9 @@ async function api(request, env, url, origin, ctx) {
             '. Применить?';
           att = JSON.stringify({ kind: 'ai', mode: 'edit', model: res.model || '', askedBy: me.id, proposal });
         }
+      } else if (plan.action === 'tasks' && plan.items.length) {
+        finalText = 'Предлагаю задачи для роадмапа — нажмите, чтобы добавить:';
+        att = JSON.stringify({ kind: 'ai', mode: 'tasks', model: res.model || '', askedBy: me.id, chatId: m[1], tasks: plan.items });
       } else if (plan.action === 'summary') {
         finalText = plan.text;
         att = JSON.stringify({ kind: 'ai', mode: 'summary', model: res.model || '', askedBy: me.id, partial: true });

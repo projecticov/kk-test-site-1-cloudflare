@@ -9127,6 +9127,17 @@ div.tg-irow { cursor: default; }
 html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sender { color: #3d4254 !important; }
 .tg-composer.is-recording .tg-mic-btn ~ .tg-send-btn { display: grid !important; }
 
+/* ══════════ v1.51: ИИ печатает — три точки вместо названия модели ══════════ */
+.tg-typing { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; }
+.tg-typing i { width: 7px; height: 7px; border-radius: 50%; background: #6b6f80; opacity: 0.35; animation: tgTyping 1.2s ease-in-out infinite; }
+.tg-typing i:nth-child(2) { animation-delay: 0.15s; }
+.tg-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes tgTyping { 0%, 60%, 100% { transform: translateY(0); opacity: 0.35; } 30% { transform: translateY(-4px); opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) { .tg-typing i { animation: none; opacity: 0.6; } }
+.tg-ai-typing { animation: tgFadeIn 0.2s ease; }
+@keyframes tgFadeIn { from { opacity: 0; transform: translateY(4px); } }
+.tg-tag-hint { display: none !important; }
+
 </style>
 </head>
 <body>
@@ -14877,12 +14888,16 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
   let gifOpen = false;
 
   /* ── v1.33: меню команд как в Telegram (кнопка + автоподсказка по «/») ── */
-  const COMMANDS = [
-    { cmd: '/sum', mode: 'summary', tag: '#sum', title: 'Саммари переписки', hint: '#sum — кратко: о чём договорились, сроки' },
-    { cmd: '/tasks', mode: 'tasks', tag: '#tasks', title: 'Задачи в роадмап', hint: '#tasks — ИИ предложит шаги, добавим кнопкой' },
-    { cmd: '/ai', mode: 'agent', tag: '#ai', title: 'Задача боту словами', hint: '#ai добавь в роадмап созвон в 12:00' },
-    { cmd: '/ask', mode: 'ask', tag: '#ask', title: 'Спросить ИИ', hint: '#ask что решили по срокам?' }
+  /* v1.51: одна команда — /ai и задача словами; бот сам решает, что сделать.
+     В меню — примеры: тап подставляет текст в поле, его можно дописать */
+  const AI_EXAMPLES = [
+    ['добавь в роадмап созвон завтра в 18:00', 'Добавить в роадмап'],
+    ['сделай саммари переписки', 'Саммари'],
+    ['предложи задачи из переписки', 'Задачи кнопками'],
+    ['перенеси презентацию на пятницу', 'Перенести задачу'],
+    ['что осталось сделать по проекту?', 'Спросить']
   ];
+  const COMMANDS = AI_EXAMPLES.map(([text, title]) => ({ cmd: '/ai', title, hint: text, text }));
   let mediaTab = 'stickers'; // панель под смайликом: стикеры | GIF
   let cmdOpen = false;
   let cmdQuery = '';
@@ -14938,20 +14953,20 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
 
   function cmdMatches(q) {
     const s = String(q || '').replace(/^[\/#@]/, '').toLowerCase();
-    if (!s) return COMMANDS;
-    return COMMANDS.filter((c) => c.cmd.slice(1).startsWith(s) || c.title.toLowerCase().includes(s));
+    if (!s || 'ai'.startsWith(s) || 'бот'.startsWith(s)) return COMMANDS;
+    return [];
   }
 
   function cmdMenuInner(q) {
     const list = cmdMatches(q);
     if (!list.length) {
-      return '<div class="tg-cmd__empty">Нет такой команды — попробуйте #ai, /sum или /tasks</div>';
+      return '<div class="tg-cmd__empty">Команда одна — /ai и что сделать словами</div>';
     }
-    return '<div class="tg-cmd__head"><span>Команды · через / , # или @</span>' +
+    return '<div class="tg-cmd__head"><span>ИИ: напишите после /ai, что сделать</span>' +
         '<button class="link-btn small" onclick="SH.views.chats.toggleCmd()">Закрыть</button></div>' +
-      list.map((c) =>
-        '<button class="tg-cmd__row" onclick="SH.views.chats.runCmd(\'' + c.cmd + '\')">' +
-          '<span class="tg-cmd__name">' + e(c.cmd) + (c.tag ? '<i class="tg-cmd__tag">' + e(c.tag) + '</i>' : '') + '</span>' +
+      list.map((c, i) =>
+        '<button class="tg-cmd__row" onclick="SH.views.chats.useAiExample(' + COMMANDS.indexOf(c) + ')">' +
+          '<span class="tg-cmd__name">/ai</span>' +
           '<span class="tg-cmd__body"><b>' + e(c.title) + '</b><span>' + e(c.hint) + '</span></span>' +
         '</button>'
       ).join('');
@@ -14959,6 +14974,10 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
 
   /* v1.35: подсказка «бот поймёт» над полем ввода, когда набрана команда-хештег */
   function tagHint(input, raw) {
+    // v1.51: отдельной плашки над полем больше нет — хватает «/ai …» в самом поле
+    const old = document.querySelector('.tg-tag-hint');
+    if (old) old.remove();
+    if (old !== undefined) return;
     const v = String(raw || '');
     const host = input && input.closest ? input.closest('.tg-composer') : null;
     let box = document.querySelector('.tg-tag-hint');
@@ -15311,6 +15330,38 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
     );
   }
 
+  /* «ИИ печатает…» — пузырь с точками в конце переписки, пока ждём ответ */
+  const aiWaiting = {};
+  const TYPING_HTML = '<div class="msg-line tg-line tg-line--other tg-ai-typing"><div class="tg-col"><div class="tg-bubble tg-bubble--other tg-bubble--ai">' +
+    '<span class="tg-typing" aria-label="ИИ печатает"><i></i><i></i><i></i></span></div></div></div>';
+  function aiTyping(chatId, on) {
+    if (on) aiWaiting[chatId] = (aiWaiting[chatId] || 0) + 1;
+    else aiWaiting[chatId] = Math.max(0, (aiWaiting[chatId] || 0) - 1);
+    placeTyping(chatId);
+  }
+  /* пузырь всегда последним в ленте — и после перерисовки, и после новых сообщений */
+  function placeTyping(chatId) {
+    const box = document.querySelector('.tg-scroll');
+    const cur = document.querySelector('.tg-ai-typing');
+    if (!aiWaiting[chatId] || currentChatId() !== chatId) { if (cur) cur.remove(); return; }
+    if (!box) return;
+    if (cur) { box.appendChild(cur); return; }
+    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+    box.insertAdjacentHTML('beforeend', TYPING_HTML);
+    if (near) box.scrollTop = box.scrollHeight;
+  }
+  function aiAsk(chatId, task) {
+    aiTyping(chatId, true);
+    return SH.api.chatAi(chatId, { mode: 'agent', prompt: task })
+      .then((res) => {
+        aiTyping(chatId, false);
+        if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
+        if (res.created && res.created.length && store.pullServer) store.pullServer();
+        syncOpen(chatId, true);
+      })
+      .catch((err) => { aiTyping(chatId, false); ui.toast('ИИ: ' + err.message); });
+  }
+
   function fmtDur(sec) {
     const s2 = Math.max(0, Math.round(Number(sec) || 0));
     return Math.floor(s2 / 60) + ':' + String(s2 % 60).padStart(2, '0');
@@ -15361,7 +15412,6 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
         '<div class="tg-att-ai__head">' +
           '<span class="tg-att-ai__badge">✦ ИИ</span>' +
           '<span class="tg-att-ai__kind">' + e(modeLabel) + '</span>' +
-          (att.model ? '<span class="tg-att-ai__model" title="Модель: ' + e(att.model) + '">i</span>' : '') +
           '<button class="tg-att-ai__toggle" onclick="SH.views.chats.toggleAiCard(\'' + e(mid || '') + '\')" aria-label="Свернуть или развернуть">Свернуть</button>' +
         '</div>' +
         (att.tasks && att.tasks.length
@@ -15705,6 +15755,7 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
       tmp.innerHTML = html;
       if (before && tmp.firstElementChild && tmp.firstElementChild.getAttribute('data-msg') === before.id) tmp.firstElementChild.remove();
       box.insertAdjacentHTML('beforeend', tmp.innerHTML);
+      placeTyping(id);
       add.forEach((m) => {
         const rowEl = box.querySelector('[data-msg="' + m.id + '"]');
         if (rowEl) {
@@ -16423,6 +16474,7 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
       bindMessageGestures(scroller, id);
       scroller.scrollTop = scroller.scrollHeight;
     }
+    placeTyping(id);
     if (pendingJump) {
       const j = pendingJump; pendingJump = '';
       setTimeout(() => SH.views.chats.jumpToMsg(j), 80);
@@ -16488,35 +16540,23 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
       const val = ceRead(input).trim();
       if (!val) return;
 
-      /* v1.29: команды ИИ прямо в поле ввода, как у бота в Telegram */
+      /* v1.51: /ai (и старые /sum, /tasks, /ask, #ai) → один бот, он сам решает, что сделать */
       const cmd = val.match(/^[\/#@](sum|summary|саммари|tasks|задачи|ask|спросить|ai|bot|бот)(?:\s+([\s\S]*))?$/i);
       if (cmd) {
+        const kind = cmd[1].toLowerCase();
+        let task = String(cmd[2] || '').trim();
+        if (!task && /^(sum|summary|саммари)$/.test(kind)) task = 'сделай саммари переписки';
+        if (!task && /^(tasks|задачи)$/.test(kind)) task = 'предложи задачи из переписки';
+        if (!task) { cmdOpen = true; cmdQuery = ''; cmdSync(); return; } // пусто после /ai — показываем примеры
         ceWrite(input, '');
         tagHint(input, '');
-        const kind = cmd[1].toLowerCase();
-        if (/^(sum|summary|саммари)$/.test(kind)) { actions.aiRun(id, 'summary'); return; }
-        if (/^(tasks|задачи)$/.test(kind)) { actions.aiRun(id, 'tasks'); return; }
-        if (/^(ai|bot|бот)$/.test(kind)) {
-          const task = String(cmd[2] || '').trim();
-          if (!task) { actions.aiAgentSheet(id); return; }
-          ui.toast('Бот выполняет…');
-          /* v1.35: просьба остаётся в переписке обычным сообщением, бот отвечает следом */
-          Promise.resolve(store.sendMessage(id, val)).catch(() => {}).then(() => SH.api.chatAi(id, { mode: 'agent', prompt: task }))
-            .then((res) => {
-              if (!res || !res.ok) { ui.toast((res && res.error) || 'Бот не ответил'); return; }
-              ui.toast(res.created && res.created.length ? 'В роадмап добавлено: ' + res.created.length : 'Готово');
-              if (res.created && res.created.length && store.pullServer) store.pullServer();
-              syncOpen(id, true);
-            })
-            .catch((err) => ui.toast('Бот: ' + err.message));
-          return;
-        }
-        const q = String(cmd[2] || '').trim();
-        if (!q) { actions.aiAsk(id); return; }
-        ui.toast('ИИ думает…');
-        SH.api.chatAi(id, { mode: 'ask', prompt: q })
-          .then(() => syncOpen(id, true))
-          .catch((err) => ui.toast('ИИ: ' + err.message));
+        const comp = input.closest('.tg-composer'); if (comp) comp.classList.remove('has-text');
+        cmdOpen = false; cmdSync();
+        // просьба остаётся в переписке обычным сообщением, бот отвечает следом
+        Promise.resolve(store.sendMessage(id, '/ai ' + task)).catch(() => {}).then(() => {
+          syncOpen(id, true);
+          return aiAsk(id, task);
+        });
         return;
       }
 
@@ -16565,32 +16605,26 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
       cmdQuery = '';
       cmdSync();
       const inp = document.getElementById('msg-input');
-      if (cmdOpen && inp) inp.blur();
+      // ✦ = начать просьбу боту: «/ai » в поле, ниже — примеры
+      if (cmdOpen && inp && !ceRead(inp).trim()) {
+        ceWrite(inp, '/ai ');
+        const comp = inp.closest('.tg-composer'); if (comp) comp.classList.add('has-text');
+      }
     },
 
-    /* запуск команды из меню: сразу выполняем или подставляем аргумент */
-    runCmd(cmd) {
-      const id = currentChatId();
-      if (!id) return;
-      if (cmd === '/ai') { cmdOpen = false; cmdSync(); actions.aiAgentSheet(id); return; }
-      if (cmd === '/ask') {
-        cmdOpen = false;
-        cmdSync();
-        ui.sheet({
-          title: '/ask — вопрос ИИ',
-          subtitle: 'ИИ ответит, опираясь на последние сообщения этого чата',
-          body:
-            '<label class="fl">ВОПРОС<input class="inp" id="ai-ask-q" placeholder="Что решили по срокам?"></label>' +
-            '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.aiAskSend(\'' + e(id) + '\')">Спросить</button>'
-        });
-        return;
-      }
-      if (cmd === '/sticker') { cmdOpen = false; stickerOpen = true; loadStickerPacks(); SH.app.render(); return; }
-      if (cmd === '/gif') { cmdOpen = false; gifOpen = true; SH.app.render(); return; }
-      cmdOpen = false;
-      cmdSync();
-      actions.aiRun(id, cmd === '/tasks' ? 'tasks' : 'summary');
+    /* пример из меню: подставляем «/ai …» в поле — можно дописать и отправить */
+    useAiExample(i) {
+      const c = COMMANDS[i];
+      const inp = document.getElementById('msg-input');
+      if (!c || !inp) return;
+      cmdOpen = false; cmdSync();
+      ceWrite(inp, '/ai ' + c.text);
+      const comp = inp.closest('.tg-composer'); if (comp) comp.classList.add('has-text');
+      inp.focus();
+      try { const r = document.createRange(); r.selectNodeContents(inp); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (err) { /* курсор в конец — не критично */ }
     },
+
+    runCmd() { this.toggleCmd(); },
 
     toggleStickers() {
       stickerOpen = !stickerOpen;
@@ -16797,11 +16831,11 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
     /* ── v1.29: ИИ в чате ── */
     aiRun(chatId, mode) {
       const chat = store.chat(chatId);
-      ui.toast(mode === 'tasks' ? 'ИИ собирает задачи…' : 'ИИ читает переписку…');
+      aiTyping(chatId, true);
       SH.api.chatAi(chatId, { mode })
         .then((res) => {
+          aiTyping(chatId, false);
           if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
-          ui.toast(res.model ? 'Готово · ' + res.model : 'Готово');
           if (mode === 'tasks') {
             pendingTasks = (res.tasks || []).slice();
             customTasks = [];
