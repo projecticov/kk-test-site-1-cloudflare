@@ -9055,6 +9055,78 @@ div.tg-irow { cursor: default; }
 .tg-efield textarea { border: 0; background: transparent; font: inherit; font-size: 16px; padding: 2px 0; outline: none; color: var(--text); resize: none; }
 .avatar--group.avatar--photo { background: #e9e9ee !important; }
 
+/* ══════════ v1.50: чат — акцент под стиль приложения, стикеры/GIF отдельно, голосовые ══════════ */
+
+/* акцент: вместо ярко-фиолетового — тёмный графит приложения (нижнее меню его не использует) */
+:root, html[data-theme='light'] {
+  --accent: #14161f;
+  --accent-soft: #f0f0f3;
+  --accent-line: #e2e3e9;
+  --accent-ink: #14161f;
+  --ai-ink: #3d4254;
+}
+.avatar--group { background: #e4e6ee !important; color: #14161f !important; }
+.tg-sender { color: #3d4254 !important; }
+.tg-role--owner { color: #14161f !important; background: #ececf1 !important; }
+.tg-role:not(.tg-role--owner) { color: #3d4254 !important; background: #f0f0f4 !important; }
+.tg-irow.is-accent, .tg-irow.is-accent .tg-irow__ico { color: #14161f !important; }
+.tg-bar-cmd { background: transparent !important; border-color: transparent !important; color: #6b6f80 !important; }
+.tg-bar-cmd.is-on { background: #14161f !important; color: #fff !important; }
+
+/* значок камеры на фото группы — поверх картинки */
+.tg-ava-pick__cam { z-index: 3; }
+
+/* кнопка стикеров в поле ввода */
+.tg-bar-sticker { display: grid; place-items: center; color: #6b6f80; padding: 0; }
+.tg-bar-sticker.is-on { background: #14161f !important; color: #fff; }
+
+/* микрофон вместо «Отправить», пока поле пустое — как в Telegram */
+.tg-mic-btn {
+  width: 42px; height: 42px; flex: 0 0 42px; border-radius: 50%;
+  display: grid; place-items: center; border: 0; background: #14161f; color: #fff; cursor: pointer;
+}
+.tg-composer:not(.has-text) .tg-mic-btn ~ .tg-send-btn { display: none !important; }
+.tg-composer.has-text .tg-mic-btn { display: none; }
+
+/* идёт запись: вместо поля — таймер и «Отмена», справа «Отправить» */
+.tg-rec { display: none; flex: 1 1 auto; align-items: center; gap: 10px; min-height: 42px; padding: 0 6px; }
+.tg-rec__dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: tgRecBlink 1s ease-in-out infinite; }
+.tg-rec__time { font-variant-numeric: tabular-nums; font-weight: 650; color: var(--text); }
+.tg-rec__cancel { margin-left: auto; border: 0; background: none; font: inherit; font-weight: 650; color: #e5484d; cursor: pointer; }
+@keyframes tgRecBlink { 50% { opacity: 0.25; } }
+.tg-composer.is-recording .tg-rec { display: flex; }
+.tg-composer.is-recording .tg-inp-wrap, .tg-composer.is-recording .tg-bar-btn, .tg-composer.is-recording .tg-mic-btn { display: none !important; }
+.tg-composer.is-recording .tg-send-btn { display: grid !important; }
+
+/* голосовое в пузыре */
+.tg-voice { display: flex; align-items: center; gap: 10px; min-width: 210px; padding: 2px 0 4px; }
+.tg-voice__play {
+  width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: #14161f; color: #fff;
+}
+.tg-bubble--own .tg-voice__play { background: #fff; color: #14161f; }
+.tg-voice__wave { display: flex; align-items: center; gap: 2px; height: 24px; flex: 1 1 auto; }
+.tg-voice__wave i { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.3; }
+.tg-voice__wave i.is-on { opacity: 0.95; }
+.tg-voice__dur { font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0.7; }
+
+/* вкладки «Стикеры | GIF» */
+.tg-media-tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--chip); }
+.tg-media-tabs button { border: 0; background: transparent; padding: 5px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.tg-media-tabs button.is-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(20, 22, 31, 0.08); }
+.tg-gif-panel { padding: 8px 12px 12px; max-height: 300px; overflow-y: auto; }
+.tg-gif-up {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 11px;
+  border: 1px dashed var(--border); border-radius: 14px; background: var(--surface); font: inherit; font-weight: 650; color: var(--text); cursor: pointer;
+}
+.tg-gif-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.tg-gif-pick { aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--chip); cursor: pointer; }
+.tg-gif-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tg-gif-link { display: flex; gap: 8px; margin-top: 10px; }
+.tg-gif-link .inp { flex: 1; min-width: 0; font-size: 14px; }
+html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sender { color: #3d4254 !important; }
+.tg-composer.is-recording .tg-mic-btn ~ .tg-send-btn { display: grid !important; }
+
 </style>
 </head>
 <body>
@@ -9384,6 +9456,10 @@ div.tg-irow { cursor: default; }
     more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8-8M17 4l3 3M15 6l2 2"/>',
+    smile: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8"/><path d="M9.2 9.6h.01M14.8 9.6h.01" stroke-width="2.4"/>',
+    mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.8 11.5a6.2 6.2 0 0 0 12.4 0M12 17.7v2.8"/>',
+    play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+    pause: '<path d="M8 5.5v13M16 5.5v13" stroke-width="3"/>',
     lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     mail: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',
     eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>',
@@ -14805,10 +14881,9 @@ div.tg-irow { cursor: default; }
     { cmd: '/sum', mode: 'summary', tag: '#sum', title: 'Саммари переписки', hint: '#sum — кратко: о чём договорились, сроки' },
     { cmd: '/tasks', mode: 'tasks', tag: '#tasks', title: 'Задачи в роадмап', hint: '#tasks — ИИ предложит шаги, добавим кнопкой' },
     { cmd: '/ai', mode: 'agent', tag: '#ai', title: 'Задача боту словами', hint: '#ai добавь в роадмап созвон в 12:00' },
-    { cmd: '/ask', mode: 'ask', tag: '#ask', title: 'Спросить ИИ', hint: '#ask что решили по срокам?' },
-    { cmd: '/sticker', mode: 'sticker', title: 'Стикеры', hint: 'открыть паки стикеров' },
-    { cmd: '/gif', mode: 'gif', title: 'Гифка', hint: 'вставить ссылку на гифку' }
+    { cmd: '/ask', mode: 'ask', tag: '#ask', title: 'Спросить ИИ', hint: '#ask что решили по срокам?' }
   ];
+  let mediaTab = 'stickers'; // панель под смайликом: стикеры | GIF
   let cmdOpen = false;
   let cmdQuery = '';
   let pendingTasks = [];   // задачи из шторки ИИ — без JSON внутри onclick
@@ -14948,6 +15023,7 @@ div.tg-irow { cursor: default; }
       : att.mode === 'plan' ? 'задачи добавлены в роадмап'
       : att.mode === 'ask' ? 'ответ на вопрос' : 'саммари переписки');
     if (att.kind === 'gif') return '🎞 Гифка';
+    if (att.kind === 'voice') return '🎤 Голосовое ' + fmtDur(att.duration || 0);
     if (att.kind === 'sticker') return '🎭 Стикер · ' + (att.label || '');
     if (att.kind === 'image') return '🖼 Фотография';
     if (att.kind === 'file') return '📎 ' + (att.name || 'Документ');
@@ -15152,25 +15228,19 @@ div.tg-irow { cursor: default; }
             : '<div class="tg-empty-pill">Пока нет сообщений — напишите или отправьте мем-стикер 👋</div>') +
         '</div>' +
 
-        '<div class="tg-ai-bar">' +
-          '<button class="tg-ai-chip' + (cmdOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleCmd()">' +
-            '🤖 ИИ и команды' +
-          '</button>' +
-          '<button class="tg-ai-chip tg-ai-chip--soft" onclick="SH.views.chats.aiRun(\'' + e(c.id) + '\',\'summary\')">Саммари</button>' +
-          '<button class="tg-ai-chip tg-ai-chip--soft" onclick="SH.views.chats.aiRun(\'' + e(c.id) + '\',\'tasks\')">Задачи в роадмап</button>' +
-        '</div>' +
-
         (stickerOpen
           ? '<div class="tg-stickers">' +
               '<div class="tg-stickers__head">' +
-                '<span>Стикеры' + (stickerErr ? ' · ' + e(stickerErr) : '') + '</span>' +
+                '<span class="tg-media-tabs">' +
+                  '<button class="' + (mediaTab === 'stickers' ? 'is-on' : '') + '" onclick="SH.views.chats.mediaTab(\'stickers\')">Стикеры</button>' +
+                  '<button class="' + (mediaTab === 'gif' ? 'is-on' : '') + '" onclick="SH.views.chats.mediaTab(\'gif\')">GIF</button>' +
+                '</span>' +
                 '<span class="tg-stickers__acts">' +
-                  '<button class="link-btn small" onclick="SH.views.chats.newPack()">+ Пак</button>' +
-                  '<button class="link-btn small" onclick="SH.views.chats.toggleGif()">GIF</button>' +
-                  '<button class="link-btn small" onclick="SH.views.chats.toggleStickers()">Закрыть</button>' +
+                  (mediaTab === 'stickers' ? '<button class="link-btn small" onclick="SH.views.chats.newPack()">+ Пак</button>' : '') +
+                  '<button class="icon-btn icon-btn--plain" style="width:30px;height:30px" onclick="SH.views.chats.toggleStickers()" aria-label="Закрыть">' + icon('close', 16) + '</button>' +
                 '</span>' +
               '</div>' +
-              (stickerPacksLoading
+              (mediaTab === 'gif' ? gifPanel(c) : stickerPacksLoading
                 ? '<div class="tg-stickers__grid"><div class="small muted" style="padding:10px">Загружаю паки…</div></div>'
                 : '<div class="tg-stickers__grid">' +
                     MEME_STICKERS.map((st) =>
@@ -15202,14 +15272,6 @@ div.tg-irow { cursor: default; }
 
         '<div class="tg-cmd-menu" id="tg-cmd-menu">' + cmdMenuInner(cmdQuery) + '</div>' +
 
-        (gifOpen
-          ? '<div class="tg-gif-bar">' +
-              '<input class="inp" id="gif-url" placeholder="Вставьте ссылку на гифку (https://…gif)" style="flex:1">' +
-              '<button class="btn btn--brand btn--xs" onclick="SH.views.chats.sendGif(\'' + e(c.id) + '\')">Отправить</button>' +
-              '<button class="link-btn small" onclick="SH.views.chats.toggleGif()">Закрыть</button>' +
-            '</div>'
-          : '') +
-
         (ctx
           ? '<div class="tg-compose-ctx">' +
               '<span class="tg-compose-ctx__ico">' + icon(ctx.mode === 'edit' ? 'edit' : 'reply', 16) + '</span>' +
@@ -15225,7 +15287,7 @@ div.tg-irow { cursor: default; }
             '</div>'
           : '') +
 
-        '<div class="composer tg-composer">' +
+        '<div class="composer tg-composer' + (ctx && (ctx.mode === 'edit' || ctx.draft) ? ' has-text' : '') + '">' +
           '<button class="icon-btn icon-btn--plain tg-bar-btn" onclick="SH.views.chats.openAttachMenu(\'' + e(c.id) + '\')" title="Прикрепить фото или документ" aria-label="Прикрепить">' +
             icon('paperclip', 20) +
           '</button>' +
@@ -15234,14 +15296,61 @@ div.tg-irow { cursor: default; }
               (ctx && ctx.mode === 'edit' ? 'Измените текст сообщения…' : 'Сообщение…') + '">' +
               e(ctx && ctx.draft ? ctx.draft : '') +
             '</div>' +
-            '<button class="tg-bar-cmd' + (cmdOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleCmd()" title="ИИ и команды — нажмите, чтобы открыть меню" aria-label="ИИ и команды" data-tip="ИИ"><span class="tg-bar-cmd__ico">✦</span></button>' +
+            '<button class="tg-bar-sticker' + (stickerOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleStickers()" title="Стикеры и GIF" aria-label="Стикеры и GIF">' + icon('smile', 21) + '</button>' +
+            '<button class="tg-bar-cmd' + (cmdOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleCmd()" title="ИИ и команды" aria-label="ИИ и команды" data-tip="ИИ"><span class="tg-bar-cmd__ico">✦</span></button>' +
           '</div>' +
+          '<div class="tg-rec" aria-live="polite"><span class="tg-rec__dot"></span><span class="tg-rec__time">0:00</span>' +
+            '<button type="button" class="tg-rec__cancel" onclick="SH.views.chats.cancelVoice()">Отмена</button></div>' +
+          (ctx && ctx.mode === 'edit' ? '' :
+            '<button class="icon-btn tg-mic-btn" type="button" onclick="SH.views.chats.startVoice(\'' + e(c.id) + '\')" aria-label="Записать голосовое">' + icon('mic', 20) + '</button>') +
           '<button class="icon-btn icon-btn--brand tg-send-btn" type="button" onpointerdown="event.preventDefault()" onmousedown="event.preventDefault()" onclick="SH.views.chats.send(\'' + e(c.id) + '\')" aria-label="' + (ctx && ctx.mode === 'edit' ? 'Сохранить' : 'Отправить') + '">' +
             icon(ctx && ctx.mode === 'edit' ? 'check' : 'send', 18) +
           '</button>' +
         '</div>' +
       '</div>'
     );
+  }
+
+  function fmtDur(sec) {
+    const s2 = Math.max(0, Math.round(Number(sec) || 0));
+    return Math.floor(s2 / 60) + ':' + String(s2 % 60).padStart(2, '0');
+  }
+  /* «волна» голосового: псевдослучайные столбики от id — стабильные между перерисовками */
+  function voiceBars(seed) {
+    let h = 0;
+    for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+    let out = '';
+    for (let i = 0; i < 28; i++) { h = (h * 1103515245 + 12345) >>> 0; out += '<i style="height:' + (5 + (h % 17)) + 'px"></i>'; }
+    return out;
+  }
+
+  /* вкладка GIF: недавние из ваших чатов + своя гифка с телефона; ссылка — запасной путь */
+  function gifPanel(c) {
+    const recent = recentGifs();
+    return '<div class="tg-gif-panel">' +
+      '<button type="button" class="tg-gif-up" onclick="SH.views.chats.pickGif(\'' + e(c.id) + '\')">' + icon('image', 18) + 'Своя GIF с телефона</button>' +
+      (recent.length
+        ? '<div class="tg-gif-grid">' + recent.slice(0, 24).map((r, i) =>
+            '<button type="button" class="tg-gif-pick" onclick="SH.views.chats.resendGif(\'' + e(c.id) + '\',' + i + ')"><img src="' + e(r.src) + '" alt="" loading="lazy"></button>').join('') + '</div>'
+        : '<div class="small muted" style="padding:6px 2px 10px">Здесь появятся гифки из ваших чатов</div>') +
+      '<div class="tg-gif-link"><input class="inp" id="gif-url" placeholder="или ссылка на гифку https://…" autocomplete="off">' +
+        '<button class="btn btn--brand btn--xs" onclick="SH.views.chats.sendGif(\'' + e(c.id) + '\')">Отправить</button></div>' +
+    '</div>';
+  }
+  function recentGifs() {
+    const seen = new Set(); const out = [];
+    store.chats().forEach((ch) => (ch.messages || []).forEach((m) => {
+      const a = m && m.attachment; const src = a && a.kind === 'gif' && (a.dataUrl || a.url);
+      if (src && !seen.has(src)) { seen.add(src); out.push({ src, att: a, at: m.at }); }
+    }));
+    return out.sort((x, y) => String(y.at).localeCompare(String(x.at)));
+  }
+
+  /* ── голосовые: MediaRecorder, до 2 минут, сжатый звук ── */
+  let rec = null;
+  function recUi(on) {
+    const comp = document.querySelector('.tg-composer');
+    if (comp) comp.classList.toggle('is-recording', !!on);
   }
 
   function renderAttachment(att, mid) {
@@ -15268,7 +15377,17 @@ div.tg-irow { cursor: default; }
       '</div>';
     }
     if (att.kind === 'gif') {
-      return '<div class="tg-att-gif"><img src="' + e(att.url || '') + '" alt="гифка" loading="lazy"></div>';
+      return '<div class="tg-att-gif"><img src="' + e(att.dataUrl || att.url || '') + '" alt="гифка" loading="lazy"></div>';
+    }
+    if (att.kind === 'voice' && att.dataUrl) {
+      const vid = 'v_' + String(mid || '').replace(/[^a-z0-9_]/gi, '');
+      const bars = voiceBars(String(mid || att.dataUrl.length));
+      return '<div class="tg-voice" data-voice="' + vid + '">' +
+        '<button type="button" class="tg-voice__play" onclick="event.stopPropagation();SH.views.chats.playVoice(\'' + vid + '\')" aria-label="Слушать">' + icon('play', 16) + '</button>' +
+        '<span class="tg-voice__wave">' + bars + '</span>' +
+        '<span class="tg-voice__dur">' + e(fmtDur(att.duration || 0)) + '</span>' +
+        '<audio preload="none" src="' + e(att.dataUrl) + '"></audio>' +
+      '</div>';
     }
     if (att.kind === 'sticker') {
       if (att.packId && att.emoji && !att.stickerId) {
@@ -16259,6 +16378,8 @@ div.tg-irow { cursor: default; }
       cmdInput.__cmdBound = true;
       const onType = () => {
         const v = ceRead(cmdInput);
+        const comp = cmdInput.closest('.tg-composer');
+        if (comp) comp.classList.toggle('has-text', !!v.trim());
         /* v1.35: команда вызывается и слэшем, и хештегом (#ai, #sum…); меню живёт,
            пока набирается только имя команды — после пробела оно убирается */
         const want = /^[\/#@]\S*$/.test(v);
@@ -16362,6 +16483,7 @@ div.tg-irow { cursor: default; }
 
   const actions = {
     send(id) {
+      if (rec) { SH.views.chats.stopVoice(); return; } // идёт запись — «Отправить» отправляет голосовое
       const input = document.getElementById('msg-input');
       const val = ceRead(input).trim();
       if (!val) return;
@@ -16472,8 +16594,111 @@ div.tg-irow { cursor: default; }
 
     toggleStickers() {
       stickerOpen = !stickerOpen;
-      if (stickerOpen) loadStickerPacks();
+      if (stickerOpen) { cmdOpen = false; loadStickerPacks(); }
       SH.app.render();
+    },
+
+    mediaTab(tab) {
+      mediaTab = tab === 'gif' ? 'gif' : 'stickers';
+      SH.app.render();
+    },
+
+    resendGif(chatId, i) {
+      const r = recentGifs()[i];
+      if (!r) return;
+      stickerOpen = false;
+      const att = withActiveReply(chatId, r.att.dataUrl ? { kind: 'gif', dataUrl: r.att.dataUrl } : { kind: 'gif', url: r.att.url });
+      store.sendMessage(chatId, '', att);
+      syncOpen(chatId, true);
+      SH.app.render();
+    },
+
+    pickGif(chatId) {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'image/gif';
+      inp.addEventListener('change', () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        if (f.size > 480 * 1024) { ui.toast('Гифка больше 480 КБ — выберите поменьше'); return; }
+        const rd = new FileReader();
+        rd.onload = () => {
+          stickerOpen = false;
+          store.sendMessage(chatId, '', withActiveReply(chatId, { kind: 'gif', dataUrl: String(rd.result) }));
+          syncOpen(chatId, true);
+          SH.app.render();
+        };
+        rd.readAsDataURL(f);
+      });
+      inp.click();
+    },
+
+    async startVoice(chatId) {
+      if (rec) return;
+      if (!navigator.mediaDevices || !window.MediaRecorder) { ui.toast('Этот браузер не умеет записывать звук'); return; }
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (err) { ui.toast('Нет доступа к микрофону — разрешите его в настройках'); return; }
+      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+      const mr = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 24000 }, mime ? { mimeType: mime } : {}));
+      const chunks = [];
+      rec = { mr, stream, chunks, chatId, start: Date.now(), cancelled: false, timer: null };
+      mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+      mr.onstop = () => {
+        const r = rec; rec = null;
+        clearInterval(r.timer);
+        r.stream.getTracks().forEach((t) => t.stop());
+        recUi(false);
+        if (r.cancelled || !chunks.length) return;
+        const duration = (Date.now() - r.start) / 1000;
+        if (duration < 0.8) { ui.toast('Слишком коротко'); return; }
+        const blob = new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' });
+        if (blob.size > 500 * 1024) { ui.toast('Голосовое получилось слишком большим'); return; }
+        const rd = new FileReader();
+        rd.onload = () => {
+          store.sendMessage(r.chatId, '', withActiveReply(r.chatId, { kind: 'voice', dataUrl: String(rd.result), duration: Math.round(duration), mime: blob.type }));
+          syncOpen(r.chatId, true);
+          SH.app.render();
+        };
+        rd.readAsDataURL(blob);
+      };
+      mr.start(250);
+      recUi(true);
+      const tEl = () => document.querySelector('.tg-rec__time');
+      rec.timer = setInterval(() => {
+        if (!rec) return;
+        const sec = (Date.now() - rec.start) / 1000;
+        const el = tEl(); if (el) el.textContent = fmtDur(sec);
+        if (sec >= 120) rec.mr.stop(); // до 2 минут
+      }, 250);
+    },
+
+    stopVoice() { if (rec && rec.mr.state !== 'inactive') rec.mr.stop(); },
+    cancelVoice() { if (rec) { rec.cancelled = true; rec.mr.stop(); } },
+
+    playVoice(vid) {
+      const box = document.querySelector('[data-voice="' + vid + '"]');
+      const au = box && box.querySelector('audio');
+      if (!au) return;
+      document.querySelectorAll('.tg-voice audio').forEach((x) => { if (x !== au && !x.paused) x.pause(); });
+      const btn = box.querySelector('.tg-voice__play');
+      const dur = box.querySelector('.tg-voice__dur');
+      const bars = box.querySelectorAll('.tg-voice__wave i');
+      if (!au.__bound) {
+        au.__bound = true;
+        const total = dur ? dur.textContent : '';
+        au.addEventListener('timeupdate', () => {
+          const d = isFinite(au.duration) && au.duration > 0 ? au.duration : 0;
+          const k = d ? au.currentTime / d : 0;
+          bars.forEach((b, i) => b.classList.toggle('is-on', i / bars.length < k));
+          if (dur) dur.textContent = fmtDur(au.currentTime);
+        });
+        au.addEventListener('ended', () => { btn.innerHTML = icon('play', 16); bars.forEach((b) => b.classList.remove('is-on')); if (dur) dur.textContent = total; });
+        au.addEventListener('pause', () => { btn.innerHTML = icon('play', 16); });
+        au.addEventListener('play', () => { btn.innerHTML = icon('pause', 16); });
+      }
+      if (au.paused) au.play().catch(() => ui.toast('Не получилось воспроизвести'));
+      else au.pause();
     },
 
     toggleGif() {
