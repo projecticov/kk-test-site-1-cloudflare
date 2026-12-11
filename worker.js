@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 02:02 · 50a0d312
+   Сборка: 2026-12-12 02:20 · aa261972
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 02:02 · 50a0d312';
+const BUILD = '2026-12-12 02:20 · aa261972';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -6185,7 +6185,8 @@ async function api(request, env, url, origin, ctx) {
         '"when":"YYYY-MM-DDTHH:MM","newTitle":"новое название"}]} — если просят перенести, переименовать ' +
         'или удалить УЖЕ существующую задачу. Новая задача — это всегда plan, не edit.' +
         '\n{"action":"tasks","items":[{"title":"…","when":"YYYY-MM-DD"}]} — если просят ПРЕДЛОЖИТЬ или ' +
-        'выделить задачи из переписки (не добавлять сразу): 2–6 конкретных шагов, участник сам выберет кнопками.' +
+        'выделить задачи из переписки (не добавлять сразу): 2–6 конкретных шагов, участник сам выберет кнопками. ' +
+        'Дату ставь, только если она прозвучала в переписке, и никогда не раньше сегодняшней — иначе пустая строка.' +
         '\n{"action":"answer","text":"…"} — на любой другой вопрос.' +
         '\nНе предлагай то, что уже есть в роадмапе (список выше) — дубли запрещены.' +
         '\nПравил: не выдумывай факты, которых нет в переписке; 1–6 пунктов; по-русски; без эмодзи.';
@@ -6222,6 +6223,9 @@ async function api(request, env, url, origin, ctx) {
       const items = (Array.isArray(obj.items) ? obj.items : []).slice(0, 6)
         .map((it) => ({ title: str(it && it.title, 160).trim(), date: str(it && (it.when || it.date), 10).trim() }))
         .filter((it) => it.title);
+      // модель иногда выдумывает прошлые даты (2024-…) — такие отбрасываем
+      const today = nowISO().slice(0, 10);
+      items.forEach((it) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date) || it.date < today) it.date = ''; });
       return { action: 'tasks', items };
     }
     if (action === 'plan') {
@@ -6386,8 +6390,13 @@ async function api(request, env, url, origin, ctx) {
             null, '[]', 'sky', nowISO(), nowISO()).run();
           created.push({ id: pid, title: it.title, when: it.when || '' });
         }
-        finalText = 'Добавил в роадмап: ' + created.map((c) => c.title).join('; ') +
-          '. Когда: ' + created.map((c) => (c.when ? c.when.replace('T', ' ') : 'без срока')).join('; ') + '.';
+        const MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+        const human = (w) => {
+          const mm = String(w || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
+          if (!mm) return 'без срока';
+          return Number(mm[3]) + ' ' + MON[Number(mm[2]) - 1] + (mm[4] ? ', ' + mm[4] + ':' + mm[5] : '');
+        };
+        finalText = 'Добавил в роадмап: ' + created.map((c) => '«' + c.title + '» — ' + human(c.when)).join('; ') + '.';
         att = JSON.stringify({ kind: 'ai', mode: 'plan', model: res.model || '', askedBy: me.id, created });
       } else if (plan.action === 'edit' && plan.items.length) {
         const target = await findPlanTarget(m[1], teamChat, me.id, plan.items[0].title);
