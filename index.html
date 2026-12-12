@@ -9355,6 +9355,82 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .sheet__grab { position: relative; cursor: grab; touch-action: none; }
 .sheet__grab::before { content: ''; position: absolute; left: -60px; right: -60px; top: -14px; bottom: -14px; }
 
+/* ───────── v1.57.0: общая сетка месяца (экран месяца + календарь года) ───────── */
+.mg-wd, .mg-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.mg-wd span { text-align: center; font-size: 11.5px; font-weight: 600; color: var(--muted); padding-bottom: 6px; }
+.mg-wd span:nth-child(n+6) { color: #b0b4c3; }
+.mg-grid { row-gap: 4px; }
+.mg-d {
+  position: relative; height: 46px; padding: 0; border: 0; background: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  font: inherit; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.mg-d.is-blank { pointer-events: none; }
+/* марафон — бледная лента за числом */
+.mg-band { position: absolute; left: 0; right: 0; top: 3px; height: 32px; z-index: 0; }
+.mg-band.is-s { left: 3px; border-top-left-radius: 16px; border-bottom-left-radius: 16px; }
+.mg-band.is-e { right: 3px; border-top-right-radius: 16px; border-bottom-right-radius: 16px; }
+/* второй марафон — тонкая полоса внизу клетки */
+.mg-band2 { position: absolute; left: 0; right: 0; bottom: 3px; height: 3px; z-index: 0; opacity: .85; }
+.mg-band2.is-s { left: 6px; border-radius: 3px 0 0 3px; }
+.mg-band2.is-e { right: 6px; border-radius: 0 3px 3px 0; }
+.mg-band2.is-s.is-e { border-radius: 3px; }
+.mg-num {
+  position: relative; z-index: 1; width: 32px; height: 32px; margin-top: 3px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
+  transition: background .12s;
+}
+.mg-d:active .mg-num { background: rgba(20,22,31,.07); }
+/* важное событие — яркий кружок поверх ленты */
+.mg-d.has-hi .mg-num { background: var(--hi); color: #fff; font-weight: 700; }
+.mg-d.has-hi.is-done .mg-num { opacity: .45; }
+.mg-d.is-today .mg-num { box-shadow: inset 0 0 0 2px #14161f; font-weight: 800; }
+.mg-d.is-today.has-hi .mg-num { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #14161f; }
+.mg-d.is-sel .mg-num { background: #14161f; color: #fff; box-shadow: none; }
+.mg-dots { position: relative; z-index: 1; display: flex; gap: 3px; height: 6px; margin-top: 3px; }
+.mg-dots i { width: 5px; height: 5px; border-radius: 50%; }
+
+/* календарь года: месяцы друг под другом на всю ширину */
+.ycal { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
+.ycal-m { background: var(--surface); border-radius: 22px; padding: 6px 8px 10px; box-shadow: 0 1px 2px rgba(20,22,31,.05); }
+.ycal-m.is-now { box-shadow: 0 0 0 2px #14161f; }
+.ycal-m__head {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 8px 12px;
+  border: 0; background: none; font: inherit; color: var(--text); cursor: pointer; text-align: left;
+}
+.ycal-m__head b { font-size: 19px; font-weight: 800; letter-spacing: -.01em; flex: 1; }
+.ycal-m__head b span { color: var(--muted); font-weight: 600; }
+.ycal-m__head em { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.ycal-m__head svg { color: var(--muted); }
+.ycal-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin: 4px 0 14px; font-size: 12.5px; color: var(--muted); }
+.ycal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ycal-key { display: inline-block; }
+.ycal-key--band { width: 22px; height: 12px; border-radius: 6px; background: rgba(77,163,255,.22); }
+.ycal-key--hi { width: 12px; height: 12px; border-radius: 50%; background: #ec6aa4; }
+.ycal-key--dot { width: 6px; height: 6px; border-radius: 50%; background: #8b5cf6; }
+.ycal-key--today { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px #14161f; }
+.ycal-key--arc { width: 22px; height: 6px; border-radius: 3px; background: #4da3ff; }
+.ycal-key--needle { width: 16px; height: 2px; background: #14161f; position: relative; }
+.ycal-key--needle::after { content: ''; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #14161f; }
+
+/* круг года v1.57 */
+.ycr .ycr-month__hit { fill: transparent; cursor: pointer; }
+.ycr .ycr-month__arc { fill: none; stroke-width: 14; stroke-linecap: round; }
+.ycr .ycr-month__label { font-size: 11px; font-weight: 700; fill: #6b7080; letter-spacing: .04em; pointer-events: none; }
+.ycr .ycr-month.is-now .ycr-month__label { fill: #14161f; font-weight: 800; }
+.ycr .ycr-track { fill: none; stroke-width: 10; stroke-linecap: round; cursor: pointer; }
+.ycr .ycr-needle { stroke: #14161f; stroke-width: 2; stroke-linecap: round; }
+.ycr .ycr-needle__dot { fill: #14161f; }
+.ycr .ycr-hub { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.ycr .ycr-hub__k { font-size: 10.5px; font-weight: 700; fill: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.ycr .ycr-hub__t { font-size: 15px; font-weight: 800; fill: var(--text); }
+.ycr .ycr-hub__s { font-size: 11.5px; font-weight: 600; fill: var(--muted); }
+.ycr .ycr-ev { cursor: pointer; }
+.ycr .ycr-ev circle { stroke: #fff; stroke-width: 2.5; }
+.ycr .ycr-ev.is-done circle { opacity: .4; }
+.ycr-row__dot { width: 14px; height: 14px; flex: none; border-radius: 50%; margin: 0 6px; }
+.ycr .ycr-ev text { font-size: 11px; font-weight: 800; fill: #fff; pointer-events: none; }
+
 </style>
 </head>
 <body>
@@ -14147,100 +14223,96 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
     const items = currentPlan();
     const colors = arcColors();
-    const taskDays = {};
-    /* на круге — только длинные события и важные точки (важность high) */
-    items.filter((p) => p.kind === 'task' && importanceOf(p) === 'high' && inYear(new Date(p.startAt))).forEach((p) => {
-      const k = keyOf(new Date(p.startAt));
-      taskDays[k] = taskDays[k] || { date: new Date(p.startAt), left: 0, color: p.color };
-      if (!p.done) taskDays[k].left += 1;
-    });
-    const stones = items.filter((p) => p.kind === 'milestone' && importanceOf(p) === 'high' && inYear(new Date(p.startAt)))
+    /* на круге — только длинные события (марафоны) и важные события */
+    const stones = items.filter((p) => (p.kind === 'milestone' || p.kind === 'task') && importanceOf(p) === 'high' && inYear(new Date(p.startAt)))
       .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
     const tracks = items.filter((p) => p.kind === 'track' && p.endAt &&
         new Date(p.startAt) < y1 && new Date(p.endAt) >= y0)
       .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
 
-    /* месяцы: цвет по сезону, сентябрь наверху, дальше по часовой */
+    /* v1.57: тонкое кольцо месяцев, марафоны — дуги внутри, важные события — точки на кольце,
+       сегодня — стрелка, в центре — ближайшее важное событие */
+    const RING = 166;
+    const SEASON = { autumn: '#d9ccf5', winter: '#cfe3fb', spring: '#d4efd9', summer: '#fbe3b4' };
     const monthCells = Array.from({ length: 12 }, (_, k) => {
       const m = (8 + k) % 12;
       const y = st.yearStart + (8 + k >= 12 ? 1 : 0);
       const a0 = -Math.PI / 2 + (k / 12) * TAU;
       const a1 = -Math.PI / 2 + ((k + 1) / 12) * TAU;
       const isNow = g === st.myG && m === t.getMonth();
-      const [lx, ly] = pt(160, (a0 + a1) / 2);
-      return '<g class="rcy-month rcy-month--' + seasonOf(m) + (isNow ? ' is-now' : '') + '">' +
-        '<path class="rcy-month__area" d="' + sectorPath(136, 184, a0, a1) + '" ' +
-          'onclick="SH.views.roadmap.focusMonth(' + y + ', ' + m + ')" ' +
-          'aria-label="' + e(MON_NOM[m] + ' ' + y) + '"><title>' + e(MON_NOM[m] + ' ' + y) + '</title></path>' +
-        '<text class="rcy-month__label" x="' + r2(lx) + '" y="' + r2(ly + 4) + '" text-anchor="middle">' +
-          MON3[m] + '</text>' +
+      const [lx, ly] = pt(143, (a0 + a1) / 2);
+      return '<g class="ycr-month' + (isNow ? ' is-now' : '') + '" onclick="SH.views.roadmap.focusMonth(' + y + ', ' + m + ')">' +
+        '<path class="ycr-month__hit" d="' + sectorPath(128, 184, a0, a1) + '"><title>' + e(MON_NOM[m] + ' ' + y) + '</title></path>' +
+        '<path class="ycr-month__arc" d="' + arcPath(RING, a0 + 0.06, a1 - 0.06) + '" stroke="' + (isNow ? '#14161f' : SEASON[seasonOf(m)]) + '"></path>' +
+        '<text class="ycr-month__label" x="' + r2(lx) + '" y="' + r2(ly + 3.5) + '" text-anchor="middle">' + MON3[m] + '</text>' +
       '</g>';
     }).join('');
 
-    /* дедлайны: нумерованные цветные точки (цвет берётся из выбора пользователя) */
-    const seenA = [];
-    const stoneDots = stones.map((ms, i) => {
+    /* важные события — точки на кольце; события одной недели склеиваем в одну точку с числом */
+    const groups = [];
+    stones.forEach((ms) => {
+      const a = ang(new Date(ms.startAt));
+      const last = groups[groups.length - 1];
+      if (last && a - last.a0 < 0.16) { last.items.push(ms); last.a = (last.a0 + a) / 2; }
+      else groups.push({ a0: a, a, items: [ms] });
+    });
+    const stoneDots = groups.map((gr) => {
+      const [x, y] = pt(RING, gr.a);
+      const one = gr.items.length === 1;
+      const ms = gr.items.find((p) => !p.done) || gr.items[0];
       const d = new Date(ms.startAt);
-      const a = ang(d);
-      let r = 118;
-      if (seenA.some((x) => Math.abs(x - a) < 0.1)) r = 109;
-      seenA.push(a);
-      const [x, y] = pt(r, a);
-      const sBg = stoneBg(ms.color);
-      const sFg = stoneFg(ms.color);
-      return '<g class="rcy-stone' + (ms.done ? ' is-done' : '') + '" ' +
-          'onclick="SH.views.roadmap.openItem(\'' + ms.id + '\')">' +
-        '<circle cx="' + r2(x) + '" cy="' + r2(y) + '" r="9" style="fill:' + sBg + '"></circle>' +
-        '<text x="' + r2(x) + '" y="' + r2(y + 3.2) + '" text-anchor="middle" style="fill:' + sFg + '">' + (i + 1) + '</text>' +
-        '<title>' + e(ms.title + ' · ' + dayLabel(d)) + '</title>' +
+      const tap = one ? 'SH.views.roadmap.openItem(\'' + ms.id + '\')'
+        : 'SH.views.roadmap.focusMonth(' + d.getFullYear() + ', ' + d.getMonth() + ')';
+      return '<g class="ycr-ev' + (gr.items.every((p) => p.done) ? ' is-done' : '') + '" onclick="' + tap + '">' +
+        '<circle cx="' + r2(x) + '" cy="' + r2(y) + '" r="' + (one ? 8 : 11) + '" style="fill:' + stoneBg(ms.color) + '"></circle>' +
+        (one ? '' : '<text x="' + r2(x) + '" y="' + r2(y + 4) + '" text-anchor="middle">' + gr.items.length + '</text>') +
+        '<title>' + e(gr.items.map((p) => p.title + ' · ' + dayLabel(new Date(p.startAt))).join('\n')) + '</title>' +
       '</g>';
     }).join('');
 
-    /* марафоны: цветная дуга на своей дорожке */
-    const laneR = [96, 84, 72];
+    /* марафоны — цветные дуги на своих дорожках внутри кольца */
+    const laneR = [118, 104, 90];
     const trackArcs = tracks.map((p, i) => {
       const a0 = ang(new Date(Math.max(new Date(p.startAt).getTime(), y0.getTime())));
       const a1 = Math.max(a0 + 0.03,
         ang(new Date(Math.min(new Date(p.endAt).getTime() + DAY, y1.getTime()))));
       const r = laneR[i % laneR.length];
       const d = arcPath(r, a0, a1);
-      return '<path class="rcy-track" d="' + d + '" stroke="' + colors[p.id] + '">' +
+      return '<path class="ycr-track" d="' + d + '" stroke="' + (colors[p.id] || trackColor(p.color)) + '">' +
           '<title>' + e(p.title) + '</title></path>' +
         '<path class="rcy-track__hit" d="' + d + '" ' +
           'onclick="SH.views.roadmap.openItem(\'' + p.id + '\')"><title>' + e(p.title) + '</title></path>';
     }).join('');
 
-    /* дни с делами — мелкие точки на внутреннем крае кольца месяцев */
-    const taskDots = Object.keys(taskDays).map((k) => {
-      const day = taskDays[k];
-      const [x, y] = pt(130, ang(day.date));
-      return '<circle class="rcy-tick' + (day.left ? '' : ' is-done') + '" cx="' + r2(x) + '" cy="' + r2(y) +
-        '" r="2.6" onclick="SH.views.roadmap.zoomTo(\'' + k + '\')"><title>' +
-        e(day.items ? '' : '') + e(k.split('-').reverse().slice(0, 2).join(' ') +
-          ' · ' + (day.left ? 'дел: ' + day.left : 'всё сделано')) + '</title></circle>';
-    }).join('');
-
-    /* сегодня: засечка на внутреннем крае кольца месяцев */
+    /* сегодня — стрелка от центра к кольцу */
     const isThisYear = t >= y0 && t < y1;
     const aNow = isThisYear ? ang(t) : -Math.PI / 2;
-    const [qx, qy] = pt(131, aNow);
+    const [n0x, n0y] = pt(66, aNow);
+    const [n1x, n1y] = pt(128, aNow);
     const nowDot = isThisYear
-      ? '<circle class="rcy-nowdot" cx="' + r2(qx) + '" cy="' + r2(qy) + '" r="4"></circle>' : '';
-    const dayNo = Math.round((t - y0) / DAY) + 1;
-    const hubSub = isThisYear ? 'день ' + dayNo : (y0 > t ? 'ещё впереди' : 'прошлый год');
+      ? '<line class="ycr-needle" x1="' + r2(n0x) + '" y1="' + r2(n0y) + '" x2="' + r2(n1x) + '" y2="' + r2(n1y) + '"></line>' +
+        '<circle class="ycr-needle__dot" cx="' + r2(n1x) + '" cy="' + r2(n1y) + '" r="4.5"></circle>'
+      : '';
+
+    /* центр: ближайшее важное событие, иначе класс и год */
+    const next = stones.filter((p) => !p.done && daysTo(p.startAt) >= 0)
+      .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)))[0];
+    const cut = (x, n) => (x.length > n ? x.slice(0, n - 1) + '…' : x);
+    const hub = next
+      ? '<text class="ycr-hub__k" x="190" y="172" text-anchor="middle">Ближайшее</text>' +
+        '<text class="ycr-hub__t" x="190" y="192" text-anchor="middle">' + e(cut(next.title, 15)) + '</text>' +
+        '<text class="ycr-hub__s" x="190" y="210" text-anchor="middle">' + e(countdown(next.startAt)) + '</text>'
+      : '<text class="ycr-hub__t" x="190" y="186" text-anchor="middle">' + (activeChatId ? 'Команда' : (g + ' класс')) + '</text>' +
+        '<text class="ycr-hub__s" x="190" y="204" text-anchor="middle">' + yearLabel(st.yearStart) + '</text>';
 
     const svg =
-      '<svg class="rcy" viewBox="0 0 380 380" role="img" aria-label="Круг года: ' + g + ' класс">' +
-        '<circle class="rcy-base" cx="190" cy="190" r="184"></circle>' +
+      '<svg class="rcy ycr" viewBox="0 0 380 380" role="img" aria-label="Круг года: ' + g + ' класс">' +
         monthCells +
         trackArcs +
-        stoneDots +
-        taskDots +
         nowDot +
-        '<circle class="rcy-hub" cx="190" cy="190" r="60"></circle>' +
-        '<text class="rcy-hub__class" x="190" y="181" text-anchor="middle">' + (activeChatId ? 'Команда' : (g + ' класс')) + '</text>' +
-        '<text class="rcy-hub__year" x="190" y="196" text-anchor="middle">' + yearLabel(st.yearStart) + '</text>' +
-        '<text class="rcy-hub__sub" x="190" y="210" text-anchor="middle">' + hubSub + '</text>' +
+        '<circle class="ycr-hub" cx="190" cy="190" r="64"></circle>' +
+        hub +
+        stoneDots +
       '</svg>';
 
     /* список под кругом: марафоны полоской, дедлайны — своим номером и цветом */
@@ -14255,10 +14327,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         '<span class="rcy-row__meta">' +
           e(rangeLabel(new Date(p.startAt), new Date(p.endAt)) + ' · ' + meta) + '</span>' +
       '</button>';
-    }).concat(stones.map((ms, i) =>
+    }).concat(stones.map((ms) =>
       '<button class="rcy-row' + (ms.done ? ' is-done' : '') + '" ' +
         'onclick="SH.views.roadmap.openItem(\'' + ms.id + '\')">' +
-        '<i class="rcy-row__num" style="background:' + stoneBg(ms.color) + ';color:' + stoneFg(ms.color) + '">' + (i + 1) + '</i>' +
+        '<i class="ycr-row__dot" style="background:' + stoneBg(ms.color) + '"></i>' +
         '<span class="rcy-row__title">' + e(ms.title) + '</span>' +
         '<span class="rcy-row__meta">' + e(dayLabel(new Date(ms.startAt)) + ' · ' +
           (ms.done ? 'закрыто' : countdown(ms.startAt))) + '</span>' +
@@ -14267,7 +14339,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const body = rows
       ? '<div class="rcy-list">' + rows + '</div>'
       : '<div class="rcy-empty">' + icon('map', 18) +
-        '<span>На этот год пока пусто. Добавьте дедлайн или марафон — он сразу появится на круге.</span></div>';
+        '<span>На круге пока пусто. Добавьте марафон или важное событие — они появятся здесь.</span></div>';
 
     return '<div class="screen">' +
       teamBanner() +
@@ -14277,13 +14349,13 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       modeSwitch('circle', g) +
       '<div class="rcy-wrap">' + svg + '</div>' +
       body +
-      '<div class="rm-legend" style="justify-content:center;margin:-2px 0 12px">' +
-        '<span><i class="rcal-key rcal-key--track"></i>марафон</span>' +
-        '<span><i class="rcal-key rcal-key--date"></i>дедлайн</span>' +
-        '<span><i class="rcal-key rcal-key--task"></i>день с делами</span>' +
+      '<div class="ycal-legend">' +
+        '<span><i class="ycal-key ycal-key--arc"></i>марафон</span>' +
+        '<span><i class="ycal-key ycal-key--hi"></i>важное событие</span>' +
+        '<span><i class="ycal-key ycal-key--needle"></i>сегодня</span>' +
       '</div>' +
       '<button class="btn btn--brand btn--block rm-cta" onclick="SH.views.roadmap.addItem()">' +
-        icon('plus', 18) + '<span>Добавить дедлайн или марафон</span></button>' +
+        icon('plus', 18) + '<span>Добавить событие или марафон</span></button>' +
     '</div>';
   }
 
@@ -14293,61 +14365,21 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const t = today();
     const st = gradeState(gradeArg);
     const items = currentPlan();
-    const colors = arcColors();
 
-    /* отметки по дням: дедлайн (с реальным выбранным цветом), марафон, сегодня */
-    const marks = {};
-    const mark = (k) => marks[k] || (marks[k] = {});
-    items.forEach((p) => {
-      if (p.kind === 'milestone') {
-        const m = mark(keyOf(new Date(p.startAt)));
-        m.stone = true;
-        m.stoneBg = stoneBg(p.color);
-        m.stoneFg = stoneFg(p.color);
-        if (p.done) m.stoneDone = true;
-      } else if (p.kind === 'task') {
-        const m = mark(keyOf(new Date(p.startAt)));
-        m.task = true;
-        if (!m.taskColor) m.taskColor = stoneBg(p.color);
-      } else if (p.kind === 'track' && p.endAt) {
-        const end = midnight(new Date(p.endAt));
-        let d = midnight(new Date(p.startAt));
-        for (let i = 0; i <= 400 && d <= end; i++, d = shift(d, 1)) {
-          const m = mark(keyOf(d));
-          if (!m.color) m.color = colors[p.id] || trackColor(p.color);
-        }
-      }
-    });
-
+    /* месяцы друг под другом на всю ширину, крупно — как экран месяца */
     const cards = Array.from({ length: 12 }, (_, k) => {
       const m = (8 + k) % 12;
       const y = st.yearStart + (8 + k >= 12 ? 1 : 0);
-      const dim = new Date(y, m + 1, 0).getDate();
-      const lead = (new Date(y, m, 1).getDay() + 6) % 7;      // 0 = понедельник
       const isNowMonth = y === t.getFullYear() && m === t.getMonth();
-      let cells = '';
-      for (let i = 0; i < lead; i++) cells += '<span class="rcal__d is-blank"></span>';
-      for (let dd = 1; dd <= dim; dd++) {
-        const key = y + '-' + pad(m + 1) + '-' + pad(dd);
-        const mk = marks[key] || {};
-        const isToday = key === keyOf(t);
-        const cls = 'rcal__d' + (mk.stone ? ' is-date' : '') + (isToday ? ' is-today' : '') + (mk.stoneDone ? ' is-done' : '');
-        const inlineColor = mk.stone
-          ? ' style="--stone-bg:' + mk.stoneBg + ';--stone-fg:' + mk.stoneFg + '"'
-          : '';
-        // аудит, волна 3: на годовом виде дни — не кнопки (13×19 px пальцем не попасть);
-        // тап по месяцу открывает экран месяца, день выбирается там
-        cells += '<span class="' + cls + '"' + inlineColor + '>' + dd +
-          (mk.color ? '<i class="rcal__bar" style="background:' + mk.color + '"></i>' : '') +
-          (mk.task ? '<i class="rcal__task" style="background:' + (mk.taskColor || '#4da3ff') + '"></i>' : '') +
-        '</span>';
-      }
-      return '<section class="rcal__m rcal__m--' + seasonOf(m) + (isNowMonth ? ' is-now' : '') + '" ' +
-          'data-m="' + y + '-' + pad(m + 1) + '" role="button" tabindex="0" style="cursor:pointer" ' +
-          'aria-label="Открыть ' + MON_NOM[m] + '" onclick="SH.views.roadmap.openMonth(' + y + ', ' + m + ')">' +
-        '<div class="rcal__head">' + MON_NOM[m].toUpperCase() + '</div>' +
-        '<div class="rcal__wd">' + WD.map((w) => '<span>' + w[0] + '</span>').join('') + '</div>' +
-        '<div class="rcal__grid">' + cells + '</div>' +
+      const count = items.filter((p) => (p.kind === 'task' || p.kind === 'milestone') &&
+        new Date(p.startAt).getFullYear() === y && new Date(p.startAt).getMonth() === m).length;
+      return '<section class="rcal__m ycal-m' + (isNowMonth ? ' is-now' : '') + '" data-m="' + y + '-' + pad(m + 1) + '">' +
+        '<button class="ycal-m__head" onclick="SH.views.roadmap.openMonth(' + y + ', ' + m + ')">' +
+          '<b>' + MON_NOM[m] + (y !== t.getFullYear() ? ' <span>' + y + '</span>' : '') + '</b>' +
+          (count ? '<em>' + count + ' ' + plural(count, 'событие', 'события', 'событий') + '</em>' : '') +
+          icon('chevronRight', 16) +
+        '</button>' +
+        monthGrid(y, m, items, { tap: 'open', compact: true }) +
       '</section>';
     }).join('');
 
@@ -14357,17 +14389,78 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         iconButton('plus', 'Добавить в роадмап', 'SH.views.roadmap.addItem()')) +
       gradePicker(st.g, 'year', 'cal') +
       modeSwitch('calendar', st.g) +
-      '<div class="rcal">' + cards + '</div>' +
-      '<div class="rm-legend rcal__legend">' +
-        '<span><i class="rcal-key rcal-key--track"></i>марафон</span>' +
-        '<span><i class="rcal-key rcal-key--date"></i>дедлайн</span>' +
-        '<span><i class="rcal-key rcal-key--task"></i>дела</span>' +
-        '<span><i class="rcal-key rcal-key--today"></i>сегодня</span>' +
+      '<div class="rcal ycal">' + cards + '</div>' +
+      '<div class="ycal-legend">' +
+        '<span><i class="ycal-key ycal-key--band"></i>марафон</span>' +
+        '<span><i class="ycal-key ycal-key--hi"></i>важное</span>' +
+        '<span><i class="ycal-key ycal-key--dot"></i>событие</span>' +
+        '<span><i class="ycal-key ycal-key--today"></i>сегодня</span>' +
       '</div>' +
     '</div>';
   }
 
   /* ─────────────────────────── МИКРО: неделя и день ─────────────────────────── */
+
+
+  /* ─────────── общая сетка месяца: марафон — бледная лента за числами,
+     важное событие — яркий кружок поверх, остальные события — точки ─────────── */
+  function hexA(hex, a) {
+    const m = String(hex || '').match(/^#?([0-9a-f]{6})$/i);
+    if (!m) return 'rgba(77,163,255,' + a + ')';
+    const n = parseInt(m[1], 16);
+    return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function monthGrid(y, m, items, opts) {
+    const o = opts || {};
+    const tColors = arcColors();
+    const tk = keyOf(today());
+    const dim = new Date(y, m + 1, 0).getDate();
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    const first = new Date(y, m, 1), last = new Date(y, m, dim);
+    const tracks = items.filter((p) => p.kind === 'track' && p.endAt &&
+        midnight(new Date(p.startAt)) <= last && midnight(new Date(p.endAt)) >= first)
+      .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt))).slice(0, 2);
+    const evByDay = {};
+    items.forEach((p) => {
+      if (p.kind !== 'task' && p.kind !== 'milestone') return;
+      const d = new Date(p.startAt);
+      if (d.getFullYear() !== y || d.getMonth() !== m) return;
+      (evByDay[d.getDate()] = evByDay[d.getDate()] || []).push(p);
+    });
+    let cells = '';
+    for (let i = 0; i < lead; i++) cells += '<span class="mg-d is-blank"></span>';
+    for (let dd = 1; dd <= dim; dd++) {
+      const d = new Date(y, m, dd);
+      const k = keyOf(d);
+      const ev = evByDay[dd] || [];
+      const hi = ev.find((p) => importanceOf(p) === 'high' && !p.done) || ev.find((p) => importanceOf(p) === 'high');
+      const rest = ev.filter((p) => p !== hi).slice(0, 3);
+      const dow = (d.getDay() + 6) % 7;
+      let bands = '';
+      tracks.forEach((tr, lane) => {
+        const s0 = midnight(new Date(tr.startAt)), s1 = midnight(new Date(tr.endAt));
+        if (d < s0 || d > s1) return;
+        const col = tColors[tr.id] || trackColor(tr.color);
+        const cap = (keyOf(d) === keyOf(s0) || dow === 0 || dd === 1 ? ' is-s' : '') +
+                    (keyOf(d) === keyOf(s1) || dow === 6 || dd === dim ? ' is-e' : '');
+        bands += lane === 0
+          ? '<i class="mg-band' + cap + '" style="background:' + hexA(col, 0.2) + '"></i>'
+          : '<i class="mg-band2' + cap + '" style="background:' + col + '"></i>';
+      });
+      const tap = o.tap === 'open' ? 'SH.views.roadmap.openDay(\'' + k + '\')' : 'SH.views.roadmap.tapDay(\'' + k + '\')';
+      cells += '<button class="mg-d' + (k === tk ? ' is-today' : '') + (k === o.selectedKey ? ' is-sel' : '') +
+          (hi ? ' has-hi' + (hi.done ? ' is-done' : '') : '') + '" data-day="' + k + '" onclick="' + tap + '"' +
+          (hi ? ' style="--hi:' + stoneBg(hi.color) + '"' : '') + '>' +
+        bands +
+        '<span class="mg-num">' + dd + '</span>' +
+        '<span class="mg-dots">' + rest.map((p) => '<i style="background:' + stoneBg(p.color) + '"></i>').join('') + '</span>' +
+      '</button>';
+    }
+    return '<div class="mg' + (o.compact ? ' mg--compact' : '') + '">' +
+      (o.noWeekdays ? '' : '<div class="mg-wd">' + WD.map((w) => '<span>' + w + '</span>').join('') + '</div>') +
+      '<div class="mg-grid">' + cells + '</div>' +
+    '</div>';
+  }
 
   const WD_FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
 
@@ -14402,30 +14495,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           '<button class="rmw-head__today" onclick="SH.views.roadmap.goToday()">Сегодня</button>') +
       '</div>';
 
-    /* сетка месяца */
-    const dim = new Date(y, m + 1, 0).getDate();
-    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
-    let cells = '';
-    for (let i = 0; i < lead; i++) cells += '<span class="rmm-d is-blank"></span>';
-    for (let dd = 1; dd <= dim; dd++) {
-      const d = new Date(y, m, dd);
-      const info = dayItems(items, d);
-      const k = info.k;
-      const isToday = k === keyOf(today());
-      const dots = info.timed.slice(0, 3).map((p) => '<i style="background:' + stoneBg(p.color) + '"></i>').join('');
-      const tr = info.tracks[0];
-      const bar = tr ? '<b class="rmm-d__bar" style="background:' + (tColors[tr.id] || trackColor(tr.color)) + '"></b>' : '';
-      cells += '<button class="rmm-d' + (isToday ? ' is-today' : '') + (k === selectedKey ? ' is-sel' : '') +
-          (info.timed.length || info.tracks.length ? '' : ' is-free') + '" data-day="' + k + '" ' +
-          'onclick="SH.views.roadmap.tapDay(\'' + k + '\')">' +
-        '<span class="rmm-d__num">' + dd + '</span>' +
-        '<span class="rmm-d__marks">' + (dots || bar) + '</span>' +
-      '</button>';
-    }
-    const grid = '<div class="rm-strip rmm">' +
-      '<div class="rmm-wd">' + WD.map((w) => '<span>' + w + '</span>').join('') + '</div>' +
-      '<div class="rmm-grid">' + cells + '</div>' +
-    '</div>';
+    /* сетка месяца — та же, что в календаре года */
+    const grid = '<div class="rm-strip rmm">' + monthGrid(y, m, items, { selectedKey }) + '</div>';
 
     const info = dayItems(items, anchor);
     const isToday = sameDay(info.date, today());
@@ -14455,15 +14526,15 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       rows.push(card(tr, 'Марафон · день ' + idx + ' из ' + total,
         '<span class="rmw-ev__bar"><i style="width:' + Math.round(idx / total * 100) + '%"></i></span>', false));
     });
+    /* дело и дедлайн теперь одно «Событие»: время, заметка и «через N дней» для важных */
     info.timed.forEach((p) => {
       const t = timeLabel(p.startAt);
-      if (p.kind === 'milestone') {
-        const left = daysTo(p.startAt);
-        const soon = !p.done && left > 0 && left <= 3;
-        rows.push(card(p, (t && t !== '23:59' ? t + ' · ' : '') + 'дедлайн' + (soon ? ' · через ' + left + ' ' + plural(left, 'день', 'дня', 'дней') : ''), '', true));
-      } else {
-        rows.push(card(p, (t || 'весь день') + (p.note ? ' · ' + e(String(p.note).slice(0, 60)) : ''), '', true));
-      }
+      const left = daysTo(p.startAt);
+      const soon = !p.done && importanceOf(p) === 'high' && left > 0 && left <= 7;
+      const parts = [t && t !== '23:59' && t !== '00:00' ? t : 'весь день'];
+      if (soon) parts.push('через ' + left + ' ' + plural(left, 'день', 'дня', 'дней'));
+      if (p.note) parts.push(e(String(p.note).slice(0, 60)));
+      rows.push(card(p, parts.join(' · '), '', true));
     });
 
     const body = rows.length
@@ -14551,12 +14622,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const date = presetKey && /^\d{4}-\d{2}-\d{2}$/.test(presetKey) ? presetKey : keyOf(today());
     ui.sheet({
       title: activeChatId ? 'Добавить в роадмап команды' : 'Добавить в роадмап',
-      subtitle: 'Выберите формат записи: дедлайн, марафон или дело на день',
       body:
         '<div class="rm-pick">' +
-          option('milestone', 'flag', 'Дедлайн или событие', 'Точная дата: экзамен, подача заявки, защита проекта', date) +
-          option('track', 'refresh', 'Марафон', 'Несколько недель: подготовка, стажировка, буткемп', date) +
-          option('task', 'clock', 'Дело на день', 'Созвон, занятие или задача на конкретное время', date) +
+          option('task', 'calendar', 'Событие', 'Один день: хакатон, экзамен, подача заявки, созвон', date) +
+          option('track', 'refresh', 'Марафон', 'Период: курс, подготовка, стажировка', date) +
         '</div>'
     });
   }
@@ -14581,7 +14650,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       ui.field('rm-title', isTrack ? 'Название марафона' : 'Название',
         {
           value: item ? item.title : '',
-          placeholder: isTrack ? 'Например: подготовка к IELTS' : (kind === 'milestone' ? 'Что случится?' : 'Что нужно сделать?')
+          placeholder: isTrack ? 'Например: подготовка к IELTS' : 'Например: хакатон, экзамен, созвон'
         }) +
       '<div class="form-grid rm-datetime-grid ' + (isTrack ? 'rm-datetime-grid--equal' : 'rm-datetime-grid--dt') + '" style="margin-top:12px">' +
         '<div class="rm-dt-col">' + ui.field('rm-date', isTrack ? 'Начало' : 'Дата', { type: 'date', value: dateValue }) + '</div>' +
@@ -14635,7 +14704,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   function formItem(kind, dateKey, itemId) {
     const item = itemId ? store.planItem(itemId) : null;
     ui.sheet({
-      title: item ? 'Изменить запись' : (kind === 'track' ? 'Новый марафон' : (kind === 'milestone' ? 'Новый дедлайн' : 'Дело на день')),
+      title: kind === 'track' ? (item ? 'Марафон' : 'Новый марафон') : (item ? 'Событие' : 'Новое событие'),
       subtitle: kind === 'track' ? 'Полоса протянется через дни и месяцы' : (activeChatId ? 'Увидят все участники командного чата' : ''),
       body:
         itemForm(kind, item, dateKey) +
@@ -14670,26 +14739,6 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         '<button class="btn ' + (item.done ? 'btn--soft' : 'btn--brand') + ' btn--block mt-16" onclick="SH.views.roadmap.toggleDone(\'' + item.id + '\')">' +
           icon('check', 17) + (item.done ? 'Вернуть в план' : 'Сделано') + '</button>' +
         '<p class="caption" style="margin-top:10px;text-align:center">Изменить или удалить это событие может только ментор</p>'
-    });
-  }
-
-  function stoneSheet(item) {
-    const d = new Date(item.startAt);
-    const left = daysTo(item.startAt);
-    ui.sheet({
-      title: item.title,
-      subtitle: dayLabel(d) + ' · ' + timeLabel(item.startAt) + ' · ' + countdown(item.startAt),
-      body:
-        (item.note ? '<p class="body" style="margin:0 0 16px;line-height:1.6">' + e(item.note) + '</p>' : '') +
-        '<div class="rm-fact">' + icon('calendar', 16) + '<span>' +
-          (item.done ? 'Отмечено как выполненное' : (left < 0 ? 'Дедлайн прошёл' : 'До дедлайна ' + left + ' ' + plural(left, 'день', 'дня', 'дней'))) +
-        '</span></div>' +
-        '<button class="btn ' + (item.done ? 'btn--soft' : 'btn--brand') + ' btn--block mt-16" onclick="SH.views.roadmap.toggleDone(\'' + item.id + '\')">' +
-          icon('check', 17) + (item.done ? 'Вернуть в план' : 'Отметить готовым') + '</button>' +
-        '<div class="row mt-16" style="gap:10px">' +
-          '<button class="btn btn--soft grow" onclick="SH.views.roadmap.editItem(\'' + item.id + '\')">Изменить</button>' +
-          '<button class="btn btn--danger grow" onclick="SH.views.roadmap.removeItem(\'' + item.id + '\')">Удалить</button>' +
-        '</div>'
     });
   }
 
@@ -14967,8 +15016,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       if (!item) return;
       if (isMentorItem(item)) return mentorItemSheet(item);
       if (item.kind === 'track') trackSheet(item);
-      else if (item.kind === 'milestone') stoneSheet(item);
-      else formItem('task', null, id);
+      else formItem(item.kind === 'milestone' ? 'milestone' : 'task', null, id);
     },
 
     toggleTask(id) {
