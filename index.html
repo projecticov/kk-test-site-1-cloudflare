@@ -9480,6 +9480,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 /* v1.58: звезда у важного события в списке дня */
 .rmw-ev__star { font-style: normal; font-size: 13px; margin-right: 5px; }
 
+/* v1.58.1: экран месяца роадмапа появляется только прозрачностью, без сдвига:
+   на iOS сдвиг (transform) у прокручиваемого экрана оставлял низ недорисованным */
+.screen.rmw.screen--enter { animation: rm-fade-in .2s ease-out !important; transform: none !important; }
+@keyframes rm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
 </style>
 </head>
 <body>
@@ -14862,13 +14867,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     if (window.scrollY !== y) window.scrollTo(0, y);
     /* iOS Safari: после замены содержимого внутри прокручиваемого экрана новая часть
        иногда не дорисовывается (список обрезан ровной линией) — заставляем перерисовать */
-    void screen.offsetHeight;
-    requestAnimationFrame(() => {
-      const top = screen.scrollTop;
-      screen.style.transform = 'translateZ(0)';
-      screen.scrollTop = top + 1;
-      requestAnimationFrame(() => { screen.scrollTop = top; screen.style.transform = ''; });
-    });
+    repaintScreen(screen);
     if (dir) {
       const days = screen.querySelector('.rm-days');
       if (days) {
@@ -14878,6 +14877,40 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       }
     }
   }
+  /* iOS Safari иногда не дорисовывает низ экрана (список обрезан ровной линией) —
+     заставляем перерисовать: слой + сдвиг прокрутки на 1px туда и обратно */
+  function repaintScreen(screen) {
+    if (!screen) return;
+    void screen.offsetHeight;
+    requestAnimationFrame(() => {
+      const top = screen.scrollTop;
+      const wy = window.scrollY;
+      screen.style.transform = 'translateZ(0)';
+      screen.scrollTop = top + 1;
+      window.scrollTo(0, wy + 1);
+      requestAnimationFrame(() => {
+        screen.scrollTop = top;
+        window.scrollTo(0, wy);
+        screen.style.transform = '';
+      });
+    });
+  }
+  /* после появления экрана месяца — тоже перерисовать */
+  document.addEventListener('animationend', (ev) => {
+    const t = ev.target;
+    if (t && t.classList && t.classList.contains('rmw') && t.classList.contains('screen')) repaintScreen(t);
+  });
+  /* и по таймеру, если анимации нет или она не дошла до конца: как только экран месяца
+     появился в DOM — перерисовываем через 60 и 320 мс */
+  if (window.MutationObserver) {
+    new MutationObserver((list) => {
+      for (const m of list) for (const n of m.addedNodes) {
+        const sc = n.nodeType === 1 && (n.matches('.screen.rmw') ? n : n.querySelector && n.querySelector('.screen.rmw'));
+        if (sc) { setTimeout(() => repaintScreen(sc), 60); setTimeout(() => repaintScreen(sc), 320); return; }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
   /* тот же день в соседнем месяце (31 января → 28 февраля) */
   function addMonths(d, n) {
     const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
