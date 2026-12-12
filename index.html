@@ -9472,6 +9472,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .mg--mini .mg-d { height: 14px; min-width: 0; }
 .mg--mini .mg-num { width: 13px; height: 13px; font-size: 8.5px; letter-spacing: -.02em; }
 .mg--mini .mg-band { top: 0; height: 14px; }
+/* v1.57.2: сегодня — всегда чёрный, даже если на сегодня есть сделанное важное событие */
+.mg--mini .mg-d.is-today .mg-num, .mg--mini .mg-d.is-today.has-hi.is-done .mg-num { background: #14161f !important; color: #fff; opacity: 1 !important; }
+.mg-d.is-today.has-hi.is-done .mg-num { opacity: 1; }
+.ycal-key--multi { width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(#ec6aa4 0 25%, #8b5cf6 0 50%, #4da3ff 0 75%, #2fbf71 0); }
+.ycal-legend__hint { flex-basis: 100%; text-align: center; font-size: 11.5px; color: #a5a9b6; }
 
 </style>
 </head>
@@ -14431,9 +14436,9 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       '<div class="rcal ycal ycal--grid">' + cards + '</div>' +
       '<div class="ycal-legend">' +
         '<span><i class="ycal-key ycal-key--band"></i>марафон</span>' +
-        '<span><i class="ycal-key ycal-key--hi"></i>важное</span>' +
-        '<span><i class="ycal-key ycal-key--dot"></i>событие</span>' +
+        '<span><i class="ycal-key ycal-key--multi"></i>важное событие</span>' +
         '<span><i class="ycal-key ycal-key--now"></i>сегодня</span>' +
+        '<span class="ycal-legend__hint">Обычные события — внутри месяца</span>' +
       '</div>' +
     '</div>';
   }
@@ -14493,7 +14498,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           (hi ? ' style="--hi:' + stoneBg(hi.color) + '"' : '') + '>' +
         bands +
         '<span class="mg-num">' + dd + '</span>' +
-        (o.mini ? (rest.length ? '<i class="mg-dot1" style="background:' + stoneBg(rest[0].color) + '"></i>' : '')
+        (o.mini ? ''
           : '<span class="mg-dots">' + rest.map((p) => '<i style="background:' + stoneBg(p.color) + '"></i>').join('') + '</span>') +
       '</' + tag + '>';
     }
