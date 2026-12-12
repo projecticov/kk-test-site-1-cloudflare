@@ -9477,6 +9477,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .mg-d.is-today.has-hi.is-done .mg-num { opacity: 1; }
 .ycal-key--multi { width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(#ec6aa4 0 25%, #8b5cf6 0 50%, #4da3ff 0 75%, #2fbf71 0); }
 .ycal-legend__hint { flex-basis: 100%; text-align: center; font-size: 11.5px; color: #a5a9b6; }
+/* v1.58: звезда у важного события в списке дня */
+.rmw-ev__star { font-style: normal; font-size: 13px; margin-right: 5px; }
 
 </style>
 </head>
@@ -14398,7 +14400,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       body +
       '<div class="ycal-legend">' +
         '<span><i class="ycal-key ycal-key--arc"></i>марафон</span>' +
-        '<span><i class="ycal-key ycal-key--hi"></i>важное событие</span>' +
+        '<span><i class="ycal-key ycal-key--multi"></i>⭐ важное</span>' +
         '<span><i class="ycal-key ycal-key--needle"></i>сегодня</span>' +
       '</div>' +
       '<button class="btn btn--brand btn--block rm-cta" onclick="SH.views.roadmap.addItem()">' +
@@ -14436,9 +14438,9 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       '<div class="rcal ycal ycal--grid">' + cards + '</div>' +
       '<div class="ycal-legend">' +
         '<span><i class="ycal-key ycal-key--band"></i>марафон</span>' +
-        '<span><i class="ycal-key ycal-key--multi"></i>важное событие</span>' +
+        '<span><i class="ycal-key ycal-key--multi"></i>⭐ важное</span>' +
         '<span><i class="ycal-key ycal-key--now"></i>сегодня</span>' +
-        '<span class="ycal-legend__hint">Обычные события — внутри месяца</span>' +
+        '<span class="ycal-legend__hint">Остальные события — внутри месяца</span>' +
       '</div>' +
     '</div>';
   }
@@ -14554,7 +14556,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       const imp = importanceOf(p);
       return '<div class="rmw-ev' + (p.done ? ' is-done' : '') + '" style="--ev:' + col + '">' +
         '<button class="rmw-ev__main" onclick="SH.views.roadmap.openItem(\'' + p.id + '\')">' +
-          '<span class="rmw-ev__title">' + (imp === 'high' ? '<em class="rmw-ev__imp">важно</em>' : '') + e(p.title) + '</span>' +
+          '<span class="rmw-ev__title">' + (imp === 'high' ? '<em class="rmw-ev__star" title="Важное">⭐</em>' : '') + e(p.title) + '</span>' +
           '<span class="rmw-ev__sub">' + sub + (p.notify ? ' <span class="rmw-ev__bell" title="Напоминание включено">' + icon('bell', 12) + '</span>' : '') + '</span>' +
           (extra || '') +
         '</button>' +
@@ -14711,18 +14713,15 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         style: 'margin-top:12px'
       }) +
       (function () {
-        const imp = item ? importanceOf(item) : (kind === 'milestone' ? 'high' : 'middle');
+        /* v1.58: вместо трёх уровней — один переключатель «Важное» (high / middle) */
+        const isHi = item ? importanceOf(item) === 'high' : kind === 'milestone';
         const on = item ? !!item.notify : true;
         const lead = kind === 'task' ? 'за час' : 'за сутки';
-        return '<div class="rm-imp" style="margin-top:14px">' +
-            '<span class="field-label">Важность</span>' +
-            '<div class="rm-seg" role="radiogroup">' +
-              [['low', 'Низкая'], ['middle', 'Средняя'], ['high', 'Высокая']].map(([v, l]) =>
-                '<button type="button" class="rm-seg__b' + (imp === v ? ' is-on' : '') + '" data-imp="' + v + '" ' +
-                  'onclick="SH.views.roadmap.pickImp(this)">' + l + '</button>').join('') +
-            '</div>' +
-            '<span class="rm-imp__hint">Высокая — точка появится на круге года</span>' +
-          '</div>' +
+        return (isTrack ? '' :
+          '<label class="rm-notify" style="margin-top:14px">' +
+            '<span class="rm-notify__t"><b>⭐ Важное</b><span>Будет видно на круге и в календаре года</span></span>' +
+            '<input type="checkbox" id="rm-important"' + (isHi ? ' checked' : '') + '><i class="rm-switch-ui"></i>' +
+          '</label>') +
           '<label class="rm-notify">' +
             '<span class="rm-notify__t"><b>Напомнить</b><span>Пуш ' + lead + ' до начала</span></span>' +
             '<input type="checkbox" id="rm-notify"' + (on ? ' checked' : '') + '><i class="rm-switch-ui"></i>' +
@@ -15010,8 +15009,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       end.setHours(23, 59, 0, 0);
       const colorEl = document.querySelector('.rm-color.is-sel');
       const color = colorEl ? colorEl.getAttribute('data-color') : 'lavender';
-      const impEl = document.querySelector('.rm-seg__b.is-on');
-      const importance = impEl ? impEl.getAttribute('data-imp') : 'middle';
+      const impEl = document.getElementById('rm-important');
+      const importance = impEl ? (impEl.checked ? 'high' : 'middle') : ((id && (currentPlan().find((x) => x.id === id) || {}).importance) || 'middle');
       const notifyEl = document.getElementById('rm-notify');
       const notify = !!(notifyEl && notifyEl.checked);
 
@@ -18356,7 +18355,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
                   '<b>' + e(fmtMentorDay(b.date)) + ', ' + e(b.time) + '</b> · ' + e(b.topic || 'Созвон с ментором') +
                   (b.link ? ' · <a href="' + e(b.link) + '" target="_blank" rel="noopener" style="font-weight:800;text-decoration:underline">Войти</a>' : '') +
                 '</span>' +
-                '<span class="kk-tag kk-tag--' + e(b.importance || 'middle') + '">' + e(b.importance === 'high' ? 'High' : b.importance === 'low' ? 'Low' : 'Middle') + '</span>' +
+                (b.importance === 'high' ? '<span class="kk-tag kk-tag--high">⭐ Важное</span>' : '') +
                 '<button class="btn btn--soft btn--xs" onclick="SH.views.profile.cancelMentorCallBooking(\'' + e(b.id) + '\')">Отменить</button>' +
               '</div>'
             ).join('') +
@@ -19731,9 +19730,9 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
             '<input class="inp" id="mc-book-topic" placeholder="Например: Разбор пробного IELTS / Выбор вузов">' +
           '</label>' +
           '<div style="margin-top:12px">' +
-            '<div class="fl" style="margin-bottom:6px">ВАЖНОСТЬ ВОПРОСА</div>' +
+            '<div class="fl" style="margin-bottom:6px">ВАЖНОСТЬ</div>' +
             '<div style="display:flex;gap:8px">' +
-              [['high', 'High · срочно', '#FFD3CC'], ['middle', 'Middle · планово', '#FFF0B8'], ['low', 'Low · вопрос', '#D6E6FF']].map(([k, lbl, bg]) =>
+              [['middle', 'Обычный созвон', '#EDEEF1'], ['high', '⭐ Важный, срочно', '#FFD3CC']].map(([k, lbl, bg]) =>
                 '<button type="button" class="mc-imp-btn" data-imp="' + k + '" onclick="SH.views.profile.pickCallImp(\'' + k + '\')" ' +
                   'style="flex:1;padding:10px 8px;border-radius:14px;border:2px solid ' + (k === 'middle' ? '#14161F' : 'transparent') + ';background:' + bg + ';color:#14161F;font-weight:800;font-size:12px;cursor:pointer">' +
                   lbl +
@@ -22496,9 +22495,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   }
 
   function impPickRow(scope, current) {
+    /* v1.58: вместо High/Middle/Low — «Обычное» или «⭐ Важное» (видно на круге года ученика) */
+    if (current !== 'high') current = 'middle';
     return '<div class="kk-k" style="margin:14px 0 8px">ВАЖНОСТЬ</div>' +
       '<div style="display:flex;gap:8px">' +
-      [['high', 'High'], ['middle', 'Middle'], ['low', 'Low']].map(([v, label]) =>
+      [['middle', 'Обычное'], ['high', '⭐ Важное']].map(([v, label]) =>
         '<button type="button" class="kk-btn' + (v === current ? '' : ' kk-btn--f') + '" data-imp="' + v + '" ' +
         'style="flex:1;padding:9px 6px;font-size:13px;font-weight:600" ' +
         'onclick="SH.views.org.pickImp(\'' + scope + '\',\'' + v + '\',this)">' + label + '</button>').join('') +
@@ -22715,9 +22716,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     return '<span class="kk-tag kk-tag--' + s.cls + '">' + s.label + '</span>';
   }
   function impTag(imp) {
-    const k = ['high', 'middle', 'low'].includes(imp) ? imp : 'middle';
-    const label = k === 'high' ? 'High' : k === 'low' ? 'Low' : 'Middle';
-    return '<span class="kk-tag kk-tag--' + k + '">' + label + '</span>';
+    /* v1.58: показываем только «⭐ Важное»; обычное — без метки */
+    return imp === 'high' ? '<span class="kk-tag kk-tag--high">⭐ Важное</span>' : '';
   }
   function fmtGrade(g, suffix) {
     const raw = String(g == null ? '' : g).trim();
@@ -23824,9 +23824,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">' +
             '<span class="kk-k" style="margin:0">Календарь года · клик по дню добавляет дату</span>' +
             '<span style="display:flex;gap:10px;font-size:11px;font-weight:700">' +
-              '<span><i class="kk-dot" style="background:#FF8F80;margin-right:4px"></i>High</span>' +
-              '<span><i class="kk-dot" style="background:#FFE58F;margin-right:4px"></i>Middle</span>' +
-              '<span><i class="kk-dot" style="background:#BFD7FF;margin-right:4px"></i>Low</span>' +
+              '<span><i class="kk-dot" style="background:#FF8F80;margin-right:4px"></i>⭐ Важное</span>' +
+              '<span><i class="kk-dot" style="background:#FFE58F;margin-right:4px"></i>Обычное</span>' +
             '</span>' +
           '</div>' +
           '<div class="kk-year-grid">' + months12.join('') + '</div>' +
@@ -23843,7 +23842,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
         (tableRows.length
           ? '<div class="kk-sx"><table class="kk-tbl"><thead><tr>' +
-              '<th>Событие</th><th>Тип</th><th>Когда</th><th>Важность</th><th>Уведомл.</th><th>Статус</th><th></th>' +
+              '<th>Событие</th><th>Тип</th><th>Когда</th><th>Важное</th><th>Уведомл.</th><th>Статус</th><th></th>' +
             '</tr></thead><tbody>' +
             tableRows.map((s) => {
               const isCourse = s.kind === 'course' || (s.endDate && s.endDate > s.date);
@@ -23851,7 +23850,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
               const typeLbl = isCourse ? 'Курс / марафон' : (isCall ? 'Созвон' : 'Дата');
               const dotCol = isCourse
                 ? (s.color || '#FF9F43')
-                : (s.importance === 'high' ? '#FF8F80' : (s.importance === 'low' ? '#BFD7FF' : '#FFE58F'));
+                : (s.importance === 'high' ? '#FF8F80' : '#FFE58F');
               const whenStr = isCourse
                 ? rangeNum(s.date, s.endDate)
                 : (ui.dateNum(parseDay(s.date)) + (s.slotTime ? ' · ' + s.slotTime : ''));
@@ -24110,7 +24109,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   function tplDotColor(it, idx) {
     if (it.kind === 'course') return it.color || COURSE_COLORS[idx % COURSE_COLORS.length];
     if (it.kind === 'call') return '#FFE58F';
-    return it.importance === 'high' ? '#FF8F80' : it.importance === 'low' ? '#BFD7FF' : '#FFE58F';
+    return it.importance === 'high' ? '#FF8F80' : '#FFE58F';
   }
 
   function tplKindTag(it) {
@@ -24486,7 +24485,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           '<span class="kk-mu">впереди</span>' +
         '</div>' +
         '<div class="kk-card kk-card--blush" style="flex:1 1 200px">' +
-          '<div class="kk-k">Важность High</div>' +
+          '<div class="kk-k">⭐ Важные</div>' +
           '<b class="hf" style="font-size:40px;line-height:44px;display:block">' + highCount + '</b>' +
           '<span class="kk-mu">выбирает ученик при брони</span>' +
         '</div>' +
@@ -25303,9 +25302,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           '</div>' +
           '<div class="row" style="gap:10px;margin-top:10px">' +
             '<label class="fl" style="flex:1">ВАЖНОСТЬ<select class="inp" id="s-imp">' +
-              '<option value="high">High (на круг года)</option>' +
-              '<option value="middle" selected>Middle</option>' +
-              '<option value="low">Low</option>' +
+              '<option value="middle" selected>Обычное</option>' +
+              '<option value="high">⭐ Важное (на круг года)</option>' +
             '</select></label>' +
             '<label class="fl" style="flex:1">УВЕДОМИТЬ<select class="inp" id="s-notify">' +
               '<option value="1"' + (notifyOnChange ? ' selected' : '') + '>Push ученику</option>' +
@@ -25359,9 +25357,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
               '<option value="#FF7AA8">Розовый (#FF7AA8)</option>' +
             '</select></label>' +
             '<label class="fl" style="flex:1">ВАЖНОСТЬ<select class="inp" id="cr-imp">' +
-              '<option value="middle" selected>Middle</option>' +
-              '<option value="high">High</option>' +
-              '<option value="low">Low</option>' +
+              '<option value="middle" selected>Обычное</option>' +
+              '<option value="high">⭐ Важное</option>' +
             '</select></label>' +
           '</div>' +
           '<label class="fl" style="margin-top:10px">ЗАМЕТКА<input class="inp" id="cr-note" placeholder="Расписание занятий или цель марафона"></label>' +
@@ -25410,9 +25407,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           '</div>' +
           '<div class="row" style="gap:10px;margin-top:10px">' +
             '<label class="fl" style="flex:1">ВАЖНОСТЬ<select class="inp" id="es-imp">' +
-              '<option value="high"' + (s.importance === 'high' ? ' selected' : '') + '>High</option>' +
-              '<option value="middle"' + ((!s.importance || s.importance === 'middle') ? ' selected' : '') + '>Middle</option>' +
-              '<option value="low"' + (s.importance === 'low' ? ' selected' : '') + '>Low</option>' +
+              '<option value="middle"' + (s.importance !== 'high' ? ' selected' : '') + '>Обычное</option>' +
+              '<option value="high"' + (s.importance === 'high' ? ' selected' : '') + '>⭐ Важное (на круг года)</option>' +
             '</select></label>' +
             (isCourse
               ? '<label class="fl" style="flex:1">ЦВЕТ<select class="inp" id="es-color">' +
@@ -25729,8 +25725,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       }
       fields +=
         '<label class="fl" style="margin-top:10px">Важность<select class="inp" id="ti-imp">' +
-          [['high', 'Высокая'], ['middle', 'Средняя'], ['low', 'Низкая']].map(([v, l]) =>
-            '<option value="' + v + '"' + ((it.importance || 'high') === v ? ' selected' : '') + '>' + l + '</option>').join('') +
+          [['middle', 'Обычное'], ['high', '⭐ Важное (на круг года)']].map(([v, l]) =>
+            '<option value="' + v + '"' + (((it.importance || 'high') === 'high' ? 'high' : 'middle') === v ? ' selected' : '') + '>' + l + '</option>').join('') +
         '</select></label>' +
         '<label class="fl" style="margin-top:10px">Заметка<input class="inp" id="ti-note" value="' + e(it.note || '') + '" placeholder="10 кл · 1 окт – 10 дек"></label>';
       ui.sheet({
