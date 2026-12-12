@@ -14497,10 +14497,20 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const first = new Date(y, m, 1), last = new Date(y, m, dim);
     const tracks = items.filter((p) => p.kind === 'track' && p.endAt &&
         midnight(new Date(p.startAt)) <= last && midnight(new Date(p.endAt)) >= first)
-      .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt))).slice(0, 3);
-    /* v1.59.1: все марафоны — ленты за числами; у каждого своя полоса на весь месяц,
-       вместе они делят высоту ленты (1 — целиком, 2 — пополам, 3 — по трети) */
-    const lanes = tracks.length;
+      .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
+    /* v1.59.2: все марафоны — ленты за числами. Полосы раздаём «жадно»: марафоны, которые
+       не пересекаются по датам, идут в одной полосе. Полос — сколько марафонов идут
+       одновременно (до 4); вместе они делят высоту ленты. */
+    const laneEnd = [];
+    const laneOf = new Map();
+    tracks.forEach((tr) => {
+      const s0 = midnight(new Date(tr.startAt)).getTime();
+      const s1 = midnight(new Date(tr.endAt)).getTime();
+      let L = laneEnd.findIndex((end) => end < s0);
+      if (L < 0) { L = laneEnd.length; laneEnd.push(s1); } else laneEnd[L] = s1;
+      laneOf.set(tr, L);
+    });
+    const lanes = Math.max(1, Math.min(4, laneEnd.length));
     const evByDay = {};
     items.forEach((p) => {
       if (p.kind !== 'task' && p.kind !== 'milestone') return;
@@ -14519,7 +14529,9 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       const rest = ev.filter((p) => p !== hi).slice(0, 3);
       const dow = (d.getDay() + 6) % 7;
       let bands = '';
-      tracks.forEach((tr, lane) => {
+      tracks.forEach((tr) => {
+        const lane = laneOf.get(tr);
+        if (lane >= 4) return;
         const s0 = midnight(new Date(tr.startAt)), s1 = midnight(new Date(tr.endAt));
         if (d < s0 || d > s1) return;
         const col = tColors[tr.id] || trackColor(tr.color);
