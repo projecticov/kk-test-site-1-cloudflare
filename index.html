@@ -21627,7 +21627,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         opts = opts || {};
         ui.sheet({
           title: 'Telegram-каналы',
-          subtitle: 'Раз в час ИИ читает новые посты и сайты организаторов: мусор отсеивает, переводит на русский, заполняет шаблон, сохраняет картинку.',
+          subtitle: 'Каждые 10 минут ИИ читает новые посты и сайты организаторов, а в фоне догружает историю каналов за полгода: мусор и прошедшее отсеивает, переводит на русский, заполняет шаблон, сохраняет картинку.',
           body:
             (note ? '<div class="small" style="margin-bottom:10px">' + e(note) + '</div>' : '') +
             '<div class="item" style="padding:10px 12px;align-items:center;margin-bottom:12px">' +
@@ -21644,7 +21644,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
               const meta = [
                 s.lastChecked ? 'проверен ' + ui.shortDate(s.lastChecked) : 'ещё не проверялся',
                 'черновиков ' + (s.found || 0),
-                (st.skip ? 'отсеяно ' + st.skip : '')
+                (st.skip ? 'отсеяно ' + st.skip : ''),
+                s.bfDone ? 'история загружена' : (s.bfOldest ? 'история: дошли до ' + ui.shortDate(s.bfOldest) : 'история: в очереди')
               ].filter(Boolean).join(' · ');
               return '<div class="item" style="padding:10px 12px;align-items:center">' +
                 '<div class="grow" style="min-width:0">' +
@@ -21729,6 +21730,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       SH.api.adminTgRun().then((r) => {
         const note = 'Проверено: ' + ((r.checked || []).join(', ') || '—') + '. В ленту: ' + (r.published || 0) + ', в черновики: ' + (r.drafts || 0) +
           ', отсеяно: ' + (r.skipped || 0) + ', дублей: ' + (r.dups || 0) +
+          ((r.history || []).length ? '. История: ' + r.history.join(', ') : '') +
           ((r.errors || []).length ? '. Ошибки: ' + r.errors.join('; ') : '');
         return SH.api.adminFeedEvents().then((x) => {
           cache.feedEvents = (x && x.events) || []; cache.loaded.feedEvents = true; refreshAfterFeedChange();

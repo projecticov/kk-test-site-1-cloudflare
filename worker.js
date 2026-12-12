@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 22:43 · 9d8d2e41
+   Сборка: 2026-12-12 23:06 · 94993cfd
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 22:43 · 9d8d2e41';
+const BUILD = '2026-12-12 23:06 · 94993cfd';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -500,6 +500,9 @@ const COLUMNS = [
   ['organizations', 'note', 'text'], ['organizations', 'status', "text default 'active'"],
   ['feed_events', 'organizer', 'text'], ['feed_events', 'priority', 'integer default 0'],
   ['feed_events', 'source_url', 'text'], ['feed_events', 'source_channel', 'text'],
+  /* v1.62: догрузка истории канала назад (t.me/s/<канал>?before=<id>) */
+  ['tg_sources', 'bf_before', 'integer'], ['tg_sources', 'bf_done', 'integer default 0'],
+  ['tg_sources', 'bf_checked', 'text'], ['tg_sources', 'bf_oldest', 'text'],
   ['feed_events', 'views', 'integer default 0'], ['feed_events', 'applicants', 'integer default 0'],
   ['users', 'org_role', 'text'],
   ['org_students', 'template_id', 'text'],
@@ -1148,6 +1151,78 @@ async function tgImport(env, opts) {
     await env.DB.prepare('update tg_sources set last_checked=?, last_error=?, last_post_id=?, found=coalesce(found,0)+?, title=coalesce(?, title) where username=?')
       .bind(nowISO(), '', lastId, found, page.title || null, u).run();
     summary.checked.push(u + ': ' + todo.length + (firstLeft ? '+' : ''));
+  }
+  return summary;
+}
+
+/* v1.62: догрузка истории — листаем канал назад страницами по ~20 постов, пока не дойдём
+   до постов старше o.days дней. Разобранные посты помечены в tg_seen, поэтому страницу,
+   которую не успели разобрать целиком, просто дочитаем в следующий раз. */
+async function tgBackfill(env, opts) {
+  const o = opts || {};
+  let aiLeft = o.ai || 9;
+  const par = o.parallel || 3;
+  const autopublish = (await tgSetting(env, 'tg_autopublish', '1')) === '1';
+  const today = new Date().toISOString().slice(0, 10);
+  const cutoff = Date.now() - (o.days || 180) * 86400000;
+  const summary = { pages: [], drafts: 0, published: 0, skipped: 0, dups: 0, errors: [] };
+  const src = await env.DB.prepare("select * from tg_sources where enabled=1 and coalesce(bf_done,0)=0 order by coalesce(bf_checked,'') asc limit ?")
+    .bind(o.sources || 2).all();
+  for (const s of (src.results || [])) {
+    if (aiLeft <= 0) break;
+    const u = s.username;
+    let page;
+    try {
+      const res = await fetch('https://t.me/s/' + u + (s.bf_before ? '?before=' + s.bf_before : ''), { headers: { 'user-agent': TG_UA }, signal: tgTimeout(12000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      page = tgParse(await res.text(), u);
+    } catch (e) {
+      await env.DB.prepare('update tg_sources set bf_checked=? where username=?').bind(nowISO(), u).run();
+      summary.errors.push(u + ' (история): ' + String(e.message || e));
+      continue;
+    }
+    const posts = page.posts.filter((p) => !s.bf_before || p.id < s.bf_before);
+    if (!posts.length) {
+      await env.DB.prepare('update tg_sources set bf_done=1, bf_checked=? where username=?').bind(nowISO(), u).run();
+      summary.pages.push(u + ': конец');
+      continue;
+    }
+    const mark = (id, verdict, reason, ids) => env.DB.prepare('insert or replace into tg_seen (source, post_id, verdict, event_id, reason, created_at) values (?,?,?,?,?,?)')
+      .bind(u, id, verdict, (ids || []).join(','), String(reason || '').slice(0, 300), nowISO()).run();
+    const todo = [];
+    let pending = false;
+    for (const post of posts) {
+      if (post.date && Date.parse(post.date) < cutoff) continue;
+      const seen = await env.DB.prepare('select 1 from tg_seen where source=? and post_id=?').bind(u, post.id).first();
+      if (seen) continue;
+      if (post.text.length < 80) { await mark(post.id, 'skip', 'короткий пост'); summary.skipped++; continue; }
+      if (todo.length >= aiLeft) { pending = true; continue; }
+      todo.push(post);
+    }
+    aiLeft -= todo.length;
+    let found = 0;
+    for (let i = 0; i < todo.length; i += par) {
+      const chunk = todo.slice(i, i + par);
+      const res = await Promise.all(chunk.map((post) => tgHandlePost(env, u, post, today, autopublish)
+        .catch((e) => ({ aiError: String(e.message || e).slice(0, 100) }))));
+      for (let k = 0; k < chunk.length; k++) {
+        const r = res[k]; const post = chunk[k];
+        if (r.aiError) { pending = true; summary.errors.push(u + '/' + post.id + ': ИИ ' + r.aiError); continue; }
+        await mark(post.id, r.verdict, r.reason, r.ids);
+        summary.drafts += r.drafts; summary.published += r.published; summary.dups += r.dups;
+        if (r.verdict === 'skip' || r.verdict === 'error') summary.skipped++;
+        found += r.drafts + r.published;
+      }
+    }
+    const oldest = posts.reduce((a, p) => (p.id < a.id ? p : a), posts[0]);
+    const reached = posts.some((p) => p.date && Date.parse(p.date) < cutoff) || oldest.id <= 1;
+    if (pending) {
+      await env.DB.prepare('update tg_sources set bf_checked=?, found=coalesce(found,0)+? where username=?').bind(nowISO(), found, u).run();
+    } else {
+      await env.DB.prepare('update tg_sources set bf_before=?, bf_done=?, bf_oldest=?, bf_checked=?, found=coalesce(found,0)+? where username=?')
+        .bind(oldest.id, reached ? 1 : 0, oldest.date || '', nowISO(), found, u).run();
+    }
+    summary.pages.push(u + ': ' + todo.length + (pending ? '+' : '') + (reached && !pending ? ' (история загружена)' : ''));
   }
   return summary;
 }
@@ -2823,7 +2898,8 @@ async function api(request, env, url, origin, ctx) {
       source: r.source, postId: r.post_id, verdict: r.verdict, reason: r.reason || '', at: r.created_at
     })), sources: (rows.results || []).map((r) => ({
       username: r.username, title: r.title || '', enabled: !!r.enabled, lastPostId: r.last_post_id || 0,
-      lastChecked: r.last_checked || '', lastError: r.last_error || '', found: r.found || 0, stats: by[r.username] || {}
+      lastChecked: r.last_checked || '', lastError: r.last_error || '', found: r.found || 0, stats: by[r.username] || {},
+      bfDone: !!r.bf_done, bfOldest: r.bf_oldest || ''
     })) }, 200, origin);
   }
   if (path === '/admin/tg-sources' && method === 'POST') {
@@ -2868,7 +2944,11 @@ async function api(request, env, url, origin, ctx) {
   }
   if (path === '/admin/tg-import/run' && method === 'POST') {
     const g = notAdmin(); if (g) return g;
-    const out = await tgImport(env, { sources: Math.min(5, Number(body.sources) || 4), ai: 9, parallel: 3 });
+    const out = await tgImport(env, { sources: Math.min(5, Number(body.sources) || 4), ai: 3, parallel: 3 });
+    const bf = await tgBackfill(env, { sources: 2, ai: 6, parallel: 3 });
+    ['drafts', 'published', 'skipped', 'dups'].forEach((k) => { out[k] = (out[k] || 0) + (bf[k] || 0); });
+    out.errors = (out.errors || []).concat(bf.errors || []);
+    out.history = bf.pages;
     await audit(env, me.id, 'admin.tg.run', '', JSON.stringify(out).slice(0, 200));
     return json(Object.assign({ ok: true }, out), 200, origin);
   }
@@ -7345,7 +7425,8 @@ export default {
     else {
       ctx.waitUntil(ensureReady(env).then(() => planReminders(env)).catch(() => {}));
       /* v1.60: каждые 10 минут — 2 Telegram-канала (полный круг ≈ час) */
-      ctx.waitUntil(ensureReady(env).then(() => tgImport(env, { sources: 2, ai: 6, parallel: 3 })).catch(() => {}));
+      ctx.waitUntil(ensureReady(env).then(() => tgImport(env, { sources: 2, ai: 6, parallel: 3 }))
+        .then(() => tgBackfill(env, { sources: 2, ai: 9, parallel: 3 })).catch(() => {}));
     }
   },
 
