@@ -9513,6 +9513,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .mg--mini .mg-band.is-s { border-top-left-radius: 7px; border-bottom-left-radius: 7px; }
 .mg--mini .mg-band.is-e { border-top-right-radius: 7px; border-bottom-right-radius: 7px; }
 
+/* v1.66: стикеры-картинки */
+.tg-sticker-pick--img{width:72px;height:72px;border-radius:14px;background:transparent;border:0;display:grid;place-items:center;cursor:pointer;padding:2px}
+.tg-sticker-pick--img:hover{background:#f2f6ff}
+.tg-stk-media{object-fit:contain;display:block;pointer-events:none}
+
 </style>
 </head>
 <body>
@@ -10242,6 +10247,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     adminTgSourceDel(u) { return this.request('DELETE', '/api/admin/tg-sources/' + encodeURIComponent(u)); },
     adminTgRun() { return this.request('POST', '/api/admin/tg-import/run', { sources: 4 }, 180000); },
     adminHub() { return this.request('GET', '/api/admin/hub'); },
+    adminStickers() { return this.request('GET', '/api/admin/stickers'); },
+    adminStickerToken(token) { return this.request('POST', '/api/admin/stickers/token', { token }); },
+    adminStickerImport(link) { return this.request('POST', '/api/admin/stickers/import', { link }, 90000); },
+    adminStickerUpload(body) { return this.request('POST', '/api/admin/stickers/upload', body, 90000); },
+    adminStickerDelete(id) { return this.request('POST', '/api/admin/stickers/delete', { id }); },
     adminHubRun() { return this.request('POST', '/api/admin/hub/run', {}, 180000); },
     adminWebSources() { return this.request('GET', '/api/admin/web-sources'); },
     adminWebSourceAdd(url, hint) { return this.request('POST', '/api/admin/web-sources', { url, hint }); },
@@ -15622,6 +15632,14 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     } catch (err) {}
   }
 
+  /* v1.66: стикеры-картинки — только с нашего сервера (/api/img/…) */
+  function stkSafe(u) { return /^https:\/\/[^/\s"'<>]+\/api\/img\/[A-Za-z0-9_-]+$/.test(String(u || '')); }
+  function stkMedia(it, size) {
+    const s = size || 64;
+    return it.video
+      ? '<video class="tg-stk-media" src="' + e(it.img) + '" autoplay loop muted playsinline style="width:' + s + 'px;height:' + s + 'px"></video>'
+      : '<img class="tg-stk-media" src="' + e(it.img) + '" alt="' + e(it.e || 'стикер') + '" loading="lazy" style="width:' + s + 'px;height:' + s + 'px">';
+  }
   function stickerSvg(st, size) {
     const s = size || 144;
     const targetId = (st && typeof st === 'object') ? (st.stickerId || st.id) : st;
@@ -16054,6 +16072,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
                         '<div class="tg-pack-title">' + e(pack.title) + (pack.system ? ' · системный' : '') + '</div>' +
                         '<div class="tg-pack-grid">' +
                           (pack.items || []).map((it, i) => {
+                            if (it.img && stkSafe(it.img)) {
+                              return '<button class="tg-sticker-pick tg-sticker-pick--img" title="' + e(it.label || it.e || '') + '" ' +
+                                'onclick="SH.views.chats.sendPackSticker(\'' + e(c.id) + '\',\'' + e(pack.id) + '\',' + i + ')">' + stkMedia(it, 64) + '</button>';
+                            }
                             if (pack.atlas) {
                               const cols = pack.cols || 4, rws = pack.rows || 1;
                               const cx = (i % cols) * (100 / cols), cy = Math.floor(i / cols) * (100 / rws);
@@ -16219,6 +16241,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       '</div>';
     }
     if (att.kind === 'sticker') {
+      if (att.img && stkSafe(att.img)) return '<div class="tg-att-sticker">' + stkMedia(att, 160) + '</div>';
       if (att.packId && att.emoji && !att.stickerId) {
         const pack = (stickerPacks || []).find((x) => x.id === att.packId);
         if (pack && pack.atlas) {
@@ -17537,7 +17560,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       if (!pack || !item) { ui.toast('Стикер не найден'); return; }
       stickerOpen = false;
       const att = withActiveReply(chatId, {
-        kind: 'sticker', packId, index, emoji: item.e || '🙂', label: item.label || pack.title
+        kind: 'sticker', packId, index, emoji: item.e || '🙂', label: item.label || pack.title,
+        img: item.img || undefined, video: item.video || undefined
       });
       const sent = store.sendMessage(chatId, '', att);
       syncOpen(chatId, true);
@@ -20268,7 +20292,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     ai: 'ИИ',
     prompts: 'Промты',
     audit: 'Журнал',
-    data: 'Данные'
+    data: 'Данные',
+    stickers: 'Стикеры'
   };
 
   /* выделение строк для массовых операций */
@@ -20306,6 +20331,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       ['users', 'users', 'Пользователи'],
       ['orgs', 'building', 'Организации'],
       ['moderation', 'flag', 'Модерация'],
+      ['stickers', 'smile', 'Стикеры'],
       ['ai', 'sparkles', 'ИИ-ключи'],
       ['prompts', 'message', 'Промты']
     ];
@@ -20358,8 +20384,66 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     if (section === 'prompts') return promptsSection();
     if (section === 'audit') return auditSection();
     if (section === 'data') return dataSection();
+    if (section === 'stickers') return stickersSection();
     return overviewSection();
   }
+
+  /* ── v1.66: стикеры (системные паки для всех чатов) ── */
+  let stk = null, stkBusy = '';
+  function loadStickers() {
+    return SH.api.adminStickers().then((r) => { stk = r; repaint(); }).catch((err) => { stk = { error: err.message || 'не загрузилось', packs: [] }; repaint(); });
+  }
+  function stickerThumb(it, size) {
+    const s = size || 56;
+    if (!it || !it.img) return '<span style="font-size:' + Math.round(s * 0.6) + 'px">' + e((it && it.e) || '🙂') + '</span>';
+    return it.video
+      ? '<video src="' + e(it.img) + '" autoplay loop muted playsinline style="width:' + s + 'px;height:' + s + 'px;object-fit:contain"></video>'
+      : '<img src="' + e(it.img) + '" alt="" loading="lazy" style="width:' + s + 'px;height:' + s + 'px;object-fit:contain">';
+  }
+  function stickersSection() {
+    if (!stk) { loadStickers(); return pageHead('Стикеры', 'Загружаю…'); }
+    const packs = stk.packs || [];
+    const botBlock = stk.hasToken
+      ? '<div class="small" style="margin-bottom:10px">Бот подключён' + (stk.bot ? ': <b>@' + e(stk.bot) + '</b>' : '') +
+          (stk.envToken ? '' : ' · <button class="link-btn small" onclick="SH.views.admin.stkToken(true)">отключить</button>') + '</div>'
+      : '<div class="ai-note" style="margin-bottom:12px">' + icon('info') + '<div>' +
+          '<b>Один раз подключи бота</b> — через него сервер скачивает паки из Telegram.<br>' +
+          '1. В Telegram открой <b>@BotFather</b> → <b>/newbot</b> → придумай имя.<br>' +
+          '2. Он пришлёт токен вида <code>123456789:AA…</code> — вставь его сюда. Бот ничего не пишет и никуда не добавляется.' +
+          '<div class="row" style="gap:8px;margin-top:10px"><input class="inp grow" id="stk-token" type="password" autocomplete="off" placeholder="Токен бота">' +
+          '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.stkToken()">Подключить</button></div>' +
+        '</div></div>';
+    return pageHead('Стикеры', 'Системные паки: видны всем в чатах, во вкладке «Стикеры».') +
+      (stk.error ? '<p class="small" style="color:#c0392b">' + e(stk.error) + '</p>' : '') +
+      '<div class="panel"><div class="panel__body">' +
+        '<b>Пак из Telegram</b>' +
+        '<p class="small muted" style="margin:4px 0 10px">Открой пак в Telegram → «Поделиться» → скопируй ссылку вида <code>t.me/addstickers/…</code></p>' +
+        botBlock +
+        '<div class="row" style="gap:8px"><input class="inp grow" id="stk-link" placeholder="https://t.me/addstickers/..." ' + (stk.hasToken ? '' : 'disabled') + '>' +
+          '<button class="btn btn--brand btn--sm" id="stk-import" onclick="SH.views.admin.stkImport()" ' + (stk.hasToken && !stkBusy ? '' : 'disabled') + '>Добавить</button></div>' +
+        (stkBusy ? '<p class="small" style="margin:8px 0 0">' + e(stkBusy) + '</p>' : '') +
+      '</div></div>' +
+      '<div class="panel mt-16"><div class="panel__body">' +
+        '<b>Или файлы с компьютера</b>' +
+        '<p class="small muted" style="margin:4px 0 10px">PNG, WEBP, GIF или WEBM, до 500 КБ каждый. Лучше квадратные, с прозрачным фоном.</p>' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap"><input class="inp" id="stk-up-title" placeholder="Название пака" style="max-width:220px">' +
+          '<input type="file" id="stk-up-files" multiple accept="image/png,image/webp,image/gif,image/jpeg,video/webm">' +
+          '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.stkUpload()" ' + (stkBusy ? 'disabled' : '') + '>Загрузить</button></div>' +
+      '</div></div>' +
+      '<div class="panel panel--flush mt-16">' +
+        (packs.length ? packs.map((p) =>
+          '<div class="rowline" style="align-items:center">' +
+            '<div class="grow" style="min-width:0">' +
+              '<div style="font-weight:650">' + e(p.title) + ' <span class="small muted">· ' + p.count + (p.total > p.count ? ' из ' + p.total + ' (не догружен — нажми «Добавить» ещё раз)' : '') + '</span></div>' +
+              '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">' + p.preview.map((it) => stickerThumb(it, 48)).join('') + '</div>' +
+              (p.source && p.source !== 'upload' ? '<div class="small muted" style="margin-top:4px">' + e(p.source) + '</div>' : '') +
+            '</div>' +
+            '<button class="btn btn--soft btn--xs" onclick="SH.views.admin.stkDelete(\'' + e(p.id) + '\')">Удалить</button>' +
+          '</div>').join('')
+          : '<div class="panel__body"><p class="small muted" style="margin:0">Своих паков пока нет. Встроенные эмодзи-паки и мемы остаются.</p></div>') +
+      '</div>';
+  }
+
 
   function pageHead(title, sub, actions) {
     return '<div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:22px;flex-wrap:wrap">' +
@@ -21562,6 +21646,59 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   /* ───────────────────────── действия ───────────────────────── */
 
   const actions = {
+    /* ── v1.66: стикеры ── */
+    stkToken(off) {
+      const el = document.getElementById('stk-token');
+      const token = off ? '' : (el ? el.value.trim() : '');
+      if (!off && !token) { ui.toast('Вставь токен'); return; }
+      SH.api.adminStickerToken(token).then((r) => { ui.toast(off ? 'Бот отключён' : 'Бот подключён: @' + (r.bot || '')); loadStickers(); })
+        .catch((err) => ui.toast(err.message || 'Не получилось'));
+    },
+    async stkImport() {
+      const el = document.getElementById('stk-link');
+      const link = el ? el.value.trim() : '';
+      if (!link) { ui.toast('Вставь ссылку на пак'); return; }
+      stkBusy = 'Скачиваю пак…'; repaint();
+      let fb = 0, sk = 0;
+      try {
+        for (let i = 0; i < 20; i++) {
+          const r = await SH.api.adminStickerImport(link);
+          fb += r.fallback || 0; sk += r.skipped || 0;
+          stkBusy = '«' + r.title + '»: ' + r.count + ' из ' + r.total; repaint();
+          if (r.done) {
+            ui.toast('Пак добавлен: ' + r.count + ' стикеров' + (fb ? ' · ' + fb + ' анимированных пока без анимации' : '') + (sk ? ' · ' + sk + ' не скачались' : ''));
+            break;
+          }
+        }
+      } catch (err) { ui.toast(err.message || 'Не получилось'); }
+      stkBusy = ''; loadStickers();
+    },
+    async stkUpload() {
+      const fEl = document.getElementById('stk-up-files');
+      const files = fEl && fEl.files ? Array.from(fEl.files).slice(0, 120) : [];
+      if (!files.length) { ui.toast('Выбери файлы'); return; }
+      const big = files.filter((f) => f.size > 500 * 1024).length;
+      const ok = files.filter((f) => f.size <= 500 * 1024);
+      const tEl = document.getElementById('stk-up-title');
+      const title = (tEl && tEl.value.trim()) || 'Мемы';
+      const read = (f) => new Promise((res) => { const r = new FileReader(); r.onload = () => res({ mime: f.type, data: String(r.result).split(',')[1] || '', label: f.name.replace(/\.[^.]+$/, '').slice(0, 40) }); r.onerror = () => res(null); r.readAsDataURL(f); });
+      let packId = '', done = 0;
+      try {
+        for (let i = 0; i < ok.length; i += 4) {
+          stkBusy = 'Загружаю ' + done + ' из ' + ok.length; repaint();
+          const batch = (await Promise.all(ok.slice(i, i + 4).map(read))).filter(Boolean);
+          const r = await SH.api.adminStickerUpload({ packId, title, files: batch });
+          packId = r.id; done += batch.length;
+        }
+        ui.toast('Загружено: ' + done + (big ? ' · ' + big + ' больше 500 КБ пропущено' : ''));
+      } catch (err) { ui.toast(err.message || 'Не получилось'); }
+      stkBusy = ''; loadStickers();
+    },
+    stkDelete(id) {
+      ui.confirmSheet('Удалить пак?', 'Стикеры из него пропадут из панели. В уже отправленных сообщениях картинки тоже перестанут показываться.', 'Удалить',
+        () => { SH.api.adminStickerDelete(id).then(() => { ui.toast('Пак удалён'); loadStickers(); }).catch((err) => ui.toast(err.message)); });
+    },
+
     go(sec) {
       if (section === sec) return;
       section = sec;

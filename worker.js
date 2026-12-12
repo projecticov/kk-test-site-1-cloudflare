@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 00:11 · 7d181697
+   Сборка: 2026-12-13 00:35 · 29129f5f
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 00:11 · 7d181697';
+const BUILD = '2026-12-13 00:35 · 29129f5f';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -490,6 +490,7 @@ const TABLES = [
 ];
 
 const COLUMNS = [
+  ['sticker_packs', 'source', 'text'], ['sticker_packs', 'total', 'integer default 0'],
   ['users', 'pass_hash', 'text'], ['users', 'salt', 'text'], ['users', 'avatar', 'text'],
   ['users', 'blocked', 'integer default 0'],
   ['applications', 'updated_at', 'text'], ['applications', 'note', 'text'],
@@ -995,6 +996,83 @@ async function tgStoreImage(env, src) {
 async function tgDropImage(env, cover) {
   const m = String(cover || '').match(/\/api\/img\/([A-Za-z0-9_-]+)$/);
   if (m) await env.DB.prepare('delete from fe_images where id=?').bind(m[1]).run().catch(() => {});
+}
+
+/* ═══════════════ v1.66 — стикеры из Telegram (системные паки) ═══════════════
+   Админ вставляет t.me/addstickers/<имя>: сервер через Bot API берёт пак и
+   сохраняет файлы к себе (fe_images). Статичные — webp, видео — webm,
+   анимированные .tgs (Lottie) — пока их статичная превью-картинка. */
+const STK_MAX = 520000;
+async function stkToken(env) {
+  if (env.TG_BOT_TOKEN) return String(env.TG_BOT_TOKEN).trim();
+  const r = await env.DB.prepare("select value from meta where key='tg_bot_token'").first().catch(() => null);
+  return r && r.value ? String(r.value).trim() : '';
+}
+async function stkBot(token, method, params) {
+  const q = params ? '?' + new URLSearchParams(params).toString() : '';
+  const res = await fetch('https://api.telegram.org/bot' + token + '/' + method + q, { signal: tgTimeout(15000) });
+  const j = await res.json().catch(() => ({}));
+  if (!j.ok) throw new Error(j.description || ('Telegram ответил ' + res.status));
+  return j.result;
+}
+function stkName(link) {
+  const s = String(link || '').trim();
+  const m = s.match(/(?:t\.me|telegram\.me)\/addstickers\/([A-Za-z0-9_]{1,64})/i) || s.match(/^([A-Za-z0-9_]{1,64})$/);
+  return m ? m[1] : '';
+}
+async function stkSaveBytes(env, buf, mime) {
+  const origin = await tgSetting(env, 'api_origin', '');
+  if (!origin) throw new Error('сервер ещё не знает свой адрес — открой приложение и повтори');
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  const id = uid('img');
+  await env.DB.prepare('insert into fe_images (id, mime, data, size, created_at) values (?,?,?,?,?)')
+    .bind(id, mime, btoa(bin), buf.length, nowISO()).run();
+  return origin.replace(/\/+$/, '') + '/api/img/' + id;
+}
+function stkOut(r) {
+  const items = P(r.items, []);
+  return { id: r.id, title: r.title || 'Пак', emoji: r.emoji || '🙂', source: r.source || '', count: items.length,
+    total: r.total || items.length, preview: items.filter((x) => x.img).slice(0, 8), createdAt: r.created_at };
+}
+async function stkImport(env, me, link) {
+  const token = await stkToken(env);
+  if (!token) return { error: 'Сначала подключи бота (токен от @BotFather)' };
+  const name = stkName(link);
+  if (!name) return { error: 'Нужна ссылка вида t.me/addstickers/ИмяПака' };
+  let set;
+  try { set = await stkBot(token, 'getStickerSet', { name }); }
+  catch (e) { return { error: /STICKERSET_INVALID|not found/i.test(e.message) ? 'Пак «' + name + '» не найден — проверь ссылку' : 'Telegram: ' + e.message }; }
+  const stickers = (set.stickers || []).slice(0, 120);
+  const id = 'sp_tg_' + name.toLowerCase();
+  let row = await env.DB.prepare('select * from sticker_packs where id=?').bind(id).first();
+  if (!row) {
+    await env.DB.prepare('insert into sticker_packs (id,owner_id,title,emoji,atlas,items,cols,rows,system,created_at,source,total) values (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, me.id, str(set.title, 60) || name, (stickers[0] && stickers[0].emoji) || '🙂', null, '[]', 4, 1, 1, nowISO(), 't.me/addstickers/' + name, stickers.length).run();
+    row = await env.DB.prepare('select * from sticker_packs where id=?').bind(id).first();
+  }
+  const items = P(row.items, []);
+  const start = items.length;
+  const chunk = stickers.slice(start, start + 10);
+  let fallback = 0, skipped = 0;
+  for (const s of chunk) {
+    try {
+      let file = s, mime = 'image/webp', video = false;
+      if (s.is_animated) { file = s.thumbnail || s.thumb; fallback++; }
+      else if (s.is_video) { mime = 'video/webm'; video = true; }
+      if (!file || !file.file_id) { items.push({ e: s.emoji || '🙂', label: s.emoji || '' }); skipped++; continue; }
+      const f = await stkBot(token, 'getFile', { file_id: file.file_id });
+      const res = await fetch('https://api.telegram.org/file/bot' + token + '/' + f.file_path, { signal: tgTimeout(15000) });
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (!res.ok || buf.length < 200 || buf.length > STK_MAX) { items.push({ e: s.emoji || '🙂', label: s.emoji || '' }); skipped++; continue; }
+      if (/\.png$/i.test(f.file_path || '')) mime = 'image/png';
+      const img = await stkSaveBytes(env, buf, mime);
+      items.push({ e: s.emoji || '🙂', label: s.emoji || '', img, video });
+    } catch (e) { items.push({ e: s.emoji || '🙂', label: s.emoji || '' }); skipped++; }
+  }
+  await env.DB.prepare('update sticker_packs set items=?, total=?, rows=? where id=?')
+    .bind(JSON.stringify(items), stickers.length, Math.max(1, Math.ceil(items.length / 4)), id).run();
+  return { id, title: row.title, done: items.length >= stickers.length, count: items.length, total: stickers.length, fallback, skipped };
 }
 
 function tgPrompt(post, channel, today, pages, single) {
@@ -3262,6 +3340,73 @@ async function api(request, env, url, origin, ctx) {
   if (path === '/admin/web-sources/delete' && method === 'POST') {
     const g = notAdmin(); if (g) return g;
     await db.prepare('delete from web_sources where url=?').bind(str(body.url, 400)).run();
+    return json({ ok: true }, 200, origin);
+  }
+  /* v1.66: стикеры */
+  if (path === '/admin/stickers' && method === 'GET') {
+    const g = notAdmin(); if (g) return g;
+    const rows = await db.prepare("select * from sticker_packs where system=1 and source is not null order by created_at desc").all();
+    let bot = '';
+    const token = await stkToken(env);
+    if (token) { try { bot = (await stkBot(token, 'getMe')).username || ''; } catch (e) { bot = ''; } }
+    return json({ ok: true, hasToken: !!token, envToken: !!env.TG_BOT_TOKEN, bot, packs: (rows.results || []).map(stkOut) }, 200, origin);
+  }
+  if (path === '/admin/stickers/token' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const token = str(body.token, 120).trim();
+    if (!token) {
+      await db.prepare("delete from meta where key='tg_bot_token'").run();
+      return json({ ok: true }, 200, origin);
+    }
+    if (!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(token)) return json({ ok: false, error: 'Не похоже на токен бота: он выглядит как 123456:ABC…' }, 400, origin);
+    let me2;
+    try { me2 = await stkBot(token, 'getMe'); } catch (e) { return json({ ok: false, error: 'Telegram не принял токен: ' + e.message }, 400, origin); }
+    await db.prepare("insert or replace into meta (key, value) values ('tg_bot_token', ?)").bind(token).run();
+    await audit(env, me.id, 'admin.stickers.token', '', '@' + (me2.username || ''));
+    return json({ ok: true, bot: me2.username || '' }, 200, origin);
+  }
+  if (path === '/admin/stickers/import' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    let out;
+    try { out = await stkImport(env, me, body.link); } catch (e) { return json({ ok: false, error: String(e.message || e) }, 502, origin); }
+    if (out.error) return json({ ok: false, error: out.error }, 400, origin);
+    if (out.done) await audit(env, me.id, 'admin.stickers.import', out.id, out.title + ' · ' + out.count);
+    return json(Object.assign({ ok: true }, out), 200, origin);
+  }
+  if (path === '/admin/stickers/upload' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const files = Array.isArray(body.files) ? body.files.slice(0, 6) : [];
+    let id = str(body.packId, 80);
+    let row = id ? await db.prepare('select * from sticker_packs where id=? and system=1').bind(id).first() : null;
+    if (!row) {
+      id = uid('sp');
+      await db.prepare('insert into sticker_packs (id,owner_id,title,emoji,atlas,items,cols,rows,system,created_at,source,total) values (?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, me.id, str(body.title, 60).trim() || 'Мемы', '🙂', null, '[]', 4, 1, 1, nowISO(), 'upload', 0).run();
+      row = await db.prepare('select * from sticker_packs where id=?').bind(id).first();
+    }
+    const items = P(row.items, []);
+    let added = 0;
+    for (const f of files) {
+      const mime = String(f && f.mime || '').toLowerCase();
+      if (!/^(image\/(webp|png|gif|jpeg)|video\/webm)$/.test(mime)) continue;
+      let buf;
+      try { const bin = atob(String(f.data || '')); buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); } catch (e) { continue; }
+      if (buf.length < 100 || buf.length > STK_MAX) continue;
+      const img = await stkSaveBytes(env, buf, mime);
+      items.push({ e: str(f.emoji, 8) || '🙂', label: str(f.label, 40), img, video: mime === 'video/webm' });
+      added++;
+    }
+    await db.prepare('update sticker_packs set items=?, total=?, rows=? where id=?')
+      .bind(JSON.stringify(items), items.length, Math.max(1, Math.ceil(items.length / 4)), id).run();
+    return json({ ok: true, id, added, count: items.length }, 200, origin);
+  }
+  if (path === '/admin/stickers/delete' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const row = await db.prepare('select * from sticker_packs where id=? and source is not null').bind(str(body.id, 80)).first();
+    if (!row) return json({ ok: false, error: 'Пак не найден' }, 404, origin);
+    for (const it of P(row.items, [])) if (it.img) await tgDropImage(env, it.img);
+    await db.prepare('delete from sticker_packs where id=?').bind(row.id).run();
+    await audit(env, me.id, 'admin.stickers.delete', row.id, row.title || '');
     return json({ ok: true }, 200, origin);
   }
   if (path === '/admin/hub' && method === 'GET') {
@@ -7515,7 +7660,7 @@ async function api(request, env, url, origin, ctx) {
     if (!me) return notAuth();
     await ensureSystemPacks();
     const rows = await db.prepare(
-      'select * from sticker_packs where system=1 or owner_id=? order by system desc, created_at desc limit 40'
+      "select * from sticker_packs where (system=1 or owner_id=?) and (source is null or source='upload' or json_array_length(items) >= coalesce(total,0)) order by system desc, (source is not null) desc, created_at desc limit 40"
     ).bind(me.id).all();
     return json({ ok: true, packs: (rows.results || []).map(packOut) }, 200, origin);
   }
