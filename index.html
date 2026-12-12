@@ -8907,15 +8907,21 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
 /* лист снизу при открытой клавиатуре занимает всю видимую область — поле ввода не уходит под клавиатуру */
 @media (max-width: 899px) {
-  /* v1.53: лист не растягивается во весь экран, а просто встаёт над клавиатурой своей высоты */
+  /* v1.56.3: пока открыта клавиатура, лист — полноэкранный редактор на всю видимую
+     область над клавиатурой: без анимаций и без «съезжания» за клавиатурой.
+     Клавиатура закрылась — лист сразу возвращается вниз своей высоты. */
   html.kb-open .sheet {
-    top: auto !important;
-    bottom: var(--vvb, 0px) !important;
-    max-height: calc(var(--vvh, 100dvh) - 12px) !important;
+    top: var(--vvt, 0px) !important;
+    bottom: auto !important;
+    height: var(--vvh, 100dvh) !important;
+    max-height: var(--vvh, 100dvh) !important;
+    padding-top: max(10px, env(safe-area-inset-top)) !important;
     padding-bottom: 16px !important;
+    border-radius: 0 !important;
     animation: none !important;
-    transition: bottom .22s cubic-bezier(.22,.9,.28,1);
+    transition: none !important;
   }
+  html.kb-open .sheet .sheet__grab { visibility: hidden; }
 }
 
 /* полноэкранные страницы: новое сообщение, новая группа, профиль чата, поиск, редактирование */
@@ -27336,6 +27342,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       let kbOpen = false;
       let shellMax = Math.max(window.innerHeight || 0, vv ? Math.round(vv.height) : 0);
       let healTimer = 0;
+      const lastVars = {};
 
       function geometry() {
         const winH = window.innerHeight || root.clientHeight || 0;
@@ -27390,18 +27397,25 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         if (open !== kbOpen) SH.vpChangedAt = Date.now();
         kbOpen = open;
 
-        /* гасим safe-area прямо здесь, а не только через CSS-класс:
-           так фикс не зависит от того, успел ли примениться html.kb-open */
-        root.style.setProperty('--safe-b', open ? '0px' : '');
+        /* v1.56.3: пишем переменные и классы только когда значение реально изменилось.
+           Раньше каждый из ~7 замеров при открытии клавиатуры перезаписывал всё —
+           браузер пересчитывал весь экран несколько раз за анимацию, отсюда лаги. */
+        const next = {
+          '--safe-b': open ? '0px' : '',
+          '--vvh': g.h + 'px',
+          '--vvt': g.top + 'px',
+          '--vvb': (open ? Math.max(0, g.winH - g.h - g.top) : 0) + 'px',
+          '--kb': (open ? g.inset : 0) + 'px',
+          '--vvh-max': Math.max(shellMax, g.h) + 'px'
+        };
+        let changed = false;
+        for (const k in next) {
+          if (lastVars[k] !== next[k]) { lastVars[k] = next[k]; root.style.setProperty(k, next[k]); changed = true; }
+        }
+        if (root.classList.contains('kb-open') !== open) { root.classList.toggle('kb-open', open); changed = true; }
+        if (root.classList.contains('kb-focus') !== focused) root.classList.toggle('kb-focus', focused);
 
-        root.style.setProperty('--vvh', g.h + 'px');
-        root.style.setProperty('--vvt', g.top + 'px');
-        root.style.setProperty('--vvb', (open ? Math.max(0, g.winH - g.h - g.top) : 0) + 'px');
-        root.style.setProperty('--kb', (open ? g.inset : 0) + 'px');
-        root.style.setProperty('--vvh-max', Math.max(shellMax, g.h) + 'px');
-        root.classList.toggle('kb-open', open);
-        root.classList.toggle('kb-focus', focused);
-
+        if (!changed) return;
         if (open) revealField(document.activeElement, g.h, g.top);
 
         document.dispatchEvent(new CustomEvent('sh:viewport', {
@@ -27463,10 +27477,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           if (kbOpen) SH.vpChangedAt = Date.now();
           kbOpen = false;
           root.classList.remove('kb-open');
-          root.style.setProperty('--vvb', '0px');
-          root.style.setProperty('--kb', '0px');
-          root.style.setProperty('--vvh', Math.max(shellMax, geometry().winH) + 'px');
-          root.style.setProperty('--vvt', '0px');
+          const put = (k, v) => { lastVars[k] = v; root.style.setProperty(k, v); };
+          put('--vvb', '0px');
+          put('--kb', '0px');
+          put('--vvh', Math.max(shellMax, geometry().winH) + 'px');
+          put('--vvt', '0px');
           measure();
           heal();
         }, 60);
