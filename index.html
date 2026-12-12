@@ -9333,6 +9333,20 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 @keyframes rmSlideR { from { opacity: .4; } to { opacity: 1; } }
 .rm-slide-l, .rm-slide-r { animation-duration: .18s; }
 
+/* ══════════ v1.56.2: дата и время в Safari — текст по центру; ручка листа ══════════ */
+.field input[type='date'], .field input[type='time'], .field input[type='datetime-local'] {
+  display: block !important; height: 50px; min-height: 50px; padding: 0 16px; line-height: 47px;
+  -webkit-appearance: none; appearance: none; text-align: left;
+}
+.field input[type='date']::-webkit-date-and-time-value,
+.field input[type='time']::-webkit-date-and-time-value,
+.field input[type='datetime-local']::-webkit-date-and-time-value {
+  display: block; height: 47px; line-height: 47px; margin: 0; padding: 0; text-align: left;
+}
+/* ручка — большая зона для пальца, сама полоска та же */
+.sheet__grab { position: relative; cursor: grab; touch-action: none; }
+.sheet__grab::before { content: ''; position: absolute; left: -60px; right: -60px; top: -14px; bottom: -14px; }
+
 </style>
 </head>
 <body>
@@ -11343,6 +11357,56 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
   /* ── шиты ── */
   let openSheet = null;
+  /* Свайп вниз закрывает лист (за ручку, заголовок или когда лист прокручен до верха) */
+  function attachDrag(el, scrim, destroy) {
+    if (!window.matchMedia || !window.matchMedia('(max-width: 899px)').matches) return;
+    let y0 = 0, x0 = 0, dy = 0, t0 = 0, active = false, decided = false;
+    el.addEventListener('touchstart', (ev) => {
+      const t = ev.touches[0];
+      if (!t || ev.touches.length > 1) return;
+      const onHandle = !!(ev.target.closest && ev.target.closest('.sheet__grab, .sheet > .h2, .sheet > p.small'));
+      const inField = !!(ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]'));
+      if (!onHandle && (el.scrollTop > 0 || inField)) return;
+      y0 = t.clientY; x0 = t.clientX; dy = 0; t0 = Date.now(); active = true; decided = onHandle;
+    }, { passive: true });
+    el.addEventListener('touchmove', (ev) => {
+      if (!active) return;
+      const t = ev.touches[0];
+      const d = t.clientY - y0;
+      if (!decided) {
+        if (Math.abs(t.clientX - x0) > Math.abs(d) || d < 0) { active = false; return; }
+        if (d < 6) return;
+        decided = true;
+      }
+      dy = Math.max(0, d);
+      ev.preventDefault();
+      el.style.transition = 'none';
+      el.style.animation = 'none';
+      el.style.transform = 'translate(-50%, ' + dy + 'px)';
+      scrim.style.opacity = String(Math.max(0.2, 1 - dy / 400));
+    }, { passive: false });
+    const end = () => {
+      if (!active) return;
+      active = false;
+      if (!decided) return;
+      const fast = dy > 40 && (dy / Math.max(1, Date.now() - t0)) > 0.5;
+      if (dy > 110 || fast) {
+        el.style.transition = 'transform .2s ease';
+        el.style.transform = 'translate(-50%, 100%)';
+        scrim.style.transition = 'opacity .2s ease';
+        scrim.style.opacity = '0';
+        setTimeout(destroy, 190);
+      } else {
+        el.style.transition = 'transform .22s cubic-bezier(.22,.9,.28,1)';
+        el.style.transform = 'translate(-50%, 0)';
+        scrim.style.opacity = '';
+        setTimeout(() => { el.style.transition = ''; el.style.transform = ''; }, 240);
+      }
+    };
+    el.addEventListener('touchend', end, { passive: true });
+    el.addEventListener('touchcancel', end, { passive: true });
+  }
+
   function sheet(opts) {
     closeSheet();
     const scrim = document.createElement('div');
@@ -11375,6 +11439,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
        Если в листе открыта клавиатура — первый тап по фону только прячет её (как в Telegram). */
     let downOnScrim = false;
     scrim.addEventListener('pointerdown', () => { downOnScrim = true; });
+    if (opts.dismissible !== false) attachDrag(el, scrim, destroy);
     scrim.addEventListener('click', () => {
       const ok = downOnScrim && Date.now() - (window.SH && SH.vpChangedAt || 0) > 450;
       downOnScrim = false;
@@ -11425,6 +11490,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       if (i !== -1) subSheetStack.splice(i, 1);
     }
     scrim.addEventListener('click', destroy);
+    attachDrag(el, scrim, destroy);
     el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', destroy));
     subSheetStack.push(destroy);
     if (typeof opts.onMount === 'function') opts.onMount(el, destroy);
@@ -13804,6 +13870,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   };
   const stoneBg = (c) => STONE_BG[c] || STONE_BG.lavender;
   const stoneFg = (c) => STONE_FG[c] || '#ffffff';
+  const isTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   /* важность: у старых записей её нет — дедлайн считаем важным, остальное средним */
   const importanceOf = (p) => (p && ['low', 'middle', 'high'].indexOf(p.importance) >= 0)
     ? p.importance : (p && p.kind === 'milestone' ? 'high' : 'middle');
@@ -14536,7 +14603,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         el.querySelectorAll('.rm-color').forEach((b) => b.addEventListener('click', () => {
           SH.views.roadmap.pickColor(b);
         }));
-        setTimeout(() => { const i = el.querySelector('#rm-title'); if (i) i.focus(); }, 140);
+        /* на телефоне не ставим курсор сам: iOS оставляет поле в фокусе без клавиатуры, и лист «висит» над пустотой */
+        if (!isTouch()) setTimeout(() => { const i = el.querySelector('#rm-title'); if (i) i.focus(); }, 140);
       }
     });
   }
@@ -14978,7 +15046,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         subtitle: 'Чем конкретнее — тем полезнее план',
         body: ui.field('goal-title', '', { placeholder: 'Например: поступить на IT-направление' }) +
           '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.roadmap.createGoal()">Создать</button>',
-        onMount(el) { setTimeout(() => { const i = el.querySelector('#goal-title'); if (i) i.focus(); }, 120); }
+        onMount(el) { if (!isTouch()) setTimeout(() => { const i = el.querySelector('#goal-title'); if (i) i.focus(); }, 120); }
       });
     },
 
