@@ -9327,6 +9327,12 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .rm-notify input:checked + .rm-switch-ui { background: #14161f; }
 .rm-notify input:checked + .rm-switch-ui::after { transform: translateX(18px); }
 
+/* v1.56.1: сдвиг списка при смене дня — только прозрачностью: transform внутри
+   прокручиваемого экрана на iOS оставлял недорисованную часть списка */
+@keyframes rmSlideL { from { opacity: .4; } to { opacity: 1; } }
+@keyframes rmSlideR { from { opacity: .4; } to { opacity: 1; } }
+.rm-slide-l, .rm-slide-r { animation-duration: .18s; }
+
 </style>
 </head>
 <body>
@@ -14649,6 +14655,15 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     screen.innerHTML = fresh.innerHTML;
     screen.scrollTop = st;
     if (window.scrollY !== y) window.scrollTo(0, y);
+    /* iOS Safari: после замены содержимого внутри прокручиваемого экрана новая часть
+       иногда не дорисовывается (список обрезан ровной линией) — заставляем перерисовать */
+    void screen.offsetHeight;
+    requestAnimationFrame(() => {
+      const top = screen.scrollTop;
+      screen.style.transform = 'translateZ(0)';
+      screen.scrollTop = top + 1;
+      requestAnimationFrame(() => { screen.scrollTop = top; screen.style.transform = ''; });
+    });
     if (dir) {
       const days = screen.querySelector('.rm-days');
       if (days) {
