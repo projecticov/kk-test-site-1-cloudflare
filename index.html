@@ -9505,6 +9505,14 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .rmw-ev--lesson .rmw-ev__title { font-weight: 600; }
 .rm-sched__time input { border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 0 10px; font: inherit; font-size: 15px; color: var(--text); -webkit-appearance: none; appearance: none; }
 
+/* v1.59.1: несколько марафонов — полосы одна над другой внутри ленты */
+.mg-band { height: calc(32px / var(--lanes, 1)) !important; top: calc(3px + 32px / var(--lanes, 1) * var(--lane, 0)) !important; border-radius: 0; }
+.mg-band.is-s { border-top-left-radius: 16px; border-bottom-left-radius: 16px; }
+.mg-band.is-e { border-top-right-radius: 16px; border-bottom-right-radius: 16px; }
+.mg--mini .mg-band { height: calc(14px / var(--lanes, 1)) !important; top: calc(14px / var(--lanes, 1) * var(--lane, 0)) !important; }
+.mg--mini .mg-band.is-s { border-top-left-radius: 7px; border-bottom-left-radius: 7px; }
+.mg--mini .mg-band.is-e { border-top-right-radius: 7px; border-bottom-right-radius: 7px; }
+
 </style>
 </head>
 <body>
@@ -14489,7 +14497,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const first = new Date(y, m, 1), last = new Date(y, m, dim);
     const tracks = items.filter((p) => p.kind === 'track' && p.endAt &&
         midnight(new Date(p.startAt)) <= last && midnight(new Date(p.endAt)) >= first)
-      .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt))).slice(0, 2);
+      .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt))).slice(0, 3);
+    /* v1.59.1: все марафоны — ленты за числами; у каждого своя полоса на весь месяц,
+       вместе они делят высоту ленты (1 — целиком, 2 — пополам, 3 — по трети) */
+    const lanes = tracks.length;
     const evByDay = {};
     items.forEach((p) => {
       if (p.kind !== 'task' && p.kind !== 'milestone') return;
@@ -14514,9 +14525,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         const col = tColors[tr.id] || trackColor(tr.color);
         const cap = (keyOf(d) === keyOf(s0) || dow === 0 || dd === 1 ? ' is-s' : '') +
                     (keyOf(d) === keyOf(s1) || dow === 6 || dd === dim ? ' is-e' : '');
-        bands += lane === 0
-          ? '<i class="mg-band' + cap + '" style="background:' + hexA(col, 0.2) + '"></i>'
-          : '<i class="mg-band2' + cap + '" style="background:' + col + '"></i>';
+        bands += '<i class="mg-band' + cap + '" style="background:' + hexA(col, lanes > 1 ? 0.34 : 0.22) +
+          ';--lane:' + lane + ';--lanes:' + lanes + '"></i>';
       });
       const tap = o.tap === 'open' ? 'SH.views.roadmap.openDay(\'' + k + '\')' : 'SH.views.roadmap.tapDay(\'' + k + '\')';
       const tag = o.mini ? 'span' : 'button';
@@ -14956,9 +14966,20 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
      появился в DOM — перерисовываем через 60 и 320 мс */
   if (window.MutationObserver) {
     new MutationObserver((list) => {
-      for (const m of list) for (const n of m.addedNodes) {
-        const sc = n.nodeType === 1 && (n.matches('.screen.rmw') ? n : n.querySelector && n.querySelector('.screen.rmw'));
-        if (sc) { setTimeout(() => repaintScreen(sc), 60); setTimeout(() => repaintScreen(sc), 320); return; }
+      for (const m of list) {
+        for (const n of m.addedNodes) {
+          const sc = n.nodeType === 1 && (n.matches('.screen.rmw') ? n : n.querySelector && n.querySelector('.screen.rmw'));
+          if (sc) { setTimeout(() => repaintScreen(sc), 60); setTimeout(() => repaintScreen(sc), 320); return; }
+        }
+        /* v1.59.1: лист закрылся — iOS мог оставить экран под ним недорисованным */
+        for (const n of m.removedNodes) {
+          if (n.nodeType === 1 && n.classList && (n.classList.contains('sheet') || n.classList.contains('sheet-scrim') ||
+              n.classList.contains('scrim') || (n.querySelector && n.querySelector('.sheet')))) {
+            const sc = document.querySelector('.screen');
+            if (sc) { setTimeout(() => repaintScreen(sc), 30); setTimeout(() => repaintScreen(sc), 300); }
+            return;
+          }
+        }
       }
     }).observe(document.body, { childList: true, subtree: true });
   }
