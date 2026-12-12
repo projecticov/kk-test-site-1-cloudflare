@@ -9431,6 +9431,48 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .ycr-row__dot { width: 14px; height: 14px; flex: none; border-radius: 50%; margin: 0 6px; }
 .ycr .ycr-ev text { font-size: 11px; font-weight: 800; fill: #fff; pointer-events: none; }
 
+/* ───────── v1.57.1: год на одном экране, сетка 3×4 ───────── */
+.ycal--grid { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 8px; flex-direction: initial; margin-bottom: 12px; }
+.ycal-wd { display: none; }
+.ymini {
+  display: block; width: 100%; padding: 9px 6px 7px; border: 0; border-radius: 18px;
+  background: var(--surface); box-shadow: 0 1px 2px rgba(20,22,31,.05);
+  font: inherit; color: var(--text); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: transform .12s;
+}
+.ymini:active { transform: scale(.97); }
+.ymini.is-now { box-shadow: 0 0 0 1.5px #14161f; }
+.ymini__name { display: flex; align-items: center; gap: 6px; padding: 0 3px 6px; font-size: 13px; font-weight: 750; letter-spacing: -.01em; }
+.ymini__season { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.ymini__season--autumn { background: #b9a3ec; }
+.ymini__season--winter { background: #8fc0f5; }
+.ymini__season--spring { background: #8fd6a2; }
+.ymini__season--summer { background: #f4c66d; }
+.mg--mini .mg-grid { row-gap: 1px; }
+.mg--mini .mg-d { height: 16px; position: relative; display: flex; align-items: center; justify-content: center; }
+.mg--mini .mg-num {
+  width: 15px; height: 15px; margin: 0; font-size: 9.5px; font-weight: 600; color: #3a3e4b; transition: none;
+}
+.mg--mini .mg-d:nth-child(7n+6) .mg-num, .mg--mini .mg-d:nth-child(7n) .mg-num { color: #a5a9b6; }
+.mg--mini .mg-band { top: 1px; height: 14px; }
+.mg--mini .mg-band.is-s { left: 1px; border-radius: 7px 0 0 7px; }
+.mg--mini .mg-band.is-e { right: 1px; border-radius: 0 7px 7px 0; }
+.mg--mini .mg-band.is-s.is-e { border-radius: 7px; }
+.mg--mini .mg-band2 { bottom: 0; height: 2px; }
+.mg--mini .mg-d.has-hi .mg-num { color: #fff; font-weight: 800; }
+.mg--mini .mg-d.is-today .mg-num { background: #14161f; color: #fff; box-shadow: none; font-weight: 800; }
+.mg--mini .mg-dot1 { position: absolute; bottom: -1px; left: 50%; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; z-index: 2; }
+.ycal-key--now { width: 12px; height: 12px; border-radius: 50%; background: #14161f; }
+/* v1.57.1: подгонка мини-сетки под ширину телефона */
+.ycal--grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.ymini { display: flex; flex-direction: column; justify-content: flex-start; padding: 8px 4px 6px; min-width: 0; }
+.ymini__name { padding: 0 4px 5px; font-size: 12.5px; }
+.mg--mini, .mg--mini .mg-grid { min-width: 0; width: 100%; }
+.mg--mini .mg-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 0; }
+.mg--mini .mg-d { height: 14px; min-width: 0; }
+.mg--mini .mg-num { width: 13px; height: 13px; font-size: 8.5px; letter-spacing: -.02em; }
+.mg--mini .mg-band { top: 0; height: 14px; }
+
 </style>
 </head>
 <body>
@@ -14366,21 +14408,17 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const st = gradeState(gradeArg);
     const items = currentPlan();
 
-    /* месяцы друг под другом на всю ширину, крупно — как экран месяца */
+    /* v1.57.1: весь год на одном экране — сетка 3×4, без цветных шапок; внутри та же логика:
+       марафон — бледная лента, важное — яркий кружок, событие — точка, сегодня — чёрный */
     const cards = Array.from({ length: 12 }, (_, k) => {
       const m = (8 + k) % 12;
       const y = st.yearStart + (8 + k >= 12 ? 1 : 0);
       const isNowMonth = y === t.getFullYear() && m === t.getMonth();
-      const count = items.filter((p) => (p.kind === 'task' || p.kind === 'milestone') &&
-        new Date(p.startAt).getFullYear() === y && new Date(p.startAt).getMonth() === m).length;
-      return '<section class="rcal__m ycal-m' + (isNowMonth ? ' is-now' : '') + '" data-m="' + y + '-' + pad(m + 1) + '">' +
-        '<button class="ycal-m__head" onclick="SH.views.roadmap.openMonth(' + y + ', ' + m + ')">' +
-          '<b>' + MON_NOM[m] + (y !== t.getFullYear() ? ' <span>' + y + '</span>' : '') + '</b>' +
-          (count ? '<em>' + count + ' ' + plural(count, 'событие', 'события', 'событий') + '</em>' : '') +
-          icon('chevronRight', 16) +
-        '</button>' +
-        monthGrid(y, m, items, { tap: 'open', compact: true }) +
-      '</section>';
+      return '<button class="rcal__m ymini' + (isNowMonth ? ' is-now' : '') + '" data-m="' + y + '-' + pad(m + 1) + '" ' +
+          'onclick="SH.views.roadmap.openMonth(' + y + ', ' + m + ')">' +
+        '<span class="ymini__name"><i class="ymini__season ymini__season--' + seasonOf(m) + '"></i>' + MON_NOM[m] + '</span>' +
+        monthGrid(y, m, items, { mini: true, noWeekdays: true }) +
+      '</button>';
     }).join('');
 
     return '<div class="screen">' +
@@ -14389,12 +14427,13 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         iconButton('plus', 'Добавить в роадмап', 'SH.views.roadmap.addItem()')) +
       gradePicker(st.g, 'year', 'cal') +
       modeSwitch('calendar', st.g) +
-      '<div class="rcal ycal">' + cards + '</div>' +
+      '<div class="ycal-wd">' + WD.map((w) => '<span>' + w[0] + '</span>').join('') + '</div>' +
+      '<div class="rcal ycal ycal--grid">' + cards + '</div>' +
       '<div class="ycal-legend">' +
         '<span><i class="ycal-key ycal-key--band"></i>марафон</span>' +
         '<span><i class="ycal-key ycal-key--hi"></i>важное</span>' +
         '<span><i class="ycal-key ycal-key--dot"></i>событие</span>' +
-        '<span><i class="ycal-key ycal-key--today"></i>сегодня</span>' +
+        '<span><i class="ycal-key ycal-key--now"></i>сегодня</span>' +
       '</div>' +
     '</div>';
   }
@@ -14448,15 +14487,17 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           : '<i class="mg-band2' + cap + '" style="background:' + col + '"></i>';
       });
       const tap = o.tap === 'open' ? 'SH.views.roadmap.openDay(\'' + k + '\')' : 'SH.views.roadmap.tapDay(\'' + k + '\')';
-      cells += '<button class="mg-d' + (k === tk ? ' is-today' : '') + (k === o.selectedKey ? ' is-sel' : '') +
-          (hi ? ' has-hi' + (hi.done ? ' is-done' : '') : '') + '" data-day="' + k + '" onclick="' + tap + '"' +
+      const tag = o.mini ? 'span' : 'button';
+      cells += '<' + tag + ' class="mg-d' + (k === tk ? ' is-today' : '') + (k === o.selectedKey ? ' is-sel' : '') +
+          (hi ? ' has-hi' + (hi.done ? ' is-done' : '') : '') + '" data-day="' + k + '"' + (o.mini ? '' : ' onclick="' + tap + '"') +
           (hi ? ' style="--hi:' + stoneBg(hi.color) + '"' : '') + '>' +
         bands +
         '<span class="mg-num">' + dd + '</span>' +
-        '<span class="mg-dots">' + rest.map((p) => '<i style="background:' + stoneBg(p.color) + '"></i>').join('') + '</span>' +
-      '</button>';
+        (o.mini ? (rest.length ? '<i class="mg-dot1" style="background:' + stoneBg(rest[0].color) + '"></i>' : '')
+          : '<span class="mg-dots">' + rest.map((p) => '<i style="background:' + stoneBg(p.color) + '"></i>').join('') + '</span>') +
+      '</' + tag + '>';
     }
-    return '<div class="mg' + (o.compact ? ' mg--compact' : '') + '">' +
+    return '<div class="mg' + (o.mini ? ' mg--mini' : '') + '">' +
       (o.noWeekdays ? '' : '<div class="mg-wd">' + WD.map((w) => '<span>' + w + '</span>').join('') + '</div>') +
       '<div class="mg-grid">' + cells + '</div>' +
     '</div>';
