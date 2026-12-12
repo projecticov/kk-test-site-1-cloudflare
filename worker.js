@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 00:06 · 4ff31dc5
+   Сборка: 2026-12-13 00:11 · 7d181697
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 00:06 · 4ff31dc5';
+const BUILD = '2026-12-13 00:11 · 7d181697';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -941,14 +941,33 @@ async function tgFetchSite(url, maxChars) {
       return a ? tgDecode(a[1]) : '';
     };
     let image = meta('og:image') || meta('twitter:image');
+    /* v1.65: нет обложки для соцсетей — берём первую крупную картинку страницы (баннер), не логотип/иконку */
+    if (!image) {
+      const imgs = html.match(/<img[^>]+src=["'][^"']+["'][^>]*>/gi) || [];
+      for (const tag of imgs) {
+        const src = (tag.match(/src=["']([^"']+)["']/i) || [])[1] || '';
+        if (!/\.(jpe?g|png|webp)(\?|$)/i.test(src)) continue;
+        if (/logo|icon|sprite|avatar|favicon|badge|pixel|spacer|emoji|flag/i.test(src + ' ' + tag)) continue;
+        const w = Number((tag.match(/width=["']?(\d+)/i) || [])[1] || 0);
+        if (w && w < 300) continue;
+        image = tgDecode(src); break;
+      }
+    }
     try { if (image) image = new URL(image, res.url || url).href; } catch (e) { image = ''; }
+    /* ссылки страницы — чтобы дочитать «Deadlines / Dates / Apply» того же сайта */
+    const links = [];
+    const lre = /<a [^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let lm;
+    while ((lm = lre.exec(html)) && links.length < 200) {
+      try { links.push({ href: new URL(tgDecode(lm[1]), res.url || url).href, label: tgDecode(lm[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 80) }); } catch (e) { /* битая ссылка */ }
+    }
     const desc = meta('og:description') || meta('description');
     const text = tgDecode(html
       .replace(/<(script|style|noscript|svg|nav|footer|iframe)[\s\S]*?<\/\1>/gi, ' ')
       .replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr|section)>/gi, '\n')
       .replace(/<[^>]+>/g, ' '))
       .replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').replace(/\n{2,}/g, '\n').trim();
-    return { url: res.url || url, image, text: ((desc ? desc + '\n' : '') + text).slice(0, maxChars || 5000) };
+    return { url: res.url || url, image, links, text: ((desc ? desc + '\n' : '') + text).slice(0, maxChars || 5000) };
   } catch (e) { return null; }
 }
 
@@ -1316,6 +1335,7 @@ function webPrompt(site, hint, row, today) {
     '"closed" — набор этого сезона закрыт, а про следующий ничего не сказано, или программа отменена/закрыта; "unknown" — по странице не понять.',
     'Пиши ВСЁ на русском, названия программ и организаций оставляй как есть. Факты бери только со страницы, ничего не выдумывай — если факта нет, оставь поле пустым.',
     'deadline: дата YYYY-MM-DD, только если она прямо указана для ТЕКУЩЕГО/БЛИЖАЙШЕГО сезона; "Rolling" — только если прямо сказано про приём в любое время; иначе пусто.',
+    'Если дедлайнов несколько (ранний/обычный приём, этапы) — в deadline ближайший ещё НЕ прошедший, остальные перечисли в description. Если ранний прошёл, а обычный впереди — набор open.',
     'Для "upcoming" в description прямо напиши, что набор ещё не открыт и когда его ждать (только если это сказано на странице или в подсказке).',
     'description — 600–1200 символов, абзацами через \\n: что это; кто может участвовать (возраст/класс, могут ли иностранцы); как проходит и даты; что получат участники и сколько стоит (есть ли стипендии); как подать.',
     'Ответь ТОЛЬКО JSON: {"items":[{"title":"до 70 символов","category":"одно из: ' + TG_CATS.join(' | ') + '","cycle":"open | upcoming | closed | unknown",',
@@ -1337,6 +1357,21 @@ async function webCheckOne(env, src, today, autopublish) {
       .bind(nowISO(), 'страница не открылась или почти пустая (сайт закрыт от ботов)', src.url).run();
     return { url: src.url, error: 'страница не открылась' };
   }
+  /* v1.65: даты часто на соседней странице («Deadlines», «Key dates», «Apply») — дочитываем до двух таких страниц того же сайта */
+  try {
+    const host = new URL(site.url).host;
+    const KEY = /deadline|key-?dates|important-?dates|dates|timeline|calendar|admission|how-to-apply|apply|application|eligib|сроки|дедлайн|даты|қабылдау|прием|приём/i;
+    const seen = new Set([site.url.replace(/\/$/, '')]);
+    const extra = (site.links || [])
+      .filter((l) => { try { return new URL(l.href).host === host; } catch (e) { return false; } })
+      .filter((l) => KEY.test(l.href + ' ' + l.label) && !/login|signin|sign-in|portal|\.pdf$/i.test(l.href))
+      .map((l) => ({ href: l.href.replace(/\/$/, ''), score: (/deadline|dates|сроки|дедлайн|даты/i.test(l.href + ' ' + l.label) ? 2 : 1) }))
+      .sort((a, b) => b.score - a.score)
+      .filter((l) => (seen.has(l.href) ? false : (seen.add(l.href), true)))
+      .slice(0, 2);
+    const more = (await Promise.all(extra.map((l) => tgFetchSite(l.href, 5000)))).filter((p) => p && p.text.length > 200);
+    more.forEach((p) => { site.text = site.text.slice(0, 9000) + '\n\nСОСЕДНЯЯ СТРАНИЦА (' + p.url + '):\n' + p.text; if (!site.image && p.image) site.image = p.image; });
+  } catch (e) { /* без соседних страниц */ }
   const row = src.event_id ? await env.DB.prepare('select * from feed_events where id=?').bind(src.event_id).first() : null;
   const r = await tgAi(env, webPrompt(site, src.hint, row, today));
   const parsed = tgParseJson(r.text);
@@ -1654,6 +1689,14 @@ async function ensureReady(env) {
   await backfillUsernames(env);
   await backfillReadMarks(env);
   await fixTgRolling(env);
+  /* v1.65: сайты программ теперь дочитывают страницы с датами и берут баннер — один раз перепроверяем все */
+  try {
+    const rc = await env.DB.prepare("select value from meta where key='web_recheck_v165'").first();
+    if (!rc) {
+      await env.DB.prepare('update web_sources set last_checked=null').run();
+      await env.DB.prepare("insert or replace into meta (key, value) values ('web_recheck_v165', ?)").bind(nowISO()).run();
+    }
+  } catch (e) { /* таблицы ещё нет — проверятся и так */ }
 
   ready = true;
 }
