@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 23:06 · 94993cfd
+   Сборка: 2026-12-12 23:21 · f81fc892
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 23:06 · 94993cfd';
+const BUILD = '2026-12-12 23:21 · f81fc892';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -993,7 +993,11 @@ function tgPrompt(post, channel, today, pages, single) {
     '"extra_details":"2–3 строки: команда и призы для хакатонов; язык, нагрузка, отбор для курсов; оплата и часы для волонтёрства",',
     '"confidence":"0–1: насколько ты уверен, что это реальная актуальная возможность для школьников и поля верны"}],',
     '"skip_reason":"если items пустой — коротко почему"}',
-    'Год у дедлайна без года — ближайший будущий. Ссылку на подачу не бери из t.me.',
+    'ДЕДЛАЙН — самое важное поле. Пиши дату YYYY-MM-DD, только если она прямо указана в посте или на странице.',
+    'Если у даты нет года — бери год публикации поста (если такая дата раньше даты поста — следующий год). НЕ сдвигай дату на будущий год только потому, что она уже прошла.',
+    '"Rolling" — ТОЛЬКО если прямо сказано, что набор постоянный/круглый год/в любое время. Если дедлайн просто не указан — оставь deadline пустым.',
+    'Если дедлайн (по этим правилам) раньше сегодняшней даты — набор закрыт, НЕ включай эту возможность.',
+    'Ссылку на подачу не бери из t.me.',
     '',
     (single ? 'КАРТОЧКА:\n' : 'ПОСТ (' + (post.date || '').slice(0, 10) + '):\n') + String(post.text || '').slice(0, 3500)
   ];
@@ -1028,6 +1032,14 @@ async function feedExpire(env) {
 
 const tgAi = (env, prompt) => callGemini(env, prompt, null, null, null, null, { maxTokens: 6000, temperature: 0.2, timeoutMs: 40000 });
 
+/* v1.62.1: дедлайн — только дата YYYY-MM-DD, явный Rolling или пусто (раньше пустое подменялось на Rolling) */
+function tgDeadline(v) {
+  const d = String(v || '').trim();
+  const m = d.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (m) return m[1];
+  return /^rolling$/i.test(d) ? 'Rolling' : '';
+}
+
 /* поля карточки из ответа ИИ (общая часть для импорта и «Дополнить с сайта») */
 function tgFields(it) {
   const tags = (Array.isArray(it.sub_tags) ? it.sub_tags : String(it.sub_tags || '').split(','))
@@ -1039,7 +1051,7 @@ function tgFields(it) {
     format: pick(it.format, ['Online', 'Offline', 'Hybrid']), location: str(it.location, 120),
     eligibility_grade: str(it.eligibility_grade, 60), eligibility_notes: str(it.eligibility_notes, 300),
     cost: pick(it.cost, ['Free', 'Paid', 'Financial Aid']), price_details: str(it.price_details, 120),
-    deadline: str(it.deadline, 40) || 'Rolling', event_dates: str(it.event_dates, 60), benefits: str(it.benefits, 300),
+    deadline: tgDeadline(it.deadline), event_dates: str(it.event_dates, 60), benefits: str(it.benefits, 300),
     prestige_tier: pick(it.prestige_tier, ['Tier 1', 'Tier 2', 'Tier 3']), organizer: str(it.organizer, 120),
     extra_details: str(it.extra_details, 600)
   };
@@ -1054,7 +1066,7 @@ async function tgHandlePost(env, u, post, today, autopublish) {
   const r = await tgAi(env, tgPrompt(post, u, today, pages, false));
   const parsed = tgParseJson(r.text);
   const items = parsed && Array.isArray(parsed.items) ? parsed.items.slice(0, 5) : null;
-  const out = { verdict: 'skip', reason: '', ids: [], drafts: 0, published: 0, dups: 0 };
+  const out = { verdict: 'skip', reason: '', reasons: [], ids: [], drafts: 0, published: 0, dups: 0 };
   if (!items) { out.verdict = 'error'; out.reason = 'ИИ вернул не JSON'; return out; }
   if (!items.length) { out.reason = (parsed.skip_reason || 'не возможность'); return out; }
   for (const it of items) {
@@ -1072,7 +1084,14 @@ async function tgHandlePost(env, u, post, today, autopublish) {
     if (!cover && page && page.image) cover = await tgStoreImage(env, page.image);
     if (!cover && post.photo) cover = await tgStoreImage(env, post.photo);
     const conf = Number(it.confidence);
-    const publish = autopublish && (isNaN(conf) || conf >= 0.6) && apply !== postUrl;
+    /* дедлайн: старый пост без даты — почти наверняка набор закрыт; дата на год+ позже поста — ИИ сдвинул год */
+    const postAge = post.date ? (Date.now() - Date.parse(post.date)) / 86400000 : 0;
+    if (!f.deadline && postAge > 30) { out.reasons.push('«' + f.title + '»: дедлайн не указан, пост старше месяца'); continue; }
+    if (/^\d{4}/.test(f.deadline) && post.date && Date.parse(f.deadline) - Date.parse(post.date) > 330 * 86400000) {
+      out.reasons.push('«' + f.title + '»: дедлайн через год после поста — похоже, прошлогодний'); continue;
+    }
+    const sureDeadline = /^\d{4}/.test(f.deadline) || (f.deadline === 'Rolling' && postAge <= 30);
+    const publish = autopublish && (isNaN(conf) || conf >= 0.6) && apply !== postUrl && sureDeadline;
     const id = uid('fe');
     await env.DB.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at,source_url,source_channel) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(id, f.title, f.category, f.sub_tags, f.short_pitch, f.description, f.format, f.location,
@@ -1083,7 +1102,7 @@ async function tgHandlePost(env, u, post, today, autopublish) {
     if (publish) out.published++; else out.drafts++;
   }
   out.verdict = out.published || out.drafts ? (out.published ? 'published' : 'draft') : (out.dups ? 'dup' : 'skip');
-  if (!out.ids.length) out.reason = 'нет подходящих (категория или дедлайн)';
+  if (!out.ids.length) out.reason = out.reasons.length ? out.reasons.join('; ') : 'нет подходящих (категория или дедлайн)';
   return out;
 }
 
@@ -1153,6 +1172,18 @@ async function tgImport(env, opts) {
     summary.checked.push(u + ': ' + todo.length + (firstLeft ? '+' : ''));
   }
   return summary;
+}
+
+/* v1.62.1: до этой версии пустой дедлайн из Telegram подменялся на «Rolling» — такие записи
+   снимаем из ленты в черновики с пустым дедлайном (админ проверит или нажмёт «Дополнить с сайта») */
+async function fixTgRolling(env) {
+  try {
+    const done = await env.DB.prepare("select value from meta where key='tg_rolling_fix'").first();
+    if (done) return;
+    await env.DB.prepare("update feed_events set status='draft', deadline='', updated_at=? where created_by='tg-import' and deadline='Rolling' and status<>'expired'")
+      .bind(nowISO()).run();
+    await env.DB.prepare("insert or replace into meta (key, value) values ('tg_rolling_fix', ?)").bind(nowISO()).run();
+  } catch (e) { /* не мешаем запуску */ }
 }
 
 /* v1.62: догрузка истории — листаем канал назад страницами по ~20 постов, пока не дойдём
@@ -1379,6 +1410,7 @@ async function ensureReady(env) {
   await backfillCreatedByOrg(env);
   await backfillUsernames(env);
   await backfillReadMarks(env);
+  await fixTgRolling(env);
 
   ready = true;
 }
