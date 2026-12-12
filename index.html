@@ -9199,6 +9199,16 @@ input[type='date']::-webkit-date-and-time-value,
 input[type='time']::-webkit-date-and-time-value,
 input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; margin: 0; }
 
+/* ══════════ v1.54: неделя роадмапа — смена дня без перерисовки, лёгкий сдвиг списка ══════════ */
+.rm-task { gap: 10px; }
+.rm-task__time { width: auto !important; min-width: 40px; }
+.rm-slide-l { animation: rmSlideL .22s cubic-bezier(.22,.9,.28,1); }
+.rm-slide-r { animation: rmSlideR .22s cubic-bezier(.22,.9,.28,1); }
+@keyframes rmSlideL { from { opacity: .35; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes rmSlideR { from { opacity: .35; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+.rm-days { touch-action: pan-y; }
+@media (prefers-reduced-motion: reduce) { .rm-slide-l, .rm-slide-r { animation: none; } }
+
 </style>
 </head>
 <body>
@@ -13708,7 +13718,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   function timeLabel(iso) {
     const d = new Date(iso);
     if (isNaN(d)) return '';
-    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    return pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
   function dayLabel(d) { return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); }
   function plural(n, one, few, many) {
@@ -14457,6 +14467,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   /* ─────────────────────────── монтирование ─────────────────────────── */
 
   function mount(root) {
+    if (root.querySelector('.rm-strip')) bindSwipe();
     const cal = root.querySelector('.rcal');
     if (!cal) return;
     const fresh = calHash !== location.hash;
@@ -14467,19 +14478,92 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     if (target) setTimeout(() => target.scrollIntoView({ block: 'center' }), 40);
   }
 
+  /* ─────────── неделя обновляется на месте: без перерисовки экрана, меню и анимации входа ─────────── */
+
+  function weekRoot() {
+    const screen = document.querySelector('#root .screen');
+    return screen && screen.querySelector('.rm-strip') ? screen : null;
+  }
+  function currentWeekKey() {
+    const parts = location.hash.split('/');
+    const wIdx = parts.indexOf('w');
+    return (wIdx >= 0 && parts[wIdx + 1]) ? parts[wIdx + 1] : keyOf(today());
+  }
+  /* dir: -1 / 1 — день уезжает влево или вправо, 0 — просто обновить */
+  function patchWeek(dateKey, dir) {
+    const route = baseRoute() + '/w/' + dateKey;
+    const screen = weekRoot();
+    if (!screen || !SH.app.quietRoute) { SH.app.go(route); return; }
+    SH.app.quietRoute(route);
+    const tmp = document.createElement('div');
+    tmp.innerHTML = weekScreen(parseKey(dateKey));
+    const fresh = tmp.firstElementChild;
+    if (!fresh) return;
+    const y = window.scrollY;
+    const st = screen.scrollTop;
+    screen.innerHTML = fresh.innerHTML;
+    screen.scrollTop = st;
+    if (window.scrollY !== y) window.scrollTo(0, y);
+    if (dir) {
+      const days = screen.querySelector('.rm-days');
+      if (days) {
+        days.classList.remove('rm-slide-l', 'rm-slide-r');
+        void days.offsetWidth;
+        days.classList.add(dir > 0 ? 'rm-slide-l' : 'rm-slide-r');
+      }
+    }
+  }
+  /* после изменения данных: неделя — на месте, остальные экраны — обычной перерисовкой */
+  function refresh() {
+    if (weekRoot()) patchWeek(currentWeekKey(), 0);
+    else SH.app.render();
+  }
+
+  /* свайп влево/вправо по списку дня — соседний день */
+  let swipeBound = false;
+  function bindSwipe() {
+    if (swipeBound) return;
+    swipeBound = true;
+    let sx = 0, sy = 0, on = false;
+    document.addEventListener('touchstart', (ev) => {
+      const t = ev.touches[0];
+      on = !!(t && ev.target.closest && ev.target.closest('.rm-days, .rm-strip') && weekRoot() && !document.querySelector('.sheet'));
+      if (on) { sx = t.clientX; sy = t.clientY; }
+    }, { passive: true });
+    document.addEventListener('touchend', (ev) => {
+      if (!on) return;
+      on = false;
+      const t = ev.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+      const next = shift(parseKey(currentWeekKey()), dx < 0 ? 1 : -1);
+      patchWeek(keyOf(next), dx < 0 ? 1 : -1);
+    }, { passive: true });
+  }
+
   /* ─────────────────────────── действия ─────────────────────────── */
 
   const actions = {
     /* навигация между масштабами (работает и для личного роадмапа, и для роадмапа команды) */
     zoomTo(dateKey) { SH.app.go(baseRoute() + '/w/' + dateKey); },
     shiftWeek(delta) {
-      const parts = location.hash.split('/');
-      const wIdx = parts.indexOf('w');
-      const cur = (wIdx >= 0 && parts[wIdx + 1]) ? parts[wIdx + 1] : keyOf(today());
-      SH.app.go(baseRoute() + '/w/' + keyOf(shift(parseKey(cur), delta * 7)));
+      patchWeek(keyOf(shift(parseKey(currentWeekKey()), delta * 7)), delta);
     },
-    goToday() { SH.app.go(baseRoute() + '/w/' + keyOf(today())); },
-    pickDay(dateKey) { SH.app.go(baseRoute() + '/w/' + dateKey); },
+    goToday() {
+      const k = keyOf(today());
+      patchWeek(k, k > currentWeekKey() ? 1 : (k < currentWeekKey() ? -1 : 0));
+    },
+    pickDay(dateKey) {
+      const cur = currentWeekKey();
+      patchWeek(dateKey, dateKey > cur ? 1 : (dateKey < cur ? -1 : 0));
+    },
+    /* вызывается из app.js при изменении плана; true — неделя обновлена на месте */
+    syncWeek() {
+      if (!weekRoot() || document.querySelector('.sheet')) return false;
+      patchWeek(currentWeekKey(), 0);
+      return true;
+    },
     openMonth(year, month) {
       const first = new Date(year, month, 1);
       const target = (first <= today() && today() < new Date(year, month + 1, 1)) ? today() : first;
@@ -14555,7 +14639,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
       ui.closeSheet();
       ui.toast(id ? 'Сохранено' : (activeChatId ? 'Добавлено в роадмап команды' : 'Добавлено в роадмап'));
-      SH.app.render();
+      refresh();
     },
 
     removeItem(id) {
@@ -14563,7 +14647,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       ui.confirmSheet('Удалить из роадмапа?', 'Пункт исчезнет со всех дней и из обоих режимов.', 'Удалить', () => {
         store.deletePlanItem(id);
         ui.toast('Удалено');
-        SH.app.render();
+        refresh();
       });
     },
 
@@ -14580,7 +14664,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       const item = store.planItem(id);
       if (!item) return;
       store.updatePlanItem(id, { done: !item.done });
-      SH.app.render();
+      refresh();
     },
 
     toggleDone(id) {
@@ -14589,7 +14673,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       store.updatePlanItem(id, { done: !item.done });
       ui.closeSheet();
       ui.toast(item.done ? 'Вернули в план' : 'Отмечено готовым');
-      SH.app.render();
+      refresh();
     },
 
     addCheck(id) {
@@ -14598,17 +14682,17 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       store.addPlanCheck(id, el.value);
       el.value = '';
       actions.openItem(id);
-      SH.app.render();
+      refresh();
     },
     toggleCheck(itemId, checkId) {
       store.togglePlanCheck(itemId, checkId);
       actions.openItem(itemId);
-      SH.app.render();
+      refresh();
     },
     removeCheck(itemId, checkId) {
       store.removePlanCheck(itemId, checkId);
       actions.openItem(itemId);
-      SH.app.render();
+      refresh();
     },
 
     /* «добавить из агрегатора» — вызывается с карточки события */
@@ -14684,9 +14768,9 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     },
 
     /* ── цели и шаги ── */
-    toggleGoals() { goalsOpen = !goalsOpen; SH.app.render(); },
-    selectGoal(id) { selectedGoalId = id; SH.app.render(); },
-    toggleGoalTask(id) { store.toggleTask(id); SH.app.render(); },
+    toggleGoals() { goalsOpen = !goalsOpen; refresh(); },
+    selectGoal(id) { selectedGoalId = id; refresh(); },
+    toggleGoalTask(id) { store.toggleTask(id); refresh(); },
 
     addGoal() {
       ui.sheet({
@@ -14707,7 +14791,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       goalsOpen = true;
       ui.closeSheet();
       ui.toast('Цель создана');
-      SH.app.render();
+      refresh();
     },
 
     deleteGoal(id) {
@@ -14715,7 +14799,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         store.deleteGoal(id);
         selectedGoalId = null;
         ui.toast('Цель удалена');
-        SH.app.render();
+        refresh();
       });
     },
 
@@ -14735,7 +14819,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       store.addTask(selectedGoalId, v('task-title').trim(), v('task-date').trim());
       ui.closeSheet();
       ui.toast('Шаг добавлен');
-      SH.app.render();
+      refresh();
     },
 
     async generate() {
@@ -14773,7 +14857,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       ui.closeSheet();
       // аудит 2.8: если модель не ответила, прямо говорим, что это типовой шаблон
       ui.toast(usedModel ? 'План от ИИ: ' + plan.length + ' шагов' : 'ИИ не ответил — это типовой план-шаблон, не ответ модели');
-      SH.app.render();
+      refresh();
     }
   };
 
@@ -26756,6 +26840,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       if (location.hash === hash) { render(); return; }
       location.hash = hash;
     },
+    /* сменить адрес без перерисовки экрана (для экранов, которые обновляют себя сами) */
+    quietRoute(hash) {
+      setHash(hash);
+      lastRouteKey = location.hash;
+    },
     back() {
       if (history.length > 1) history.back();
       else app.go('#/explore');
@@ -27142,6 +27231,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         SH.views.community.syncPostDetail(location.hash.split('/')[2]);
         return;
       }
+      /* неделя роадмапа обновляет себя на месте — без перерисовки всего экрана и меню */
+      if (reason === 'plan' && SH.views.roadmap && SH.views.roadmap.syncWeek && SH.views.roadmap.syncWeek()) return;
       render();
     });
 
