@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 23:21 · f81fc892
+   Сборка: 2026-12-12 23:42 · c0786976
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 23:21 · f81fc892';
+const BUILD = '2026-12-12 23:42 · c0786976';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -457,6 +457,10 @@ const TABLES = [
   `create table if not exists tg_seen (
     source text, post_id integer, verdict text, event_id text, reason text, created_at text,
     primary key (source, post_id))`,
+  /* v1.63: официальные страницы ежегодных программ */
+  `create table if not exists web_sources (
+    url text primary key, hint text, title text, event_id text, enabled integer default 1,
+    last_checked text, last_error text, last_cycle text, added_at text)`,
   /* v1.61: картинки возможностей, сохранённые к себе (base64) */
   `create table if not exists fe_images (id text primary key, mime text, data text, size integer, created_at text)`,
   /* аудит 1.4: дневной счётчик запросов к ИИ на пользователя */
@@ -922,7 +926,7 @@ const tgNormUrl = (u) => {
 const tgSkipLink = (u) => /^https?:\/\/(?:www\.)?(t\.me|telegram\.me|instagram\.com|youtube\.com|youtu\.be|wa\.me|tiktok\.com|vk\.com|facebook\.com|x\.com|twitter\.com)\//i.test(u);
 
 /* страница организатора: текст + og:image */
-async function tgFetchSite(url) {
+async function tgFetchSite(url, maxChars) {
   if (!/^https?:\/\//i.test(url || '') || tgSkipLink(url)) return null;
   try {
     const res = await fetch(url, { headers: { 'user-agent': TG_UA, 'accept-language': 'ru,en;q=0.8' }, redirect: 'follow', signal: tgTimeout(9000) });
@@ -942,7 +946,7 @@ async function tgFetchSite(url) {
       .replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr|section)>/gi, '\n')
       .replace(/<[^>]+>/g, ' '))
       .replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').replace(/\n{2,}/g, '\n').trim();
-    return { url: res.url || url, image, text: ((desc ? desc + '\n' : '') + text).slice(0, 5000) };
+    return { url: res.url || url, image, text: ((desc ? desc + '\n' : '') + text).slice(0, maxChars || 5000) };
   } catch (e) { return null; }
 }
 
@@ -1256,6 +1260,144 @@ async function tgBackfill(env, opts) {
     summary.pages.push(u + ': ' + todo.length + (pending ? '+' : '') + (reached && !pending ? ' (история загружена)' : ''));
   }
   return summary;
+}
+
+/* ───────────── v1.63: ежегодные программы с официальных сайтов ─────────────
+   Список официальных страниц (летние школы вузов, международные конкурсы). Раз в 10 минут
+   крон берёт 3 страницы, которые не проверялись 14 дней: ИИ читает страницу, определяет,
+   открыт ли набор сейчас, ещё не открыт или уже закрыт, и обновляет одну карточку на
+   программу. Закрытые уходят в «Истекло» и сами возвращаются, когда откроется новый набор. */
+const WEB_DEFAULT_SOURCES = [
+  ['https://globalscholars.yale.edu/how-to-apply', 'Yale Young Global Scholars (YYGS) — летняя программа Йеля для старшеклассников со всего мира'],
+  ['https://www.launchx.com/', 'LaunchX — летняя программа по предпринимательству для старшеклассников'],
+  ['https://spcs.stanford.edu/programs/stanford-pre-collegiate-summer-institutes', 'Stanford Pre-Collegiate Summer Institutes'],
+  ['https://spcs.stanford.edu/programs/stanford-university-mathematics-camp-sumac', 'Stanford University Mathematics Camp (SUMaC)'],
+  ['https://summer.harvard.edu/high-school-programs/pre-college-program/', 'Harvard Pre-College Program'],
+  ['https://summer.harvard.edu/high-school-programs/secondary-school-program/', 'Harvard Secondary School Program'],
+  ['https://www.cee.org/programs/research-science-institute', 'Research Science Institute (RSI) при MIT; иностранные школьники попадают через национальный отбор'],
+  ['https://ssp.org/', 'Summer Science Program (SSP)'],
+  ['https://rossprogram.org/', 'Ross Mathematics Program'],
+  ['https://promys.org/', 'PROMYS — летняя математическая программа Бостонского университета'],
+  ['https://www.mathcamp.org/', 'Canada/USA Mathcamp'],
+  ['https://education.wolfram.com/summer-research-high-school/admission/', 'Wolfram High School Summer Research Program'],
+  ['https://breakthroughjuniorchallenge.org/', 'Breakthrough Junior Challenge — конкурс научных видео, ежегодный'],
+  ['https://technovationchallenge.org/', 'Technovation Girls — конкурс мобильных приложений и ИИ для девушек'],
+  ['https://diamondchallenge.org/', 'Diamond Challenge — конкурс бизнес-идей для старшеклассников'],
+  ['https://conrad.spacecenter.org/', 'Conrad Challenge; по официальному гайду регистрация команд (Activation Stage) сезона 2026–2027 закрылась 29 октября 2026'],
+  ['https://www.johnlockeinstitute.com/essay-competition', 'John Locke Institute Essay Competition — ежегодный конкурс эссе'],
+  ['https://www.immerse.education/about/programmes/immerse-essay-competition', 'Immerse Education Essay Competition'],
+  ['https://precollege.sps.columbia.edu/', 'Columbia Pre-College Programs'],
+  ['https://www.risefortheworld.org/', 'Rise — глобальная программа Schmidt Futures и Rhodes Trust для 15–17 лет'],
+  ['https://precollege.brown.edu/', 'Brown Pre-College Programs'],
+  ['https://bowseat.org/programs/blue-planet-awareness-contest/faqs/', 'Bow Seat Blue Planet Awareness Contest (бывший Ocean Awareness Contest)'],
+  ['https://www.nyas.org/learning/high-school-research-programs/the-junior-academy/', 'The Junior Academy, New York Academy of Sciences'],
+  ['https://news.samsung.com/kz_ru/solve-for-tomorrow-start-2026', 'Samsung Solve for Tomorrow Казахстан — ежегодный конкурс школьных стартапов; на этой странице набор 2026 года (с 1 марта по конец апреля 2026), следующий сезон ожидается весной 2027'],
+  ['https://www.stonybrook.edu/garcia/', 'Garcia Summer Scholar Program, Stony Brook University']
+];
+
+async function webSeedSources(env) {
+  const done = await env.DB.prepare("select value from meta where key='web_seeded_v1'").first();
+  if (done) return;
+  const now = nowISO();
+  for (const [url, hint] of WEB_DEFAULT_SOURCES) {
+    await env.DB.prepare('insert or ignore into web_sources (url, hint, enabled, added_at) values (?,?,1,?)').bind(url, hint, now).run();
+  }
+  await env.DB.prepare("insert or replace into meta (key, value) values ('web_seeded_v1', ?)").bind(now).run();
+}
+
+function webPrompt(site, hint, row, today) {
+  return [
+    'Ты редактор каталога возможностей для школьников Казахстана (7–12 класс). Сегодня ' + today + '.',
+    'Ниже текст официальной страницы ежегодной программы или конкурса' + (hint ? ' (подсказка редакции: ' + hint + ')' : '') + '.',
+    'Составь ОДНУ карточку на текущий или ближайший сезон и определи cycle:',
+    '"open" — приём заявок идёт сейчас и дедлайн ещё не прошёл; "upcoming" — набор на следующий сезон ещё не открыт или дедлайн ещё не объявлен, но программа ежегодная и продолжается;',
+    '"closed" — набор этого сезона закрыт, а про следующий ничего не сказано, или программа отменена/закрыта; "unknown" — по странице не понять.',
+    'Пиши ВСЁ на русском, названия программ и организаций оставляй как есть. Факты бери только со страницы, ничего не выдумывай — если факта нет, оставь поле пустым.',
+    'deadline: дата YYYY-MM-DD, только если она прямо указана для ТЕКУЩЕГО/БЛИЖАЙШЕГО сезона; "Rolling" — только если прямо сказано про приём в любое время; иначе пусто.',
+    'Для "upcoming" в description прямо напиши, что набор ещё не открыт и когда его ждать (только если это сказано на странице или в подсказке).',
+    'description — 600–1200 символов, абзацами через \\n: что это; кто может участвовать (возраст/класс, могут ли иностранцы); как проходит и даты; что получат участники и сколько стоит (есть ли стипендии); как подать.',
+    'Ответь ТОЛЬКО JSON: {"items":[{"title":"до 70 символов","category":"одно из: ' + TG_CATS.join(' | ') + '","cycle":"open | upcoming | closed | unknown",',
+    '"sub_tags":["3–6 тегов"],"short_pitch":"до 140 символов","description":"…","format":"Online | Offline | Hybrid","location":"Страна, город или Global",',
+    '"eligibility_grade":"например 9-11","eligibility_notes":"","cost":"Free | Paid | Financial Aid","price_details":"","deadline":"",',
+    '"event_dates":"","benefits":"","prestige_tier":"Tier 1 | Tier 2 | Tier 3","apply_url":"официальная ссылка на подачу","organizer":"","extra_details":"",',
+    '"confidence":"0–1"}]}',
+    row ? '\nТЕКУЩАЯ КАРТОЧКА (обнови по странице): ' + row.title + ' · дедлайн ' + (row.deadline || '—') : '',
+    '',
+    'СТРАНИЦА (' + site.url + '):',
+    site.text
+  ].filter((l) => l !== '').join('\n');
+}
+
+async function webCheckOne(env, src, today, autopublish) {
+  const site = await tgFetchSite(src.url, 14000);
+  if (!site || site.text.length < 300) {
+    await env.DB.prepare('update web_sources set last_checked=?, last_error=? where url=?')
+      .bind(nowISO(), 'страница не открылась или почти пустая (сайт закрыт от ботов)', src.url).run();
+    return { url: src.url, error: 'страница не открылась' };
+  }
+  const row = src.event_id ? await env.DB.prepare('select * from feed_events where id=?').bind(src.event_id).first() : null;
+  const r = await tgAi(env, webPrompt(site, src.hint, row, today));
+  const parsed = tgParseJson(r.text);
+  const it = parsed && Array.isArray(parsed.items) && parsed.items[0];
+  if (!it) {
+    await env.DB.prepare('update web_sources set last_checked=?, last_error=? where url=?').bind(nowISO(), 'ИИ не разобрал страницу', src.url).run();
+    return { url: src.url, error: 'ИИ не разобрал' };
+  }
+  const f = tgFields(it);
+  if (!f.title || !f.category) {
+    await env.DB.prepare('update web_sources set last_checked=?, last_error=? where url=?').bind(nowISO(), 'нет названия или категории', src.url).run();
+    return { url: src.url, error: 'нет категории' };
+  }
+  let cycle = ['open', 'upcoming', 'closed', 'unknown'].includes(it.cycle) ? it.cycle : 'unknown';
+  const dated = /^\d{4}-\d{2}-\d{2}$/.test(f.deadline);
+  if (dated && f.deadline < today) { cycle = 'closed'; f.deadline = ''; }
+  if (cycle === 'open' && !dated && f.deadline !== 'Rolling') cycle = 'unknown';
+  const conf = Number(it.confidence);
+  const sure = isNaN(conf) || conf >= 0.6;
+  const status = cycle === 'closed' ? 'expired'
+    : (cycle === 'open' || cycle === 'upcoming') && sure && autopublish ? 'published' : 'draft';
+  const apply = /^https?:\/\//i.test(String(it.apply_url || '')) ? str(it.apply_url, 400) : site.url;
+  let target = row;
+  if (!target) {
+    const dup = await tgFindDup(env, f.title, apply);
+    if (dup) target = await env.DB.prepare('select * from feed_events where id=?').bind(dup).first();
+  }
+  let id;
+  if (target) {
+    id = target.id;
+    const sets = []; const args = [];
+    Object.keys(f).forEach((k) => { if (k === 'deadline' || (f[k] && f[k] !== '[]')) { sets.push(k + '=?'); args.push(f[k]); } });
+    if (!target.cover_image && site.image) { const c = await tgStoreImage(env, site.image); if (c) { sets.push('cover_image=?'); args.push(c); } }
+    /* опубликованное админом вручную в черновики не прячем; системные статусы обновляем */
+    if (!(target.status === 'published' && status === 'draft')) { sets.push('status=?'); args.push(status); }
+    sets.push('updated_at=?'); args.push(nowISO()); args.push(id);
+    await env.DB.prepare('update feed_events set ' + sets.join(',') + ' where id=?').bind(...args).run();
+  } else {
+    id = uid('fe');
+    const cover = site.image ? await tgStoreImage(env, site.image) : '';
+    await env.DB.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at,source_url,source_channel) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, f.title, f.category, f.sub_tags, f.short_pitch, f.description, f.format, f.location,
+        f.eligibility_grade, f.eligibility_notes, f.cost, f.price_details, f.deadline, f.event_dates,
+        f.benefits, f.prestige_tier, apply, cover, status, f.extra_details, f.organizer, 0, 0, 0,
+        'web-import', nowISO(), nowISO(), src.url, 'web').run();
+  }
+  await env.DB.prepare('update web_sources set last_checked=?, last_error=?, event_id=?, title=?, last_cycle=? where url=?')
+    .bind(nowISO(), '', id, f.title, cycle, src.url).run();
+  return { url: src.url, title: f.title, cycle, status };
+}
+
+async function webCheck(env, opts) {
+  const o = opts || {};
+  await webSeedSources(env);
+  const autopublish = (await tgSetting(env, 'tg_autopublish', '1')) === '1';
+  const today = new Date().toISOString().slice(0, 10);
+  const since = new Date(Date.now() - (o.days || 14) * 86400000).toISOString();
+  const rows = await env.DB.prepare("select * from web_sources where enabled=1 and (last_checked is null or last_checked < ?) order by coalesce(last_checked,'') asc limit ?")
+    .bind(o.force ? '9999' : since, o.n || 3).all();
+  const list = rows.results || [];
+  const out = await Promise.all(list.map((s) => webCheckOne(env, s, today, autopublish)
+    .catch((e) => ({ url: s.url, error: 'ИИ ' + String(e.message || e).slice(0, 80) }))));
+  return { checked: out };
 }
 
 /* «Дополнить с сайта»: перечитать страницу организатора и переписать карточку */
@@ -2953,6 +3095,35 @@ async function api(request, env, url, origin, ctx) {
     await db.prepare('delete from tg_sources where username=?').bind(tgM[1]).run();
     await audit(env, me.id, 'admin.tg.del', tgM[1], tgM[1]);
     return json({ ok: true }, 200, origin);
+  }
+  /* ── v1.63: сайты ежегодных программ ── */
+  if (path === '/admin/web-sources' && method === 'GET') {
+    const g = notAdmin(); if (g) return g;
+    await webSeedSources(env);
+    const rows = await db.prepare('select w.*, f.status as ev_status, f.deadline as ev_deadline from web_sources w left join feed_events f on f.id=w.event_id order by w.added_at, w.url').all();
+    return json({ ok: true, sources: (rows.results || []).map((r) => ({
+      url: r.url, hint: r.hint || '', title: r.title || '', enabled: !!r.enabled, lastChecked: r.last_checked || '',
+      lastError: r.last_error || '', cycle: r.last_cycle || '', eventId: r.event_id || '',
+      eventStatus: r.ev_status || '', deadline: r.ev_deadline || ''
+    })) }, 200, origin);
+  }
+  if (path === '/admin/web-sources' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const u = str(body.url, 400);
+    if (!/^https?:\/\/[^\s]+$/i.test(u)) return json({ ok: false, error: 'Нужна ссылка на официальную страницу программы' }, 400, origin);
+    await db.prepare('insert or ignore into web_sources (url, hint, enabled, added_at) values (?,?,1,?)').bind(u, str(body.hint, 300), nowISO()).run();
+    await audit(env, me.id, 'admin.web.add', u, u);
+    return json({ ok: true }, 201, origin);
+  }
+  if (path === '/admin/web-sources/delete' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    await db.prepare('delete from web_sources where url=?').bind(str(body.url, 400)).run();
+    return json({ ok: true }, 200, origin);
+  }
+  if (path === '/admin/web-sources/run' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const out = await webCheck(env, { n: 4, force: true });
+    return json(Object.assign({ ok: true }, out), 200, origin);
   }
   if (path === '/admin/tg-settings' && method === 'PATCH') {
     const g = notAdmin(); if (g) return g;
@@ -7459,6 +7630,8 @@ export default {
       /* v1.60: каждые 10 минут — 2 Telegram-канала (полный круг ≈ час) */
       ctx.waitUntil(ensureReady(env).then(() => tgImport(env, { sources: 2, ai: 6, parallel: 3 }))
         .then(() => tgBackfill(env, { sources: 2, ai: 9, parallel: 3 })).catch(() => {}));
+      /* v1.63: 3 официальные страницы программ за прогон, каждая — раз в 14 дней */
+      ctx.waitUntil(ensureReady(env).then(() => webCheck(env, { n: 3 })).catch(() => {}));
     }
   },
 

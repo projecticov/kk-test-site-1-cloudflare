@@ -10241,6 +10241,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     adminTgSourceSet(u, enabled) { return this.request('PATCH', '/api/admin/tg-sources/' + encodeURIComponent(u), { enabled }); },
     adminTgSourceDel(u) { return this.request('DELETE', '/api/admin/tg-sources/' + encodeURIComponent(u)); },
     adminTgRun() { return this.request('POST', '/api/admin/tg-import/run', { sources: 4 }, 180000); },
+    adminWebSources() { return this.request('GET', '/api/admin/web-sources'); },
+    adminWebSourceAdd(url, hint) { return this.request('POST', '/api/admin/web-sources', { url, hint }); },
+    adminWebSourceDel(url) { return this.request('POST', '/api/admin/web-sources/delete', { url }); },
+    adminWebRun() { return this.request('POST', '/api/admin/web-sources/run', {}, 180000); },
     adminTgSettings(payload) { return this.request('PATCH', '/api/admin/tg-settings', payload); },
     adminFeedEnrich(id) { return this.request('POST', '/api/admin/feed-events/' + encodeURIComponent(id) + '/enrich', {}, 90000); },
     adminFeedCleanup(confirm) { return this.request('POST', '/api/admin/feed-events/cleanup', { confirm: !!confirm }, 60000); },
@@ -20420,6 +20424,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
     return pageHead('Мероприятия', 'Единая база ленты: мастер-шаблон столбцов + приоритет, просмотры и заявки',
       '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.feCleanup()">' + icon('trash', 16) + 'Удалить старые</button>' +
+      '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.webSourcesSheet()">' + icon('globe', 16) + 'Сайты программ</button>' +
       '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.tgSourcesSheet()">' + icon('send', 16) + 'Telegram-каналы</button>' +
       '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.feedForm(null)">' + icon('plus', 16) + 'Создать</button>') +
       '<div class="row" style="gap:8px;margin:0 0 12px;flex-wrap:wrap">' +
@@ -20445,7 +20450,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
               : '<span class="rank-badge" style="width:38px;height:38px;border-radius:10px">' + icon(cat.glyph, 17) + '</span>') +
             '<div style="min-width:0"><div style="font-weight:650;max-width:260px" class="ellipsis">' + e(ev.title) + '</div>' +
             '<div class="small muted ellipsis" style="max-width:260px">' + e(ev.organizer || ev.location || '') + '</div>' +
-            (ev.sourceChannel ? '<a class="small" href="' + e(ev.sourceUrl) + '" target="_blank" rel="noopener noreferrer">из @' + e(ev.sourceChannel) + ' ↗</a>' : '') +
+            (ev.sourceChannel ? '<a class="small" href="' + e(ev.sourceUrl) + '" target="_blank" rel="noopener noreferrer">' +
+              (ev.sourceChannel === 'web' ? 'с официального сайта' : 'из @' + e(ev.sourceChannel)) + ' ↗</a>' : '') +
             '</div></div></td>' +
           '<td><span class="tag">' + e(FE_CAT_RU[ev.category] || ev.category) + '</span></td>' +
           '<td style="white-space:nowrap">' + (ev.deadline ? e(ui.shortDate(ev.deadline)) : '—') + '</td>' +
@@ -21700,6 +21706,59 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         ui.toast('Карточка дополнена с сайта');
         refreshAfterFeedChange();
       }).catch((err) => { ui.toast(err.message); if (btn) { btn.disabled = false; btn.style.opacity = ''; } });
+    },
+    webSourcesSheet(note) {
+      const CY = { open: ['набор открыт', 'tag--mint'], upcoming: ['набор скоро', 'tag--sun'], closed: ['набор закрыт', ''], unknown: ['непонятно', ''] };
+      SH.api.adminWebSources().then((r) => {
+        const list = (r && r.sources) || [];
+        ui.sheet({
+          title: 'Сайты программ',
+          subtitle: 'Официальные страницы ежегодных программ и конкурсов. ИИ раз в две недели перечитывает каждую: открыт ли набор, дедлайн, условия. Закрытые уходят в «Истекло» и возвращаются сами, когда откроется новый набор.',
+          body:
+            (note ? '<div class="small" style="margin-bottom:10px">' + e(note) + '</div>' : '') +
+            '<div class="row" style="gap:8px;margin-bottom:12px">' +
+              '<input class="input grow" id="web-new" placeholder="https://… официальная страница программы">' +
+              '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.webAdd()">Добавить</button>' +
+            '</div>' +
+            '<div class="list">' + list.map((s) => {
+              const c = CY[s.cycle];
+              const host = (s.url.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || s.url;
+              return '<div class="item" style="padding:10px 12px;align-items:center;gap:10px">' +
+                '<div class="grow" style="min-width:0">' +
+                  '<b>' + e(s.title || (s.hint || '').split(' — ')[0] || host) + '</b> ' +
+                  (c ? '<span class="tag ' + c[1] + '">' + c[0] + '</span>' : '') +
+                  '<div class="small muted ellipsis"><a href="' + e(s.url) + '" target="_blank" rel="noopener noreferrer">' + e(host) + ' ↗</a>' +
+                    (s.deadline ? ' · дедлайн ' + e(s.deadline === 'Rolling' ? 'в любое время' : ui.shortDate(s.deadline)) : '') +
+                    ' · ' + (s.lastChecked ? 'проверено ' + ui.shortDate(s.lastChecked) : 'в очереди') + '</div>' +
+                  (s.lastError ? '<div class="small" style="color:var(--danger)">' + e(s.lastError) + '</div>' : '') +
+                '</div>' +
+                '<button class="icon-btn icon-btn--plain" style="width:32px;height:32px;color:var(--danger)" data-url="' + e(s.url) + '" onclick="SH.views.admin.webDel(this.dataset.url)">' + icon('trash', 16) + '</button>' +
+              '</div>';
+            }).join('') + '</div>' +
+            '<button class="btn btn--soft btn--block" id="web-run" style="margin-top:14px" onclick="SH.views.admin.webRun()">Проверить сейчас (4 сайта)</button>'
+        });
+      }).catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    webAdd() {
+      const el = document.getElementById('web-new');
+      const v = el ? el.value.trim() : '';
+      if (!v) return;
+      SH.api.adminWebSourceAdd(v, '').then(() => this.webSourcesSheet('Добавлено — проверим при следующем прогоне или нажмите «Проверить сейчас».'))
+        .catch((err) => ui.toast(err.message));
+    },
+    webDel(url) {
+      SH.api.adminWebSourceDel(url).then(() => this.webSourcesSheet('Сайт убран из списка. Карточка в ленте осталась.')).catch((err) => ui.toast(err.message));
+    },
+    webRun() {
+      const b = document.getElementById('web-run');
+      if (b) { b.disabled = true; b.textContent = 'Читаю сайты… до 2 минут'; }
+      SH.api.adminWebRun().then((r) => {
+        const note = 'Проверено: ' + ((r.checked || []).map((x) => (x.title || x.url) + ' — ' + (x.error || x.cycle)).join('; ') || 'нечего');
+        return SH.api.adminFeedEvents().then((x) => {
+          cache.feedEvents = (x && x.events) || []; cache.loaded.feedEvents = true; refreshAfterFeedChange();
+          this.webSourcesSheet(note);
+        });
+      }).catch((err) => { ui.toast('Не получилось: ' + err.message); if (b) { b.disabled = false; b.textContent = 'Проверить сейчас (4 сайта)'; } });
     },
     feCleanup() {
       SH.api.adminFeedCleanup(false).then((r) => {
