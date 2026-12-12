@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 16:03 · aa261972
+   Сборка: 2026-12-12 16:10 · bbc3a527
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 16:03 · aa261972';
+const BUILD = '2026-12-12 16:10 · bbc3a527';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -510,6 +510,10 @@ const COLUMNS = [
   ['messages', 'updated_at', 'text'],
   ['chats', 'pinned_msg_id', 'text'],
   ['plan_items', 'chat_id', 'text'],
+  /* v1.56: важность события и напоминание (push за час до дела, за сутки до дедлайна/марафона) */
+  ['plan_items', 'importance', 'text'],
+  ['plan_items', 'notify', 'integer default 0'],
+  ['plan_items', 'notified_at', 'text'],
   ['users', 'admin_tags', "text default '[]'"],
   ['users', 'admin_note', 'text'],
   /* аудит 1.5: какая организация создала аккаунт — только ей можно сбрасывать пароль */
@@ -735,6 +739,44 @@ async function sendPush(env, sub, payload, subject) {
 }
 
 /** Напоминания: события в ближайшие 48 часов и просроченные. */
+/* v1.56: напоминания о событиях роадмапа с включённым «Напомнить».
+   Дело — за час до начала, дедлайн и марафон — за сутки. Каждое событие напоминаем один раз
+   (notified_at); командные события — всем участникам чата. Запускается по крону каждые 10 минут. */
+const PLAN_LEAD_MS = { task: 60 * 60000, milestone: 24 * 3600000, track: 24 * 3600000 };
+async function planReminders(env, nowMs) {
+  const now = typeof nowMs === 'number' ? nowMs : Date.now();
+  const from = new Date(now - 3600000).toISOString();
+  const to = new Date(now + 25 * 3600000).toISOString();
+  const rows = await env.DB.prepare(
+    `select * from plan_items where notify=1 and coalesce(done,0)=0 and notified_at is null
+       and start_at >= ? and start_at <= ? order by start_at limit 300`).bind(from, to).all();
+  let sent = 0;
+  for (const r of (rows.results || [])) {
+    const at = Date.parse(r.start_at);
+    if (!isFinite(at)) continue;
+    const lead = PLAN_LEAD_MS[r.kind] || PLAN_LEAD_MS.task;
+    if (at - now > lead || at < now - 15 * 60000) continue;   /* рано, или уже давно прошло */
+    await env.DB.prepare('update plan_items set notified_at=? where id=? and notified_at is null')
+      .bind(new Date(now).toISOString(), r.id).run();
+    const mins = Math.max(0, Math.round((at - now) / 60000));
+    const when = mins < 90 ? (mins <= 1 ? 'сейчас' : 'через ' + mins + ' мин')
+      : 'через ' + Math.round(mins / 60) + ' ч';
+    const kindWord = r.kind === 'milestone' ? 'Дедлайн' : (r.kind === 'track' ? 'Марафон начинается' : 'Скоро');
+    const payload = {
+      title: kindWord + ': ' + String(r.title || '').slice(0, 80),
+      body: (r.importance === 'high' ? 'Важно · ' : '') + when,
+      url: r.chat_id ? './#/roadmap/team/' + encodeURIComponent(r.chat_id) : './#/roadmap'
+    };
+    let users = [r.user_id];
+    if (r.chat_id) {
+      const mem = await env.DB.prepare('select user_id from chat_members where chat_id=?').bind(r.chat_id).all();
+      users = (mem.results || []).map((x) => x.user_id);
+    }
+    for (const u of users) sent += await pushToUser(env, u, payload);
+  }
+  return { ok: true, sent };
+}
+
 async function pushDigest(env, opts) {
   const only = opts && opts.userId;
   const rows = only
@@ -1474,7 +1516,9 @@ const toPlan = (r) => ({
   id: r.id, userId: r.user_id, chatId: r.chat_id || '', kind: r.kind || 'task',
   title: r.title, note: r.note || '',
   startAt: r.start_at, endAt: r.end_at || '', done: !!r.done, eventId: r.event_id || '',
-  checklist: P(r.checklist, []), color: r.color || 'sky'
+  checklist: P(r.checklist, []), color: r.color || 'sky',
+  importance: ['low', 'middle', 'high'].includes(r.importance) ? r.importance : '',
+  notify: !!r.notify
 });
 
 const orgSlotToPlan = (s) => {
@@ -3108,12 +3152,14 @@ async function api(request, env, url, origin, ctx) {
     const start = str(body.startAt, 40) || nowISO();
     const title = str(body.title, 200);
     await db.prepare(
-      `insert or replace into plan_items (id,user_id,chat_id,kind,title,note,start_at,end_at,done,event_id,checklist,color,created_at,updated_at)
-       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      `insert or replace into plan_items (id,user_id,chat_id,kind,title,note,start_at,end_at,done,event_id,checklist,color,importance,notify,notified_at,created_at,updated_at)
+       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,null,?,?)`
     ).bind(id, me.id, chatId || null, kind, title, str(body.note, 600), start,
       str(body.endAt, 40), body.done ? 1 : 0, str(body.eventId, 60),
       JSON.stringify(Array.isArray(body.checklist) ? body.checklist.slice(0, 40) : []),
-      str(body.color, 20) || 'sky', nowISO(), nowISO()).run();
+      str(body.color, 20) || 'sky',
+      ['low', 'middle', 'high'].includes(body.importance) ? body.importance : null,
+      body.notify ? 1 : 0, nowISO(), nowISO()).run();
     if (chatId) await notifyChatRoadmap(chatId, 'добавил(а) событие', title, start);
     return json({ ok: true, id }, 201, origin);
   }
@@ -3141,14 +3187,21 @@ async function api(request, env, url, origin, ctx) {
     const nextTitle = pick('title', 'title', 200);
     const nextStart = pick('startAt', 'start_at', 40);
     const nextDone = body.done === undefined ? row.done : (body.done ? 1 : 0);
+    const nextImp = body.importance === undefined ? (row.importance || null)
+      : (['low', 'middle', 'high'].includes(body.importance) ? body.importance : null);
+    const nextNotify = body.notify === undefined ? (row.notify ? 1 : 0) : (body.notify ? 1 : 0);
+    /* время сдвинули или напоминание включили заново — напомним ещё раз */
+    const resetNotified = (body.startAt !== undefined && nextStart !== row.start_at) || (nextNotify && !row.notify);
     await db.prepare(
-      `update plan_items set title=?, note=?, start_at=?, end_at=?, done=?, checklist=?, color=?, updated_at=?
+      `update plan_items set title=?, note=?, start_at=?, end_at=?, done=?, checklist=?, color=?, importance=?, notify=?,
+         notified_at=?, updated_at=?
        where id=?`
     ).bind(
       nextTitle, pick('note', 'note', 600), nextStart,
       pick('endAt', 'end_at', 40), nextDone,
       body.checklist === undefined ? row.checklist : JSON.stringify((body.checklist || []).slice(0, 40)),
-      pick('color', 'color', 20) || 'sky', nowISO(), m[1]
+      pick('color', 'color', 20) || 'sky', nextImp, nextNotify,
+      resetNotified ? null : (row.notified_at || null), nowISO(), m[1]
     ).run();
     if (row.chat_id && (body.title !== undefined || body.startAt !== undefined || body.done !== undefined)) {
       const act = body.done !== undefined && !!body.done !== !!row.done
@@ -6772,7 +6825,9 @@ async function api(request, env, url, origin, ctx) {
 export default {
   async scheduled(event, env, ctx) {
     if (!env.DB) return;
-    ctx.waitUntil(pushDigest(env, {}));
+    /* каждые 10 минут — напоминания роадмапа; утренняя сводка по слотам — только по своему крону */
+    if (event && event.cron === '0 3 * * *') ctx.waitUntil(pushDigest(env, {}));
+    else ctx.waitUntil(ensureReady(env).then(() => planReminders(env)).catch(() => {}));
   },
 
   async fetch(request, env, ctx) {

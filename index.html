@@ -9285,6 +9285,48 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .rmw-head__today { height: 34px; padding: 0 12px; font-size: 13px; flex: 0 0 auto; }
 .rmw-head__nav { width: 34px; height: 34px; flex-basis: 34px; }
 
+/* ══════════ v1.56: роадмап — экран месяца ══════════ */
+.rm-strip.rmm { display: block; margin-bottom: 18px; padding: 10px 8px 8px; background: var(--surface); border-radius: 20px; box-shadow: 0 1px 2px rgba(20,22,31,.05); touch-action: pan-y; }
+.rmm-wd, .rmm-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.rmm-wd span { text-align: center; font-size: 11.5px; font-weight: 600; color: var(--muted); padding-bottom: 4px; }
+.rmm-wd span:nth-child(n+6) { color: #b0b4c3; }
+.rmm-d {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  height: 48px; padding: 3px 0 0; border: 0; background: none; font: inherit; color: var(--text); cursor: pointer;
+}
+.rmm-d.is-blank { pointer-events: none; }
+.rmm-d__num {
+  width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%;
+  font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background .12s;
+}
+.rmm-d:active .rmm-d__num { background: var(--chip); }
+.rmm-d__marks { display: flex; gap: 3px; height: 6px; align-items: center; }
+.rmm-d__marks i { width: 5px; height: 5px; border-radius: 50%; }
+.rmm-d__bar { width: 16px; height: 3px; border-radius: 3px; }
+.rmm-d.is-today .rmm-d__num { box-shadow: inset 0 0 0 2px #14161f; font-weight: 750; }
+.rmm-d.is-sel .rmm-d__num { background: #14161f; color: #fff; box-shadow: none; font-weight: 750; }
+.rmw-ev__imp {
+  display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; vertical-align: 2px;
+  background: #14161f; color: #fff; font-style: normal; font-size: 11px; font-weight: 700;
+}
+.rmw-ev__bell { display: inline-flex; vertical-align: -1px; margin-left: 2px; color: var(--muted); }
+
+/* v1.56: важность и напоминание в форме события */
+.rm-imp .field-label { display: block; margin-bottom: 8px; }
+.rm-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--chip); }
+.rm-seg__b { height: 38px; border: 0; border-radius: 11px; background: transparent; font: inherit; font-size: 14px; font-weight: 650; color: var(--muted); cursor: pointer; }
+.rm-seg__b.is-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(20,22,31,.1); }
+.rm-imp__hint { display: block; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.rm-notify { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--chip); cursor: pointer; }
+.rm-notify__t { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+.rm-notify__t b { font-size: 15px; font-weight: 650; }
+.rm-notify__t span { font-size: 12.5px; color: var(--muted); }
+.rm-notify input { position: absolute; opacity: 0; pointer-events: none; }
+.rm-switch-ui { position: relative; width: 46px; height: 28px; flex: 0 0 46px; border-radius: 999px; background: #c9ccd6; transition: background .18s; }
+.rm-switch-ui::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .18s; }
+.rm-notify input:checked + .rm-switch-ui { background: #14161f; }
+.rm-notify input:checked + .rm-switch-ui::after { transform: translateX(18px); }
+
 </style>
 </head>
 <body>
@@ -10983,7 +11025,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       if (!u) return null;
       const row = Object.assign({
         id: uid('p'), userId: u.id, chatId: '', kind: 'task', title: '', note: '',
-        startAt: iso(now()), endAt: '', done: false, eventId: '', checklist: [], color: 'sky'
+        startAt: iso(now()), endAt: '', done: false, eventId: '', checklist: [], color: 'sky',
+        importance: '', notify: false
       }, item, { userId: u.id, chatId: item && item.chatId ? String(item.chatId) : '' });
       if (!state.plan) state.plan = [];
       state.plan.push(row);
@@ -10991,7 +11034,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       SH.api && SH.api.push('POST', '/api/plan/items', {
         id: row.id, chatId: row.chatId || '', kind: row.kind, title: row.title, note: row.note,
         startAt: row.startAt, endAt: row.endAt, checklist: row.checklist, color: row.color,
-        eventId: row.eventId || '', done: !!row.done
+        eventId: row.eventId || '', done: !!row.done,
+        importance: row.importance || '', notify: !!row.notify
       });
       return row;
     },
@@ -11002,7 +11046,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       Object.assign(row, patch);
       emit('plan');
       const body = {};
-      ['title', 'note', 'startAt', 'endAt', 'done', 'checklist', 'color'].forEach((k) => {
+      ['title', 'note', 'startAt', 'endAt', 'done', 'checklist', 'color', 'importance', 'notify'].forEach((k) => {
         if (patch[k] !== undefined) body[k] = patch[k];
       });
       SH.api && SH.api.push('PATCH', '/api/plan/items/' + id, body);
@@ -13754,6 +13798,9 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   };
   const stoneBg = (c) => STONE_BG[c] || STONE_BG.lavender;
   const stoneFg = (c) => STONE_FG[c] || '#ffffff';
+  /* важность: у старых записей её нет — дедлайн считаем важным, остальное средним */
+  const importanceOf = (p) => (p && ['low', 'middle', 'high'].indexOf(p.importance) >= 0)
+    ? p.importance : (p && p.kind === 'milestone' ? 'high' : 'middle');
 
   let activeChatId = '';
   const currentPlan = () => store.plan(activeChatId || '');
@@ -13985,12 +14032,13 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const items = currentPlan();
     const colors = arcColors();
     const taskDays = {};
-    items.filter((p) => p.kind === 'task' && inYear(new Date(p.startAt))).forEach((p) => {
+    /* на круге — только длинные события и важные точки (важность high) */
+    items.filter((p) => p.kind === 'task' && importanceOf(p) === 'high' && inYear(new Date(p.startAt))).forEach((p) => {
       const k = keyOf(new Date(p.startAt));
       taskDays[k] = taskDays[k] || { date: new Date(p.startAt), left: 0, color: p.color };
       if (!p.done) taskDays[k].left += 1;
     });
-    const stones = items.filter((p) => p.kind === 'milestone' && inYear(new Date(p.startAt)))
+    const stones = items.filter((p) => p.kind === 'milestone' && importanceOf(p) === 'high' && inYear(new Date(p.startAt)))
       .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
     const tracks = items.filter((p) => p.kind === 'track' && p.endAt &&
         new Date(p.startAt) < y1 && new Date(p.endAt) >= y0)
@@ -14207,70 +14255,74 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
   const WD_FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
 
+  /* ─────────── МЕСЯЦ: сетка дней, под ней события выбранного дня ───────────
+     адрес остаётся #/roadmap/w/ГГГГ-ММ-ДД — старые ссылки продолжают работать */
+  function dayItems(items, d) {
+    const k = keyOf(d);
+    const timed = items.filter((p) => (p.kind === 'task' || p.kind === 'milestone') && keyOf(new Date(p.startAt)) === k)
+      .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
+    const tracks = items.filter((p) => p.kind === 'track' && p.endAt &&
+      midnight(new Date(p.startAt)) <= d && midnight(new Date(p.endAt)) >= d);
+    return { date: d, k, timed, tracks };
+  }
+
   function weekScreen(anyDay) {
-    const anchor = anyDay || today();
-    const monday = mondayOf(anchor);
-    const days = Array.from({ length: 7 }, (_, i) => shift(monday, i));
+    const anchor = midnight(anyDay || today());
     const selectedKey = keyOf(anchor);
     const items = currentPlan();
     const tColors = arcColors();
-
-    const byDay = days.map((d) => {
-      const k = keyOf(d);
-      const timed = items.filter((p) => (p.kind === 'task' || p.kind === 'milestone') && keyOf(new Date(p.startAt)) === k)
-        .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
-      const tracks = items.filter((p) => p.kind === 'track' && p.endAt &&
-        new Date(p.startAt) <= shift(d, 1) && new Date(p.endAt) >= d);
-      return { date: d, k, timed, tracks };
-    });
-
-    /* шапка: месяц и год (тап — календарь года), стрелки недели, «Сегодня» */
-    const mA = monday.getMonth(), mB = days[6].getMonth();
-    /* год — только если неделя не в текущем году, иначе шапка не влезает рядом с «Сегодня» */
-    const yr = days[6].getFullYear() !== today().getFullYear() ? ' ' + days[6].getFullYear() : '';
-    const title = mA === mB
-      ? MON_NOM[mA] + yr
-      : MON_NOM[mA].slice(0, 3) + ' — ' + MON[mB];
-    const isThisWeek = keyOf(mondayOf(today())) === keyOf(monday);
+    const y = anchor.getFullYear(), m = anchor.getMonth();
     const br = baseRoute();
 
+    /* шапка: месяц (тап — календарь года), стрелки месяцев, «Сегодня» */
+    const yr = y !== today().getFullYear() ? ' ' + y : '';
     const header =
       '<div class="rmw-head">' +
         '<button class="rmw-head__back" onclick="SH.app.go(\'' + br + '/cal\')" aria-label="Календарь года">' + icon('arrowLeft', 20) + '</button>' +
-        '<button class="rmw-head__title" onclick="SH.app.go(\'' + br + '/cal\')">' + e(title) + '</button>' +
-        '<button class="rmw-head__nav" onclick="SH.views.roadmap.shiftWeek(-1)" aria-label="Прошлая неделя">' + icon('chevronLeft', 18) + '</button>' +
-        '<button class="rmw-head__nav" onclick="SH.views.roadmap.shiftWeek(1)" aria-label="Следующая неделя">' + icon('chevronRight', 18) + '</button>' +
-        (isThisWeek && selectedKey === keyOf(today()) ? '' :
+        '<button class="rmw-head__title" onclick="SH.app.go(\'' + br + '/cal\')">' + e(MON_NOM[m] + yr) + '</button>' +
+        '<button class="rmw-head__nav" onclick="SH.views.roadmap.shiftMonth(-1)" aria-label="Прошлый месяц">' + icon('chevronLeft', 18) + '</button>' +
+        '<button class="rmw-head__nav" onclick="SH.views.roadmap.shiftMonth(1)" aria-label="Следующий месяц">' + icon('chevronRight', 18) + '</button>' +
+        (selectedKey === keyOf(today()) ? '' :
           '<button class="rmw-head__today" onclick="SH.views.roadmap.goToday()">Сегодня</button>') +
       '</div>';
 
-    const strip = '<div class="rm-strip rmw-strip">' +
-      byDay.map((info) => {
-        const d = info.date;
-        const count = info.timed.length;
-        const isToday = sameDay(d, today());
-        const colorsHere = info.timed.slice(0, 3).map((p) => stoneBg(p.color));
-        return '<button class="rmw-day' + (isToday ? ' is-today' : '') +
-          (info.k === selectedKey ? ' is-sel' : '') + '" data-day="' + info.k + '" ' +
-          'onclick="SH.views.roadmap.pickDay(\'' + info.k + '\')">' +
-          '<span class="rmw-day__wd">' + WD[(d.getDay() + 6) % 7] + '</span>' +
-          '<span class="rmw-day__num">' + d.getDate() + '</span>' +
-          '<span class="rmw-day__dots">' + (count ? colorsHere.map((c) => '<i style="background:' + c + '"></i>').join('') : '') + '</span>' +
-        '</button>';
-      }).join('') +
+    /* сетка месяца */
+    const dim = new Date(y, m + 1, 0).getDate();
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    let cells = '';
+    for (let i = 0; i < lead; i++) cells += '<span class="rmm-d is-blank"></span>';
+    for (let dd = 1; dd <= dim; dd++) {
+      const d = new Date(y, m, dd);
+      const info = dayItems(items, d);
+      const k = info.k;
+      const isToday = k === keyOf(today());
+      const dots = info.timed.slice(0, 3).map((p) => '<i style="background:' + stoneBg(p.color) + '"></i>').join('');
+      const tr = info.tracks[0];
+      const bar = tr ? '<b class="rmm-d__bar" style="background:' + (tColors[tr.id] || trackColor(tr.color)) + '"></b>' : '';
+      cells += '<button class="rmm-d' + (isToday ? ' is-today' : '') + (k === selectedKey ? ' is-sel' : '') +
+          (info.timed.length || info.tracks.length ? '' : ' is-free') + '" data-day="' + k + '" ' +
+          'onclick="SH.views.roadmap.tapDay(\'' + k + '\')">' +
+        '<span class="rmm-d__num">' + dd + '</span>' +
+        '<span class="rmm-d__marks">' + (dots || bar) + '</span>' +
+      '</button>';
+    }
+    const grid = '<div class="rm-strip rmm">' +
+      '<div class="rmm-wd">' + WD.map((w) => '<span>' + w + '</span>').join('') + '</div>' +
+      '<div class="rmm-grid">' + cells + '</div>' +
     '</div>';
 
-    const info = byDay.find((x) => x.k === selectedKey) || byDay[0];
+    const info = dayItems(items, anchor);
     const isToday = sameDay(info.date, today());
     const dayTitle = WD_FULL[(info.date.getDay() + 6) % 7] + ', ' + info.date.getDate() + ' ' + MONTHS[info.date.getMonth()];
 
     /* одна карточка для всех видов: цветная полоска, название, время и тип */
     const card = (p, sub, extra, check) => {
       const col = p.kind === 'track' ? (tColors[p.id] || trackColor(p.color)) : stoneBg(p.color);
+      const imp = importanceOf(p);
       return '<div class="rmw-ev' + (p.done ? ' is-done' : '') + '" style="--ev:' + col + '">' +
         '<button class="rmw-ev__main" onclick="SH.views.roadmap.openItem(\'' + p.id + '\')">' +
-          '<span class="rmw-ev__title">' + e(p.title) + '</span>' +
-          '<span class="rmw-ev__sub">' + sub + '</span>' +
+          '<span class="rmw-ev__title">' + (imp === 'high' ? '<em class="rmw-ev__imp">важно</em>' : '') + e(p.title) + '</span>' +
+          '<span class="rmw-ev__sub">' + sub + (p.notify ? ' <span class="rmw-ev__bell" title="Напоминание включено">' + icon('bell', 12) + '</span>' : '') + '</span>' +
           (extra || '') +
         '</button>' +
         (check ? '<button class="rmw-ev__check" onclick="SH.views.roadmap.toggleTask(\'' + p.id + '\')" aria-label="' +
@@ -14291,8 +14343,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       const t = timeLabel(p.startAt);
       if (p.kind === 'milestone') {
         const left = daysTo(p.startAt);
-        const soon = !p.done && left >= 0 && left <= 3;
-        rows.push(card(p, (t && t !== '23:59' ? t + ' · ' : '') + 'дедлайн' + (soon && left > 0 ? ' · через ' + left + ' ' + plural(left, 'день', 'дня', 'дней') : ''), '', true));
+        const soon = !p.done && left > 0 && left <= 3;
+        rows.push(card(p, (t && t !== '23:59' ? t + ' · ' : '') + 'дедлайн' + (soon ? ' · через ' + left + ' ' + plural(left, 'день', 'дня', 'дней') : ''), '', true));
       } else {
         rows.push(card(p, (t || 'весь день') + (p.note ? ' · ' + e(String(p.note).slice(0, 60)) : ''), '', true));
       }
@@ -14300,12 +14352,12 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
     const body = rows.length
       ? '<div class="rmw-list">' + rows.join('') + '</div>'
-      : '<div class="rmw-empty"><b>Свободный день</b><span>Здесь пока ничего нет</span></div>';
+      : '<div class="rmw-empty"><b>Свободный день</b><span>Нажмите на день ещё раз или на кнопку ниже, чтобы добавить</span></div>';
 
     return '<div class="screen rmw">' +
       teamBanner() +
       header +
-      strip +
+      grid +
       '<div class="rm-days rm-days--solo">' +
         '<div class="rmw-dayhead"><b>' + e(dayTitle) + '</b>' + (isToday ? '<span class="rmw-today-tag">сегодня</span>' : '') + '</div>' +
         body +
@@ -14427,6 +14479,24 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         placeholder: 'Подробности, ссылка или комментарий (необязательно)',
         style: 'margin-top:12px'
       }) +
+      (function () {
+        const imp = item ? importanceOf(item) : (kind === 'milestone' ? 'high' : 'middle');
+        const on = item ? !!item.notify : true;
+        const lead = kind === 'task' ? 'за час' : 'за сутки';
+        return '<div class="rm-imp" style="margin-top:14px">' +
+            '<span class="field-label">Важность</span>' +
+            '<div class="rm-seg" role="radiogroup">' +
+              [['low', 'Низкая'], ['middle', 'Средняя'], ['high', 'Высокая']].map(([v, l]) =>
+                '<button type="button" class="rm-seg__b' + (imp === v ? ' is-on' : '') + '" data-imp="' + v + '" ' +
+                  'onclick="SH.views.roadmap.pickImp(this)">' + l + '</button>').join('') +
+            '</div>' +
+            '<span class="rm-imp__hint">Высокая — точка появится на круге года</span>' +
+          '</div>' +
+          '<label class="rm-notify">' +
+            '<span class="rm-notify__t"><b>Напомнить</b><span>Пуш ' + lead + ' до начала</span></span>' +
+            '<input type="checkbox" id="rm-notify"' + (on ? ' checked' : '') + '><i class="rm-switch-ui"></i>' +
+          '</label>';
+      })() +
       '<div style="margin-top:14px">' +
         '<div class="row" style="margin-bottom:8px">' +
           '<span class="field-label" style="margin:0">Цвет на календаре и круге</span>' +
@@ -14557,7 +14627,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
   function weekRoot() {
     const screen = document.querySelector('#root .screen');
-    return screen && screen.querySelector('.rm-strip') ? screen : null;
+    return screen && screen.classList.contains('rmw') ? screen : null;
   }
   function currentWeekKey() {
     const parts = location.hash.split('/');
@@ -14588,6 +14658,13 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       }
     }
   }
+  /* тот же день в соседнем месяце (31 января → 28 февраля) */
+  function addMonths(d, n) {
+    const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
+    const dim = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+    return new Date(t.getFullYear(), t.getMonth(), Math.min(d.getDate(), dim));
+  }
+
   /* после изменения данных: неделя — на месте, остальные экраны — обычной перерисовкой */
   function refresh() {
     if (weekRoot()) patchWeek(currentWeekKey(), 0);
@@ -14612,8 +14689,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       if (!t) return;
       const dx = t.clientX - sx, dy = t.clientY - sy;
       if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
-      const step = onStrip ? 7 : 1;
-      const next = shift(parseKey(currentWeekKey()), dx < 0 ? step : -step);
+      const cur = parseKey(currentWeekKey());
+      const next = onStrip ? addMonths(cur, dx < 0 ? 1 : -1) : shift(cur, dx < 0 ? 1 : -1);
       patchWeek(keyOf(next), dx < 0 ? 1 : -1);
     }, { passive: true });
   }
@@ -14629,6 +14706,18 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     goToday() {
       const k = keyOf(today());
       patchWeek(k, k > currentWeekKey() ? 1 : (k < currentWeekKey() ? -1 : 0));
+    },
+    shiftMonth(delta) {
+      patchWeek(keyOf(addMonths(parseKey(currentWeekKey()), delta)), delta);
+    },
+    /* тап по дню: выбрать; повторный тап или тап по свободному дню — сразу добавить событие */
+    tapDay(dateKey) {
+      const cur = currentWeekKey();
+      const d = parseKey(dateKey);
+      const info = dayItems(currentPlan(), d);
+      const free = !info.timed.length && !info.tracks.length;
+      if (dateKey !== cur) SH.views.roadmap.pickDay(dateKey);
+      if (dateKey === cur || free) SH.views.roadmap.addItem(dateKey);
     },
     pickDay(dateKey) {
       const cur = currentWeekKey();
@@ -14667,6 +14756,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     formItem,
     editItem(id) { const it = store.planItem(id); if (isMentorItem(it)) return mentorItemSheet(it); if (it) formItem(it.kind, null, id); },
 
+    pickImp(btn) {
+      const box = btn.closest('.rm-seg');
+      if (box) box.querySelectorAll('.rm-seg__b').forEach((b) => b.classList.toggle('is-on', b === btn));
+    },
     pickColor(btn) {
       btn.parentNode.querySelectorAll('.rm-color').forEach((b) => b.classList.remove('is-sel'));
       btn.classList.add('is-sel');
@@ -14696,12 +14789,18 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       end.setHours(23, 59, 0, 0);
       const colorEl = document.querySelector('.rm-color.is-sel');
       const color = colorEl ? colorEl.getAttribute('data-color') : 'lavender';
+      const impEl = document.querySelector('.rm-seg__b.is-on');
+      const importance = impEl ? impEl.getAttribute('data-imp') : 'middle';
+      const notifyEl = document.getElementById('rm-notify');
+      const notify = !!(notifyEl && notifyEl.checked);
 
       const patch = {
         kind, title, note: val('rm-note').trim(),
         startAt: base.toISOString(),
         endAt: kind === 'track' ? end.toISOString() : '',
         color,
+        importance,
+        notify,
         chatId: activeChatId || ''
       };
       if (kind === 'track' && end < base) {
@@ -14716,6 +14815,16 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       ui.closeSheet();
       ui.toast(id ? 'Сохранено' : (activeChatId ? 'Добавлено в роадмап команды' : 'Добавлено в роадмап'));
       refresh();
+      /* напоминание включено, а пуши на этом устройстве ещё нет — предлагаем включить один раз */
+      if (notify && SH.push && SH.push.supported && SH.push.supported()) {
+        SH.push.refresh().then((sub) => {
+          if (sub || localStorage.getItem('kk_push_asked')) return;
+          localStorage.setItem('kk_push_asked', '1');
+          setTimeout(() => ui.confirmSheet('Включить уведомления?',
+            'Чтобы напоминания о событиях приходили на телефон, разрешите уведомления.',
+            'Включить', () => SH.push.enable()), 350);
+        }).catch(() => {});
+      }
     },
 
     removeItem(id) {
