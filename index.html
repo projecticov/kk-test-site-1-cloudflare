@@ -8907,13 +8907,14 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 
 /* лист снизу при открытой клавиатуре занимает всю видимую область — поле ввода не уходит под клавиатуру */
 @media (max-width: 899px) {
+  /* v1.53: лист не растягивается во весь экран, а просто встаёт над клавиатурой своей высоты */
   html.kb-open .sheet {
-    top: var(--vvt, 0px) !important;
-    bottom: auto !important;
-    height: var(--vvh, 100dvh) !important;
-    max-height: var(--vvh, 100dvh) !important;
-    border-radius: 0 !important;
+    top: auto !important;
+    bottom: var(--vvb, 0px) !important;
+    max-height: calc(var(--vvh, 100dvh) - 12px) !important;
+    padding-bottom: 16px !important;
     animation: none !important;
+    transition: bottom .22s cubic-bezier(.22,.9,.28,1);
   }
 }
 
@@ -9186,6 +9187,17 @@ html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
   .app.app--chat .tg-cmd-menu { margin-left: max(8px, calc((100% - 920px) / 2)) !important; margin-right: max(8px, calc((100% - 920px) / 2)) !important; }
 }
 :root, html[data-theme='light'] { --ai-card: var(--bubble-other, #ededf0); }
+
+
+/* ══════════ v1.53: поля даты и времени — текст по центру по вертикали, как у обычных полей ══════════ */
+input[type='date'], input[type='time'], input[type='datetime-local'] {
+  -webkit-appearance: none; appearance: none;
+  display: flex; align-items: center;
+  min-height: 52px; line-height: 1.2; text-align: left;
+}
+input[type='date']::-webkit-date-and-time-value,
+input[type='time']::-webkit-date-and-time-value,
+input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; margin: 0; }
 
 </style>
 </head>
@@ -11221,7 +11233,19 @@ html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
       document.body.style.overflow = '';
     }
 
-    scrim.addEventListener('click', () => { if (opts.dismissible !== false) destroy(); });
+    /* закрываем по фону только настоящим тапом по фону: палец опустился на фон,
+       а лист в этот момент не прыгал из-за клавиатуры или выбора даты.
+       Если в листе открыта клавиатура — первый тап по фону только прячет её (как в Telegram). */
+    let downOnScrim = false;
+    scrim.addEventListener('pointerdown', () => { downOnScrim = true; });
+    scrim.addEventListener('click', () => {
+      const ok = downOnScrim && Date.now() - (window.SH && SH.vpChangedAt || 0) > 450;
+      downOnScrim = false;
+      if (!ok || opts.dismissible === false) return;
+      const a = document.activeElement;
+      if (a && el.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|email|url|tel|password|number|)$/.test(a.getAttribute('type') || ''))) && document.documentElement.classList.contains('kb-open')) { a.blur(); return; }
+      destroy();
+    });
     el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', destroy));
     document.body.style.overflow = 'hidden';
 
@@ -26947,7 +26971,10 @@ html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
     function trackKeyboard() {
       const root = document.documentElement;
       const vv = window.visualViewport;
-      const isText = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
+      /* дата, время, галочки и т.п. открывают не клавиатуру, а системный выбор —
+         их нельзя считать «полем с клавиатурой», иначе лист растягивается и прыгает */
+      const NO_KB = /^(date|time|datetime-local|month|week|checkbox|radio|range|color|file|button|submit|reset|hidden)$/;
+      const isText = (el) => !!(el && ((el.tagName === 'INPUT' && !NO_KB.test(el.type)) || el.tagName === 'TEXTAREA' || el.isContentEditable));
       let rafId = 0;
       let kbOpen = false;
       let shellMax = Math.max(window.innerHeight || 0, vv ? Math.round(vv.height) : 0);
@@ -27003,6 +27030,7 @@ html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
         /* «полная» высота экрана обновляется только когда клавиатуры точно нет:
            иначе iOS-овские промежуточные значения навсегда уменьшают оболочку */
         if (!open) shellMax = Math.max(shellMax, g.h, g.winH);
+        if (open !== kbOpen) SH.vpChangedAt = Date.now();
         kbOpen = open;
 
         /* гасим safe-area прямо здесь, а не только через CSS-класс:
@@ -27011,6 +27039,7 @@ html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
 
         root.style.setProperty('--vvh', g.h + 'px');
         root.style.setProperty('--vvt', g.top + 'px');
+        root.style.setProperty('--vvb', (open ? Math.max(0, g.winH - g.h - g.top) : 0) + 'px');
         root.style.setProperty('--kb', (open ? g.inset : 0) + 'px');
         root.style.setProperty('--vvh-max', Math.max(shellMax, g.h) + 'px');
         root.classList.toggle('kb-open', open);
@@ -27074,8 +27103,10 @@ html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
           if (isText(document.activeElement)) return;   /* фокус перешёл в другое поле */
           /* клавиатура закрывается: сразу возвращаем оболочку на полную высоту,
              иначе панель «висит» в воздухе, пока iOS не пришлёт новую геометрию */
+          if (kbOpen) SH.vpChangedAt = Date.now();
           kbOpen = false;
           root.classList.remove('kb-open');
+          root.style.setProperty('--vvb', '0px');
           root.style.setProperty('--kb', '0px');
           root.style.setProperty('--vvh', Math.max(shellMax, geometry().winH) + 'px');
           root.style.setProperty('--vvt', '0px');
@@ -27218,7 +27249,7 @@ html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
   document.addEventListener('touchend', (ev) => {
     const html = document.documentElement;
     const a = document.activeElement;
-    const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.type !== 'file';
+    const typing = a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(date|time|datetime-local|month|week|checkbox|radio|range|color|file)$/.test(a.type)));
     if (!typing || !html.classList.contains('kb-open')) return;
     const btn = ev.target && ev.target.closest && ev.target.closest('.sheet button, .sheet .btn');
     if (!btn || btn.disabled || btn.closest('input, textarea')) return;
