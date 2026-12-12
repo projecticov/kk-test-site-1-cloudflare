@@ -10236,6 +10236,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     adminFeedEventAdd(payload) { return this.request('POST', '/api/admin/feed-events', payload); },
     adminFeedEventSave(id, payload) { return this.request('PATCH', '/api/admin/feed-events/' + encodeURIComponent(id), payload); },
     adminFeedEventDel(id) { return this.request('DELETE', '/api/admin/feed-events/' + encodeURIComponent(id)); },
+    adminTgSources() { return this.request('GET', '/api/admin/tg-sources'); },
+    adminTgSourceAdd(url) { return this.request('POST', '/api/admin/tg-sources', { url }); },
+    adminTgSourceSet(u, enabled) { return this.request('PATCH', '/api/admin/tg-sources/' + encodeURIComponent(u), { enabled }); },
+    adminTgSourceDel(u) { return this.request('DELETE', '/api/admin/tg-sources/' + encodeURIComponent(u)); },
+    adminTgRun() { return this.request('POST', '/api/admin/tg-import/run', { sources: 3 }, 120000); },
     orgCreateUser(payload) { return this.request('POST', '/api/org/users', payload); },
     orgUpdateMentor(id, payload) { return this.request('PATCH', '/api/org/mentors/' + encodeURIComponent(id), payload); },
     orgDeleteMentor(id) { return this.request('DELETE', '/api/org/mentors/' + encodeURIComponent(id)); },
@@ -20401,14 +20406,23 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       ).join('') + '</div>';
   }
 
+  let feFilter = 'all';   /* all | tg — черновики из Telegram */
   function feedSection() {
+    const tgDrafts = (cache.feedEvents || []).filter((ev) => ev.sourceChannel && ev.status === 'draft');
     const list = (cache.feedEvents || [])
+      .filter((ev) => feFilter !== 'tg' || (ev.sourceChannel && ev.status === 'draft'))
       .filter((ev) => !query || (ev.title + ' ' + (ev.organizer || '')).toLowerCase().includes(query.toLowerCase()))
       .slice()
       .sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
     return pageHead('Мероприятия', 'Единая база ленты: мастер-шаблон столбцов + приоритет, просмотры и заявки',
+      '<button class="btn btn--soft btn--sm" onclick="SH.views.admin.tgSourcesSheet()">' + icon('send', 16) + 'Telegram-каналы</button>' +
       '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.feedForm(null)">' + icon('plus', 16) + 'Создать</button>') +
+      '<div class="row" style="gap:8px;margin:0 0 12px;flex-wrap:wrap">' +
+        '<button class="pill" aria-pressed="' + (feFilter === 'all') + '" onclick="SH.views.admin.feSetFilter(\'all\')">Все</button>' +
+        '<button class="pill" aria-pressed="' + (feFilter === 'tg') + '" onclick="SH.views.admin.feSetFilter(\'tg\')">Из Telegram на проверку' +
+          (tgDrafts.length ? ' · <b>' + tgDrafts.length + '</b>' : '') + '</button>' +
+      '</div>' +
       searchBox('Поиск по названию или организатору') +
       '<div class="panel panel--flush"><div class="table-wrap"><table class="table"><thead><tr>' +
         '<th>Приоритет</th><th>Мероприятие</th><th>Категория</th><th>Дедлайн</th><th>Просмотры</th><th>Сайт</th><th>Статус</th><th></th>' +
@@ -20426,7 +20440,9 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
               ? '<img src="' + e(ev.coverImage) + '" alt="" style="width:38px;height:38px;border-radius:10px;object-fit:cover">'
               : '<span class="rank-badge" style="width:38px;height:38px;border-radius:10px">' + icon(cat.glyph, 17) + '</span>') +
             '<div style="min-width:0"><div style="font-weight:650;max-width:260px" class="ellipsis">' + e(ev.title) + '</div>' +
-            '<div class="small muted ellipsis" style="max-width:260px">' + e(ev.organizer || ev.location || '') + '</div></div></div></td>' +
+            '<div class="small muted ellipsis" style="max-width:260px">' + e(ev.organizer || ev.location || '') + '</div>' +
+            (ev.sourceChannel ? '<a class="small" href="' + e(ev.sourceUrl) + '" target="_blank" rel="noopener noreferrer">из @' + e(ev.sourceChannel) + ' ↗</a>' : '') +
+            '</div></div></td>' +
           '<td><span class="tag">' + e(FE_CAT_RU[ev.category] || ev.category) + '</span></td>' +
           '<td style="white-space:nowrap">' + (ev.deadline ? e(ui.shortDate(ev.deadline)) : '—') + '</td>' +
           '<td>' + (ev.views || 0) + '</td>' +
@@ -20439,6 +20455,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
               ? '<span class="tag">истекло</span>'
               : '<span class="tag tag--sun">черновик</span>') + '</td>' +
           '<td style="white-space:nowrap;text-align:right">' +
+            (ev.status === 'draft'
+              ? '<button class="btn btn--brand btn--sm" style="margin-right:6px" onclick="SH.views.admin.fePublish(\'' + ev.id + '\')">Опубликовать</button>' : '') +
             '<button class="icon-btn icon-btn--plain" style="width:32px;height:32px" onclick="SH.views.admin.feedForm(\'' + ev.id + '\')">' + icon('edit', 16) + '</button>' +
             '<button class="icon-btn icon-btn--plain" style="width:32px;height:32px;color:var(--danger)" onclick="SH.views.admin.delFeedEvent(\'' + ev.id + '\')">' + icon('trash', 16) + '</button>' +
           '</td>' +
@@ -21588,6 +21606,82 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           refreshAfterFeedChange();
         })
         .catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    feSetFilter(f) { feFilter = f; refreshAfterFeedChange(); },
+    fePublish(id) {
+      SH.api.adminFeedEventSave(id, { status: 'published' }).then(() => SH.api.adminFeedEvents()).then((r) => {
+        cache.feedEvents = (r && r.events) || [];
+        cache.loaded.feedEvents = true;
+        ui.toast('Опубликовано в ленте');
+        refreshAfterFeedChange();
+      }).catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    tgSourcesSheet() {
+      const draw = (list, note) => {
+        ui.sheet({
+          title: 'Telegram-каналы',
+          subtitle: 'Раз в час новые посты разбирает ИИ: мусор отсеивает, переводит на русский, заполняет шаблон. Возможности падают черновиками в «Из Telegram на проверку».',
+          body:
+            (note ? '<div class="small" style="margin-bottom:10px">' + note + '</div>' : '') +
+            '<div class="row" style="gap:8px;margin-bottom:12px">' +
+              '<input class="input grow" id="tg-new" placeholder="t.me/имя_канала или @имя">' +
+              '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.tgAdd()">Добавить</button>' +
+            '</div>' +
+            '<div class="list">' + (list || []).map((s) => {
+              const st = s.stats || {};
+              const meta = [
+                s.lastChecked ? 'проверен ' + ui.shortDate(s.lastChecked) : 'ещё не проверялся',
+                'черновиков ' + (s.found || 0),
+                (st.skip ? 'отсеяно ' + st.skip : '')
+              ].filter(Boolean).join(' · ');
+              return '<div class="item" style="padding:10px 12px;align-items:center">' +
+                '<div class="grow" style="min-width:0">' +
+                  '<a href="https://t.me/' + e(s.username) + '" target="_blank" rel="noopener noreferrer"><b>@' + e(s.username) + '</b></a>' +
+                  (s.title ? ' <span class="small muted">' + e(s.title) + '</span>' : '') +
+                  '<div class="small muted">' + e(meta) + '</div>' +
+                  (s.lastError ? '<div class="small" style="color:var(--danger)">' + e(s.lastError) + '</div>' : '') +
+                '</div>' +
+                '<button class="switch" role="switch" title="Включён" aria-checked="' + (!!s.enabled) + '" ' +
+                  'onclick="SH.views.admin.tgToggle(\'' + e(s.username) + '\', this)"></button>' +
+                '<button class="icon-btn icon-btn--plain" style="width:32px;height:32px;color:var(--danger)" onclick="SH.views.admin.tgDel(\'' + e(s.username) + '\')">' + icon('trash', 16) + '</button>' +
+              '</div>';
+            }).join('') + '</div>' +
+            '<button class="btn btn--soft btn--block" id="tg-run" style="margin-top:14px" onclick="SH.views.admin.tgRun()">Проверить сейчас (3 канала)</button>'
+        });
+      };
+      this._tgDraw = draw;
+      SH.api.adminTgSources().then((r) => draw((r && r.sources) || [])).catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    _tgReload(note) {
+      SH.api.adminTgSources().then((r) => this._tgDraw && this._tgDraw((r && r.sources) || [], note));
+    },
+    tgAdd() {
+      const el = document.getElementById('tg-new');
+      const v = el ? el.value.trim() : '';
+      if (!v) return;
+      SH.api.adminTgSourceAdd(v).then(() => this._tgReload('Канал добавлен — проверим при следующем круге.'))
+        .catch((err) => ui.toast(err.message));
+    },
+    tgToggle(u, btn) {
+      const on = btn.getAttribute('aria-checked') !== 'true';
+      btn.setAttribute('aria-checked', String(on));
+      SH.api.adminTgSourceSet(u, on).catch((err) => { btn.setAttribute('aria-checked', String(!on)); ui.toast(err.message); });
+    },
+    tgDel(u) {
+      SH.api.adminTgSourceDel(u).then(() => this._tgReload('Канал @' + u + ' убран.')).catch((err) => ui.toast(err.message));
+    },
+    tgRun() {
+      const b = document.getElementById('tg-run');
+      if (b) { b.disabled = true; b.textContent = 'Проверяю… до минуты'; }
+      SH.api.adminTgRun().then((r) => {
+        const note = 'Проверено: ' + ((r.checked || []).join(', ') || '—') + '. Новых черновиков: ' + (r.drafts || 0) +
+          ', отсеяно: ' + (r.skipped || 0) + ', дублей: ' + (r.dups || 0) +
+          ((r.errors || []).length ? '. Ошибки: ' + r.errors.join('; ') : '');
+        return SH.api.adminFeedEvents().then((x) => {
+          cache.feedEvents = (x && x.events) || []; cache.loaded.feedEvents = true; refreshAfterFeedChange();
+          this._tgReload(note);
+        });
+      }).catch((err) => { ui.toast('Не получилось: ' + err.message); if (b) { b.disabled = false; b.textContent = 'Проверить сейчас (3 канала)'; } });
     },
     moveFeedEvent(id, delta) {
       const ev = (cache.feedEvents || []).find((x) => x.id === id);

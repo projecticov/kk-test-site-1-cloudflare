@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 21:22 · 3f062140
+   Сборка: 2026-12-12 22:11 · 35824625
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 21:22 · 3f062140';
+const BUILD = '2026-12-12 22:11 · 35824625';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -450,6 +450,13 @@ const TABLES = [
     organizer text, priority integer default 0, views integer default 0, applicants integer default 0,
     created_by text, created_at text, updated_at text)`,
   `create table if not exists meta (key text primary key, value text)`,
+  /* v1.60: сбор возможностей из публичных Telegram-каналов */
+  `create table if not exists tg_sources (
+    username text primary key, title text, enabled integer default 1, last_post_id integer default 0,
+    last_checked text, last_error text, found integer default 0, added_at text)`,
+  `create table if not exists tg_seen (
+    source text, post_id integer, verdict text, event_id text, reason text, created_at text,
+    primary key (source, post_id))`,
   /* аудит 1.4: дневной счётчик запросов к ИИ на пользователя */
   `create table if not exists ai_usage (user_id text, day text, count integer default 0, primary key (user_id, day))`,
   /* аудит, волна 3: жалобы на пост, комментарий и личное сообщение */
@@ -490,6 +497,7 @@ const COLUMNS = [
   ['users', 'org_id', 'text'],
   ['organizations', 'note', 'text'], ['organizations', 'status', "text default 'active'"],
   ['feed_events', 'organizer', 'text'], ['feed_events', 'priority', 'integer default 0'],
+  ['feed_events', 'source_url', 'text'], ['feed_events', 'source_channel', 'text'],
   ['feed_events', 'views', 'integer default 0'], ['feed_events', 'applicants', 'integer default 0'],
   ['users', 'org_role', 'text'],
   ['org_students', 'template_id', 'text'],
@@ -829,6 +837,213 @@ async function lessonReminders(env, now) {
     }
   }
   return sent;
+}
+
+/* ───────────── v1.60: возможности из публичных Telegram-каналов ─────────────
+   Раз в 10 минут крон берёт 2 канала, которые проверялись дольше всех (полный круг ≈ час),
+   читает публичную веб-версию t.me/s/<канал>, новые посты отдаёт ИИ. ИИ отсеивает мусор
+   (реклама каналов, новости, взрослые вакансии, прошедшие дедлайны), переводит на русский
+   и заполняет мастер-шаблон. Результат — черновик в feed_events: публикует админ. */
+const TG_DEFAULT_SOURCES = ['launchurspark', 'aveniropportunity', 'FSteenCom', 'airiseproject', 'myextrakz',
+  'launchzonehub', 'oppbridge', 'dnevnikflexershi', 'nextyouchannel', 'nextstepuni', 'jasa_project',
+  'nasaspaceappskyzylorda', 'founderscommunity1'];
+const TG_CATS = ['Hackathon', 'Olympiad', 'Competition', 'Summer Program', 'Course', 'Volunteering', 'Internship', 'Conference', 'Fellowship'];
+
+function tgUsername(v) {
+  const s = String(v || '').trim();
+  const m = s.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:s\/)?([A-Za-z0-9_]{4,64})(?:[/?#].*)?$/i) || s.match(/^@?([A-Za-z0-9_]{4,64})$/);
+  if (!m || /^(joinchat|addlist|share|s)$/i.test(m[1])) return '';
+  return m[1];
+}
+
+async function tgSeedSources(env) {
+  const done = await env.DB.prepare("select value from meta where key='tg_seeded'").first();
+  if (done) return;
+  const now = nowISO();
+  for (const u of TG_DEFAULT_SOURCES) {
+    await env.DB.prepare('insert or ignore into tg_sources (username, enabled, last_post_id, added_at) values (?,1,0,?)').bind(u, now).run();
+  }
+  await env.DB.prepare("insert or replace into meta (key, value) values ('tg_seeded', ?)").bind(now).run();
+}
+
+const tgDecode = (s) => String(s || '')
+  .replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;|&#039;/g, "'")
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&amp;/g, '&');
+
+/* разбор страницы t.me/s/<канал>: [{ id, date, text, links }] */
+function tgParse(html, username) {
+  const out = [];
+  const titleM = html.match(/<meta property="og:title" content="([^"]*)"/);
+  const parts = html.split(new RegExp('data-post="' + username + '/', 'i'));
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i];
+    const id = parseInt(seg, 10);
+    if (!id) continue;
+    const tm = seg.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+    if (!tm) continue;
+    const links = [];
+    const text = tgDecode(tm[1]
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href, label) => {
+        const h = tgDecode(href); const l = label.replace(/<[^>]+>/g, '');
+        if (/^https?:/i.test(h)) links.push(h);
+        return /^https?:/i.test(h) && tgDecode(l).trim() !== h ? l + ' (' + h + ')' : l;
+      })
+      .replace(/<[^>]+>/g, '')).replace(/\n{3,}/g, '\n\n').trim();
+    const dm = seg.match(/<time datetime="([^"]+)"/);
+    out.push({ id, date: dm ? dm[1] : '', text, links });
+  }
+  return { title: titleM ? tgDecode(titleM[1]) : '', posts: out };
+}
+
+const tgNormUrl = (u) => {
+  try {
+    const x = new URL(String(u || '').trim());
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid', 'igshid'].forEach((k) => x.searchParams.delete(k));
+    return (x.host.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '') + (x.search || '')).toLowerCase();
+  } catch (e) { return ''; }
+};
+
+function tgPrompt(post, channel, today) {
+  return [
+    'Ты редактор каталога возможностей для школьников Казахстана (7–12 класс). Сегодня ' + today + '.',
+    'Ниже пост из Telegram-канала @' + channel + '. Определи, есть ли в нём КОНКРЕТНЫЕ возможности, куда школьник может подать заявку или записаться:',
+    'олимпиады, хакатоны, конкурсы, летние/зимние школы, курсы и стипендии на обучение, волонтёрство, стажировки, конференции/форумы/MUN.',
+    'НЕ возможность (пропусти): реклама других каналов и подборок, «подпишись», розыгрыши, новости и итоги без набора, мотивационные посты,',
+    'вакансии для взрослых, программы только для студентов вузов или взрослых, платные курсы-реклама без конкретной программы, посты с прошедшим дедлайном.',
+    'Если в посте подборка — верни каждую возможность отдельно (не больше 5).',
+    'Пиши ВСЁ на русском языке: переводи с английского, казахского, узбекского; имена собственные и названия программ оставляй как есть.',
+    'Ответь ТОЛЬКО JSON без пояснений, формат:',
+    '{"items":[{"title":"до 70 символов","category":"одно из: ' + TG_CATS.join(' | ') + '",',
+    '"sub_tags":["3–6 тегов: AI, Python, бизнес, экология..."],"short_pitch":"суть в 1–2 предложениях, до 140 символов",',
+    '"description":"что делать, формат, этапы — до 700 символов","format":"Online | Offline | Hybrid","location":"Страна, город или Global",',
+    '"eligibility_grade":"например 9-11 или 7-12","eligibility_notes":"доп. требования или пусто","cost":"Free | Paid | Financial Aid",',
+    '"price_details":"если платно — сколько, иначе пусто","deadline":"YYYY-MM-DD или Rolling","event_dates":"YYYY-MM-DD — YYYY-MM-DD или пусто",',
+    '"benefits":"призовой фонд, сертификат, грант, стажировка…","prestige_tier":"Tier 1 | Tier 2 | Tier 3","apply_url":"ссылка на подачу из поста",',
+    '"organizer":"кто проводит","extra_details":"2–3 строки по типу: команда и призы для хакатонов; язык, нагрузка, отбор для курсов; оплата и часы для волонтёрства"}],',
+    '"skip_reason":"если items пустой — коротко почему"}',
+    'Год у дедлайна без года — ближайший будущий. Если дедлайн уже прошёл — не включай. Ссылку на подачу бери из поста, не ссылку на Telegram-канал.',
+    '',
+    'ПОСТ (' + (post.date || '').slice(0, 10) + '):',
+    post.text.slice(0, 3500)
+  ].join('\n');
+}
+
+function tgParseJson(text) {
+  const t = String(text || '').replace(/```(?:json)?/gi, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+}
+
+async function tgFindDup(env, it, url) {
+  const nu = tgNormUrl(url);
+  if (nu) {
+    const rows = await env.DB.prepare("select id, apply_url from feed_events where apply_url like ? limit 20")
+      .bind('%' + nu.split('/')[0] + '%').all();
+    for (const r of (rows.results || [])) if (tgNormUrl(r.apply_url) === nu) return r.id;
+  }
+  const byTitle = await env.DB.prepare('select id from feed_events where lower(title)=lower(?) limit 1').bind(it.title).first();
+  return byTitle ? byTitle.id : '';
+}
+
+/* прошедшие дедлайны — в архив */
+async function feedExpire(env) {
+  const today = new Date().toISOString().slice(0, 10);
+  await env.DB.prepare("update feed_events set status='expired', updated_at=? where status='published' and deadline glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' and substr(deadline,1,10) < ?")
+    .bind(nowISO(), today).run();
+}
+
+async function tgImport(env, opts) {
+  const o = opts || {};
+  const maxSources = o.sources || 2;
+  let aiLeft = o.ai || 4;
+  await tgSeedSources(env);
+  await feedExpire(env).catch(() => {});
+  const today = new Date().toISOString().slice(0, 10);
+  const src = await env.DB.prepare('select * from tg_sources where enabled=1 order by coalesce(last_checked, \'\') asc limit ?').bind(maxSources).all();
+  const summary = { checked: [], drafts: 0, skipped: 0, dups: 0, errors: [] };
+  for (const s of (src.results || [])) {
+    const u = s.username;
+    let page;
+    try {
+      const res = await fetch('https://t.me/s/' + u, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; kk-opportunities/1.0)' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      page = tgParse(await res.text(), u);
+    } catch (e) {
+      await env.DB.prepare('update tg_sources set last_checked=?, last_error=? where username=?').bind(nowISO(), String(e.message || e).slice(0, 200), u).run();
+      summary.errors.push(u + ': ' + String(e.message || e));
+      continue;
+    }
+    if (!page.posts.length) {
+      await env.DB.prepare('update tg_sources set last_checked=?, last_error=?, title=coalesce(?, title) where username=?')
+        .bind(nowISO(), 'нет публичных постов (канал закрыт или веб-просмотр выключен)', page.title || null, u).run();
+      summary.checked.push(u + ': 0');
+      continue;
+    }
+    /* новые посты; первый раз — только последние 8 за 3 недели */
+    const since = Date.now() - 21 * 86400000;
+    let fresh = page.posts.filter((p) => p.id > (s.last_post_id || 0));
+    if (!s.last_post_id) fresh = fresh.filter((p) => !p.date || Date.parse(p.date) >= since).slice(-8);
+    let maxSeen = s.last_post_id || 0;
+    let found = 0;
+    let stoppedEarly = false;
+    for (const post of fresh) {
+      const seen = await env.DB.prepare('select 1 from tg_seen where source=? and post_id=?').bind(u, post.id).first();
+      if (seen) { maxSeen = Math.max(maxSeen, post.id); continue; }
+      const mark = (verdict, reason, eventId) => env.DB.prepare('insert or replace into tg_seen (source, post_id, verdict, event_id, reason, created_at) values (?,?,?,?,?,?)')
+        .bind(u, post.id, verdict, eventId || '', String(reason || '').slice(0, 300), nowISO()).run();
+      if (post.text.length < 80) { await mark('skip', 'короткий пост'); summary.skipped++; maxSeen = Math.max(maxSeen, post.id); continue; }
+      if (aiLeft <= 0) { stoppedEarly = true; break; }
+      aiLeft--;
+      let parsed = null;
+      try {
+        const r = await callGemini(env, tgPrompt(post, u, today), null, null, null, null, { maxTokens: 3000, temperature: 0.2, timeoutMs: 25000 });
+        parsed = tgParseJson(r.text);
+      } catch (e) {
+        summary.errors.push(u + '/' + post.id + ': ИИ ' + String(e.message || e).slice(0, 80));
+        stoppedEarly = true;   /* ИИ недоступен — этот пост разберём в следующий раз */
+        break;
+      }
+      maxSeen = Math.max(maxSeen, post.id);
+      const items = parsed && Array.isArray(parsed.items) ? parsed.items.slice(0, 5) : null;
+      if (!items) { await mark('error', 'ИИ вернул не JSON'); continue; }
+      if (!items.length) { await mark('skip', parsed.skip_reason || 'не возможность'); summary.skipped++; continue; }
+      const postUrl = 'https://t.me/' + u + '/' + post.id;
+      const ids = [];
+      for (const it of items) {
+        const title = str(it.title, 70);
+        const category = TG_CATS.includes(it.category) ? it.category : '';
+        if (!title || !category) continue;
+        const dl = str(it.deadline, 40);
+        if (/^\d{4}-\d{2}-\d{2}/.test(dl) && dl.slice(0, 10) < today) continue;
+        const apply = /^https?:\/\//i.test(String(it.apply_url || '')) && !/^https?:\/\/t\.me\//i.test(it.apply_url)
+          ? str(it.apply_url, 400) : (post.links.find((l) => !/^https?:\/\/t\.me\//i.test(l)) || postUrl);
+        const dup = await tgFindDup(env, { title }, apply !== postUrl ? apply : '');
+        if (dup) { summary.dups++; ids.push('dup:' + dup); continue; }
+        const id = uid('fe');
+        const tags = (Array.isArray(it.sub_tags) ? it.sub_tags : String(it.sub_tags || '').split(','))
+          .map((t) => str(t, 40).replace(/^#/, '')).filter(Boolean).slice(0, 8);
+        await env.DB.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at,source_url,source_channel) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .bind(id, title, category, JSON.stringify(tags), str(it.short_pitch, 140), str(it.description, 4000),
+            str(it.format, 20), str(it.location, 120), str(it.eligibility_grade, 60), str(it.eligibility_notes, 300),
+            str(it.cost, 20), str(it.price_details, 120), dl || 'Rolling', str(it.event_dates, 60),
+            str(it.benefits, 300), str(it.prestige_tier, 20), apply, '', 'draft', str(it.extra_details, 600),
+            str(it.organizer, 120), 0, 0, 0, 'tg-import', nowISO(), nowISO(), postUrl, u).run();
+        ids.push(id); found++; summary.drafts++;
+      }
+      await mark(ids.some((x) => !x.startsWith('dup:')) ? 'draft' : (ids.length ? 'dup' : 'skip'),
+        ids.length ? '' : 'нет подходящих (категория/дедлайн)', ids.join(','));
+    }
+    await env.DB.prepare('update tg_sources set last_checked=?, last_error=?, last_post_id=?, found=coalesce(found,0)+?, title=coalesce(?, title) where username=?')
+      .bind(stoppedEarly ? (s.last_checked || '') : nowISO(), '', maxSeen, found, page.title || null, u).run();
+    summary.checked.push(u + ': ' + fresh.length);
+    if (aiLeft <= 0) break;
+  }
+  return summary;
 }
 
 async function pushDigest(env, opts) {
@@ -2035,7 +2250,10 @@ async function resolveAiModels(env, modelFallback) {
   return [modelFallback || DEFAULT_AI_MODEL];
 }
 
-async function callGemini(env, prompt, model, keyOverride, endpointOverride, modelsOverride) {
+async function callGemini(env, prompt, model, keyOverride, endpointOverride, modelsOverride, opts) {
+  const maxTok = (opts && opts.maxTokens) || 900;
+  const temp = opts && typeof opts.temperature === 'number' ? opts.temperature : 0.7;
+  const attemptMs = (opts && opts.timeoutMs) || AI_ATTEMPT_TIMEOUT_MS;
   let rows = [];
   if (keyOverride) {
     rows = [{ secret: keyOverride, endpoint: endpointOverride || '', models: Array.isArray(modelsOverride) ? modelsOverride.join(',') : (modelsOverride || '') }];
@@ -2082,21 +2300,21 @@ async function callGemini(env, prompt, model, keyOverride, endpointOverride, mod
       let payload;
       if (openai) {
         if (!/\{key\}/.test(endpoint)) headers.authorization = 'Bearer ' + secret;
-        payload = { model: chosen, messages: [{ role: 'user', content: prompt }], max_tokens: 900, temperature: 0.7 };
+        payload = { model: chosen, messages: [{ role: 'user', content: prompt }], max_tokens: maxTok, temperature: temp };
       } else {
         if (!/\{key\}/.test(endpoint)) {
           url = endpoint.replace(/\/$/, '') + `/models/${chosen}:generateContent?key=${encodeURIComponent(secret)}`;
         }
         payload = {
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 900 }
+          generationConfig: { temperature: temp, maxOutputTokens: maxTok }
         };
       }
 
       try {
         // одна попытка не должна висеть: иначе фолбэк не успевает дойти до рабочей модели
         const signal = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout)
-          ? AbortSignal.timeout(AI_ATTEMPT_TIMEOUT_MS)
+          ? AbortSignal.timeout(attemptMs)
           : undefined;
         const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload), signal });
         const raw = await res.text();
@@ -2437,8 +2655,49 @@ async function api(request, env, url, origin, ctx) {
     organizer: r.organizer || '', priority: r.priority || 0,
     views: r.views || 0, applicants: r.applicants || 0,
     orgId: r.org_id || '', pinnedUntil: r.pinned_until || '', promoDays: r.promo_days || 0,
+    sourceUrl: r.source_url || '', sourceChannel: r.source_channel || '',
     createdAt: r.created_at, updatedAt: r.updated_at
   });
+
+  /* ── v1.60: каналы-источники Telegram (только админ платформы) ── */
+  if (path === '/admin/tg-sources' && method === 'GET') {
+    const g = notAdmin(); if (g) return g;
+    await tgSeedSources(env);
+    const rows = await db.prepare('select * from tg_sources order by added_at').all();
+    const stats = await db.prepare('select source, verdict, count(*) n from tg_seen group by source, verdict').all();
+    const by = {};
+    (stats.results || []).forEach((r) => { (by[r.source] = by[r.source] || {})[r.verdict] = r.n; });
+    return json({ ok: true, sources: (rows.results || []).map((r) => ({
+      username: r.username, title: r.title || '', enabled: !!r.enabled, lastPostId: r.last_post_id || 0,
+      lastChecked: r.last_checked || '', lastError: r.last_error || '', found: r.found || 0, stats: by[r.username] || {}
+    })) }, 200, origin);
+  }
+  if (path === '/admin/tg-sources' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const u = tgUsername(body.username || body.url);
+    if (!u) return json({ ok: false, error: 'Нужна ссылка вида t.me/имя или @имя' }, 400, origin);
+    await db.prepare('insert or ignore into tg_sources (username, enabled, last_post_id, added_at) values (?,1,0,?)').bind(u, nowISO()).run();
+    await audit(env, me.id, 'admin.tg.add', u, u);
+    return json({ ok: true, username: u }, 201, origin);
+  }
+  const tgM = path.match(/^\/admin\/tg-sources\/([A-Za-z0-9_]+)$/);
+  if (tgM && method === 'PATCH') {
+    const g = notAdmin(); if (g) return g;
+    await db.prepare('update tg_sources set enabled=? where username=?').bind(body.enabled ? 1 : 0, tgM[1]).run();
+    return json({ ok: true }, 200, origin);
+  }
+  if (tgM && method === 'DELETE') {
+    const g = notAdmin(); if (g) return g;
+    await db.prepare('delete from tg_sources where username=?').bind(tgM[1]).run();
+    await audit(env, me.id, 'admin.tg.del', tgM[1], tgM[1]);
+    return json({ ok: true }, 200, origin);
+  }
+  if (path === '/admin/tg-import/run' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    const out = await tgImport(env, { sources: Math.min(4, Number(body.sources) || 3), ai: 8, force: true });
+    await audit(env, me.id, 'admin.tg.run', '', JSON.stringify(out).slice(0, 200));
+    return json(Object.assign({ ok: true }, out), 200, origin);
+  }
 
   if (path === '/feed-events' && method === 'GET') {
     /* v1.32: закреплённые (priority) события идут первыми, дальше — по дедлайну */
@@ -6897,7 +7156,11 @@ export default {
     if (!env.DB) return;
     /* каждые 10 минут — напоминания роадмапа; утренняя сводка по слотам — только по своему крону */
     if (event && event.cron === '0 3 * * *') ctx.waitUntil(pushDigest(env, {}));
-    else ctx.waitUntil(ensureReady(env).then(() => planReminders(env)).catch(() => {}));
+    else {
+      ctx.waitUntil(ensureReady(env).then(() => planReminders(env)).catch(() => {}));
+      /* v1.60: каждые 10 минут — 2 Telegram-канала (полный круг ≈ час) */
+      ctx.waitUntil(ensureReady(env).then(() => tgImport(env, { sources: 2, ai: 4 })).catch(() => {}));
+    }
   },
 
   async fetch(request, env, ctx) {
