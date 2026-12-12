@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-12 23:42 · c0786976
+   Сборка: 2026-12-13 00:06 · 4ff31dc5
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-12 23:42 · c0786976';
+const BUILD = '2026-12-13 00:06 · 4ff31dc5';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -457,6 +457,8 @@ const TABLES = [
   `create table if not exists tg_seen (
     source text, post_id integer, verdict text, event_id text, reason text, created_at text,
     primary key (source, post_id))`,
+  /* v1.64: разобранные страницы событий Astana Hub */
+  `create table if not exists hub_seen (url text primary key, verdict text, event_id text, reason text, created_at text)`,
   /* v1.63: официальные страницы ежегодных программ */
   `create table if not exists web_sources (
     url text primary key, hint text, title text, event_id text, enabled integer default 1,
@@ -1398,6 +1400,105 @@ async function webCheck(env, opts) {
   const out = await Promise.all(list.map((s) => webCheckOne(env, s, today, autopublish)
     .catch((e) => ({ url: s.url, error: 'ИИ ' + String(e.message || e).slice(0, 80) }))));
   return { checked: out };
+}
+
+/* ───────────── v1.64: события Astana Hub и региональных IT-хабов ─────────────
+   На astanahub.com свои события публикуют Astana Hub и региональные хабы (Атырау, Жамбыл,
+   СКО, Павлодар, Семей, Мангистау, Улытау, Костанай…). Список берём из официальной карты
+   сайта (sitemap-core_event.xml, её указывает robots.txt), страницы событий /ru/event/ разрешены.
+   Чтобы не тратить ИИ на бизнес-митапы, сначала отбираем по адресу (хакатон, олимпиада,
+   школьники, буткемп…), затем ИИ решает, подходит ли событие школьникам. */
+const HUB_SITEMAP = 'https://astanahub.com/sitemap-core_event.xml';
+const HUB_KW = /hack|khakaton|datathon|ideathon|game-?jam|olimp|olymp|shkol|oqush|konkurs|contest|chempionat|turnir|kubok|cup-|kids|deti|detsk|student|junior|teen|camp|lager|kurs|intensiv|bootcamp|challenge|competition|letn|zimn|robot|stem|molodezh|jas-|jasup|ucheni|nis-/i;
+
+async function hubCandidates(env, n) {
+  const res = await fetch(HUB_SITEMAP, { headers: { 'user-agent': TG_UA }, signal: tgTimeout(15000) });
+  if (!res.ok) throw new Error('карта сайта: HTTP ' + res.status);
+  const xml = await res.text();
+  const since = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
+  const all = [];
+  const re = /<url>([\s\S]*?)<\/url>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const loc = (m[1].match(/<loc>([^<]+)<\/loc>/) || [])[1] || '';
+    const mod = (m[1].match(/<lastmod>([^<]+)<\/lastmod>/) || [])[1] || '';
+    if (!/^https:\/\/astanahub\.com\/ru\/event\/[^/]+\/$/.test(loc)) continue;
+    if (mod && mod.slice(0, 10) < since) continue;
+    if (!HUB_KW.test(loc.split('/event/')[1])) continue;
+    all.push({ url: loc, mod });
+  }
+  all.sort((a, b) => (b.mod > a.mod ? 1 : -1));
+  const out = [];
+  for (const c of all) {
+    if (out.length >= n) break;
+    const seen = await env.DB.prepare('select 1 from hub_seen where url=?').bind(c.url).first();
+    if (!seen) out.push(c);
+  }
+  return { list: out, total: all.length };
+}
+
+async function hubHandle(env, c, today, autopublish) {
+  const mark = (verdict, reason, ids) => env.DB.prepare('insert or replace into hub_seen (url, verdict, event_id, reason, created_at) values (?,?,?,?,?)')
+    .bind(c.url, verdict, (ids || []).join(','), String(reason || '').slice(0, 300), nowISO()).run();
+  const site = await tgFetchSite(c.url, 60000);
+  if (!site) { await mark('error', 'страница не открылась'); return { verdict: 'error' }; }
+  let text = site.text;
+  const end = text.indexOf('Сообщить об ошибке');
+  if (end > 0) text = text.slice(0, end);
+  text = text.slice(-3200);
+  const prompt = tgPrompt({ text, date: c.mod }, 'astanahub', today, [], false)
+    .replace(/Ниже пост из Telegram-канала @astanahub и, если есть, текст страниц по ссылкам из поста\./,
+      'Ниже страница события с сайта Astana Hub (там публикуют события Astana Hub и региональные IT-хабы Казахстана).')
+    + '\nДля этой страницы: подходит, только если участвовать могут школьники (одни или вместе со студентами); события только для взрослых, предпринимателей, компаний или педагогов — пропусти.'
+    + '\nЕсли отдельного дедлайна регистрации нет — deadline = дата начала события. location — «Казахстан, <город из поля Регион>», для онлайн — «Онлайн».';
+  const r = await tgAi(env, prompt);
+  const parsed = tgParseJson(r.text);
+  const items = parsed && Array.isArray(parsed.items) ? parsed.items.slice(0, 3) : null;
+  if (!items) { await mark('error', 'ИИ вернул не JSON'); return { verdict: 'error' }; }
+  if (!items.length) { await mark('skip', parsed.skip_reason || 'не для школьников'); return { verdict: 'skip' }; }
+  const ids = []; let pub = 0, drafts = 0, dups = 0; const reasons = [];
+  for (const it of items) {
+    const f = tgFields(it);
+    if (!f.title || !f.category) continue;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(f.deadline) && f.deadline < today) { reasons.push('уже прошло'); continue; }
+    const apply = /^https?:\/\//i.test(String(it.apply_url || '')) && !/^https?:\/\/t\.me\//i.test(it.apply_url) ? str(it.apply_url, 400) : c.url;
+    const dup = await tgFindDup(env, f.title, apply);
+    if (dup) { dups++; ids.push('dup:' + dup); continue; }
+    const cover = site.image ? await tgStoreImage(env, site.image) : '';
+    const conf = Number(it.confidence);
+    const publish = autopublish && (isNaN(conf) || conf >= 0.6) && /^\d{4}-\d{2}-\d{2}$/.test(f.deadline);
+    const id = uid('fe');
+    await env.DB.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at,source_url,source_channel) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, f.title, f.category, f.sub_tags, f.short_pitch, f.description, f.format, f.location,
+        f.eligibility_grade, f.eligibility_notes, f.cost, f.price_details, f.deadline, f.event_dates,
+        f.benefits, f.prestige_tier, apply, cover, publish ? 'published' : 'draft', f.extra_details,
+        f.organizer, 0, 0, 0, 'hub-import', nowISO(), nowISO(), c.url, 'astanahub').run();
+    ids.push(id);
+    if (publish) pub++; else drafts++;
+  }
+  const verdict = pub ? 'published' : drafts ? 'draft' : dups ? 'dup' : 'skip';
+  await mark(verdict, ids.length ? '' : (reasons.join('; ') || 'нет подходящих'), ids);
+  return { verdict, pub, drafts, dups };
+}
+
+async function hubImport(env, opts) {
+  const o = opts || {};
+  const autopublish = (await tgSetting(env, 'tg_autopublish', '1')) === '1';
+  const today = new Date().toISOString().slice(0, 10);
+  const { list, total } = await hubCandidates(env, o.n || 4);
+  const out = { candidates: total, checked: 0, published: 0, drafts: 0, skipped: 0, dups: 0, errors: [] };
+  for (let i = 0; i < list.length; i += 3) {
+    const chunk = list.slice(i, i + 3);
+    const res = await Promise.all(chunk.map((c) => hubHandle(env, c, today, autopublish)
+      .catch((e) => ({ aiError: String(e.message || e).slice(0, 100) }))));
+    res.forEach((r) => {
+      if (r.aiError) { out.errors.push(r.aiError); return; }   /* не помечено — разберём в следующий раз */
+      out.checked++;
+      out.published += r.pub || 0; out.drafts += r.drafts || 0; out.dups += r.dups || 0;
+      if (r.verdict === 'skip' || r.verdict === 'error') out.skipped++;
+    });
+  }
+  return out;
 }
 
 /* «Дополнить с сайта»: перечитать страницу организатора и переписать карточку */
@@ -3119,6 +3220,19 @@ async function api(request, env, url, origin, ctx) {
     const g = notAdmin(); if (g) return g;
     await db.prepare('delete from web_sources where url=?').bind(str(body.url, 400)).run();
     return json({ ok: true }, 200, origin);
+  }
+  if (path === '/admin/hub' && method === 'GET') {
+    const g = notAdmin(); if (g) return g;
+    const st = await db.prepare('select verdict, count(*) n from hub_seen group by verdict').all();
+    const by = {}; (st.results || []).forEach((r) => { by[r.verdict] = r.n; });
+    const recent = await db.prepare('select * from hub_seen order by created_at desc limit 30').all();
+    return json({ ok: true, stats: by, recent: (recent.results || []).map((r) => ({ url: r.url, verdict: r.verdict, reason: r.reason || '', at: r.created_at })) }, 200, origin);
+  }
+  if (path === '/admin/hub/run' && method === 'POST') {
+    const g = notAdmin(); if (g) return g;
+    let out;
+    try { out = await hubImport(env, { n: 6 }); } catch (e) { return json({ ok: false, error: String(e.message || e) }, 502, origin); }
+    return json(Object.assign({ ok: true }, out), 200, origin);
   }
   if (path === '/admin/web-sources/run' && method === 'POST') {
     const g = notAdmin(); if (g) return g;
@@ -7632,6 +7746,8 @@ export default {
         .then(() => tgBackfill(env, { sources: 2, ai: 9, parallel: 3 })).catch(() => {}));
       /* v1.63: 3 официальные страницы программ за прогон, каждая — раз в 14 дней */
       ctx.waitUntil(ensureReady(env).then(() => webCheck(env, { n: 3 })).catch(() => {}));
+      /* v1.64: 4 события Astana Hub и региональных хабов за прогон */
+      ctx.waitUntil(ensureReady(env).then(() => hubImport(env, { n: 4 })).catch(() => {}));
     }
   },
 

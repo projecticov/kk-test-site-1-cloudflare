@@ -10241,6 +10241,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     adminTgSourceSet(u, enabled) { return this.request('PATCH', '/api/admin/tg-sources/' + encodeURIComponent(u), { enabled }); },
     adminTgSourceDel(u) { return this.request('DELETE', '/api/admin/tg-sources/' + encodeURIComponent(u)); },
     adminTgRun() { return this.request('POST', '/api/admin/tg-import/run', { sources: 4 }, 180000); },
+    adminHub() { return this.request('GET', '/api/admin/hub'); },
+    adminHubRun() { return this.request('POST', '/api/admin/hub/run', {}, 180000); },
     adminWebSources() { return this.request('GET', '/api/admin/web-sources'); },
     adminWebSourceAdd(url, hint) { return this.request('POST', '/api/admin/web-sources', { url, hint }); },
     adminWebSourceDel(url) { return this.request('POST', '/api/admin/web-sources/delete', { url }); },
@@ -10493,8 +10495,57 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     return msg;
   }
 
+  /* v1.64: города Казахстана — для профиля ученика и событий «рядом».
+     Псевдонимы: казахские, латиница, старые названия; сравниваем по началу слова. */
+  const KZ_CITIES = [
+    ['Астана', ['астана', 'astana', 'нур-султан', 'nur-sultan', 'нұр-сұлтан', 'акмол']],
+    ['Алматы', ['алмат', 'almaty', 'alma-ata']],
+    ['Шымкент', ['шымкент', 'shymkent', 'чимкент']],
+    ['Караганда', ['караганд', 'қарағанды', 'karaganda', 'qaragandy']],
+    ['Актобе', ['актобе', 'ақтөбе', 'aktobe', 'aqtobe']],
+    ['Тараз', ['тараз', 'taraz', 'жамбыл', 'zhambyl']],
+    ['Павлодар', ['павлодар', 'pavlodar']],
+    ['Усть-Каменогорск', ['усть-каменогорск', 'өскемен', 'оскемен', 'oskemen', 'ust-kamenogorsk', 'вко']],
+    ['Семей', ['семей', 'semey', 'семипалат']],
+    ['Атырау', ['атырау', 'atyrau']],
+    ['Костанай', ['костанай', 'қостанай', 'kostanay', 'qostanai', 'qostanay']],
+    ['Кызылорда', ['кызылорд', 'қызылорда', 'kyzylorda', 'qyzylorda']],
+    ['Уральск', ['уральск', 'орал', 'oral', 'uralsk']],
+    ['Петропавловск', ['петропавл', 'petropavl', 'ско ']],
+    ['Актау', ['актау', 'ақтау', 'aktau', 'aqtau', 'мангист', 'маңғыстау', 'mangystau']],
+    ['Туркестан', ['туркестан', 'түркістан', 'turkistan', 'turkestan']],
+    ['Кокшетау', ['кокшетау', 'көкшетау', 'kokshetau']],
+    ['Талдыкорган', ['талдыкорган', 'талдықорған', 'taldykorgan', 'жетісу', 'жетысу', 'jetisu', 'zhetysu']],
+    ['Жезказган', ['жезказган', 'жезқазған', 'zhezkazgan', 'улытау', 'ұлытау', 'ulytau']],
+    ['Экибастуз', ['экибастуз', 'екібастұз', 'ekibastuz']],
+    ['Темиртау', ['темиртау', 'теміртау', 'temirtau']],
+    ['Конаев', ['конаев', 'қонаев', 'konaev', 'капчагай']],
+    ['Рудный', ['рудный', 'rudny']]
+  ];
+  const cityRe = KZ_CITIES.map(([name, al]) => [name, new RegExp('(^|[^a-zа-яёәіңғүұқөһ])(' + al.map((a) => a.replace(/[-]/g, '\\-')).join('|') + ')', 'i')]);
+  function cityOf(text) {
+    const s = ' ' + String(text || '').toLowerCase() + ' ';
+    const hit = cityRe.find(([, re]) => re.test(s));
+    return hit ? hit[0] : '';
+  }
+  function isOnlineEvent(ev) {
+    return /онлайн|online/i.test(String(ev.format || '')) || /онлайн|online|global|весь мир|international/i.test(String(ev.location || ''));
+  }
+  /* событие «рядом»: онлайн или в городе ученика */
+  function eventNear(ev, user) {
+    if (isOnlineEvent(ev)) return true;
+    const c = user && cityOf(user.city);
+    return !!c && cityOf(ev.location) === c;
+  }
+  function eventInCity(ev, user) {
+    const c = user && cityOf(user.city);
+    return !!c && !isOnlineEvent(ev) && cityOf(ev.location) === c;
+  }
+
   const store = {
     CATEGORIES,
+    KZ_CITIES: KZ_CITIES.map((x) => x[0]),
+    cityOf, isOnlineEvent, eventNear, eventInCity,
     TASK_STATUS,
     uid,
 
@@ -10576,10 +10627,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       return { ok: true, user, local: true };
     },
 
-    async register({ name, login, password, grade, school }) {
+    async register({ name, login, password, grade, school, city }) {
       if (SH.api && SH.api.enabled()) {
         try {
-          const user = await SH.api.register({ name, login, password, grade, school });
+          const user = await SH.api.register({ name, login, password, grade, school, city });
           await store.afterLogin(user);
           return { ok: true, user, cloud: true };
         } catch (e) {
@@ -10596,7 +10647,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       const user = {
         id: uid('u'), name: String(name).trim(), email: key, password,
         role: 'student', grade: grade || '', school: school || '',
-        city: '', color: 'mint', skills: [], interests: [], rating: 10
+        city: city || '', color: 'mint', skills: [], interests: [], rating: 10
       };
       state.users.push(user);
       state.session.userId = user.id;
@@ -12204,7 +12255,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
       if (['online', 'Онлайн', 'Online'].includes(event.format)) {
         score += 3;
-      } else if (user.city && event.location && String(event.location).toLowerCase().includes(String(user.city).toLowerCase())) {
+      } else if (SH.store && SH.store.eventInCity ? SH.store.eventInCity(event, user) : (user.city && event.location && String(event.location).toLowerCase().includes(String(user.city).toLowerCase()))) {
         score += 5;
       }
 
@@ -12267,8 +12318,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
       const gFit = ai._gradeFit(event, user);
       if (gFit > 0 && user.grade) chunks.push('подходит для ' + String(user.grade).replace(/\s*класс.*/i, '') + ' класса');
-      if (user.city && event.location && String(event.location).toLowerCase().includes(String(user.city).toLowerCase())) {
-        chunks.push('проходит в г. ' + user.city);
+      if (SH.store && SH.store.eventInCity ? SH.store.eventInCity(event, user) : (user.city && event.location && String(event.location).toLowerCase().includes(String(user.city).toLowerCase()))) {
+        chunks.push('проходит в г. ' + (SH.store && SH.store.cityOf ? SH.store.cityOf(user.city) || user.city : user.city));
       }
 
       if (chunks.length) {
@@ -12424,7 +12475,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     let list = store.events();
     list = list.map((ev) => ({ ev, match: ai.matchPercent(ev, user) }));
 
-    if (filter === 'trending') list.sort((a, b) => (b.ev.views || 0) - (a.ev.views || 0));
+    if (filter === 'nearby') {
+      /* v1.64: в своём городе — первыми, затем онлайн */
+      list = list.filter((x) => store.eventNear(x.ev, user))
+        .sort((a, b) => (store.eventInCity(b.ev, user) - store.eventInCity(a.ev, user)) || (b.match - a.match));
+    } else if (filter === 'trending') list.sort((a, b) => (b.ev.views || 0) - (a.ev.views || 0));
     else if (filter === 'competitions') list = list.filter((x) => ['competition', 'olympiad', 'hackathon'].includes(x.ev.category));
     else list.sort((a, b) => b.match - a.match);
 
@@ -12677,7 +12732,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const fresh = list.filter((x) => !isPast(x.ev));
     const picked = fresh.slice(0, 3);
     // «Популярно рядом» не повторяет «Подобрано для тебя»
-    const popular = fresh.slice(3, 11).length ? fresh.slice(3, 11) : fresh.slice(0, 8);
+    const local = fresh.filter((x) => store.eventInCity(x.ev, user));
+    const popular = filter !== 'nearby' && local.length >= 2 ? local.slice(0, 8)
+      : (fresh.slice(3, 11).length ? fresh.slice(3, 11) : fresh.slice(0, 8));
+    const myCity = user && store.cityOf(user.city);
     const trending = fresh.slice().sort((a, b) => (b.ev.views || 0) - (a.ev.views || 0)).slice(0, 5);
     const fadeCls = filterAnim ? 'pane-fade' : '';
     filterAnim = false;
@@ -12714,7 +12772,14 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           pill('forYou', 'sparkles', 'Для тебя') +
           pill('trending', 'fire', 'В тренде') +
           pill('competitions', 'trophy', 'Конкурсы') +
+          '<button class="pill" aria-pressed="' + (filter === 'nearby') + '" onclick="SH.views.explore.nearby()">' +
+            icon('pin') + e(myCity || 'Мой город') + '</button>' +
         '</div>' +
+        (user && user.role === 'student' && !myCity
+          ? '<button class="card" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 14px;margin:6px 0 10px" onclick="SH.views.explore.pickCity()">' +
+              icon('pin', 18) + '<span class="grow"><b>Укажи свой город</b><span class="small muted" style="display:block">Покажем хакатоны и события рядом с тобой</span></span>' + icon('chevronRight', 16) +
+            '</button>'
+          : '') +
 
         '<div class="' + fadeCls + '">' +
         (list.length === 0
@@ -12724,7 +12789,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
               '<span class="section-link" onclick="SH.app.go(\'#/all/picked\')">Все</span></div>' +
               '<div class="list list--grid">' + picked.map(heroCard).join('') + '</div>' : '') +
 
-            (popular.length ? '<div class="section-head"><span class="h2 grow">Популярно рядом</span></div>' : '') +
+            (popular.length ? '<div class="section-head"><span class="h2 grow">' +
+              (filter !== 'nearby' && local.length >= 2 ? 'В городе ' + e(myCity) : 'Популярно рядом') + '</span></div>' : '') +
             (popular.length ? '<div class="hscroll">' + popular.map(miniCard).join('') + '</div>' : '') +
 
             (trending.length ? '<div class="section-head"><span class="h2 grow">Тренды недели</span></div>' : '') +
@@ -12861,6 +12927,31 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
   /* ── действия ── */
   const actions = {
+    nearby() {
+      const u = store.currentUser;
+      if (!u || !store.cityOf(u.city)) return actions.pickCity(true);
+      actions.setFilter(filter === 'nearby' ? 'forYou' : 'nearby');
+    },
+    pickCity(thenFilter) {
+      const u = store.currentUser;
+      if (!u) return;
+      const cur = store.cityOf(u.city);
+      ui.sheet({
+        title: 'Твой город',
+        subtitle: 'Будем показывать события в твоём городе первыми. Онлайн-события видны всем.',
+        body: '<div class="pill-row" style="flex-wrap:wrap;gap:8px">' +
+          store.KZ_CITIES.map((c) =>
+            '<button class="pill" aria-pressed="' + (c === cur) + '" data-city="' + e(c) + '" onclick="SH.views.explore.setCity(this.dataset.city,' + (thenFilter ? 'true' : 'false') + ')">' + e(c) + '</button>'
+          ).join('') + '</div>'
+      });
+    },
+    setCity(c, thenFilter) {
+      store.updateUser({ city: c });
+      ui.closeSheet();
+      if (thenFilter) { filter = 'nearby'; filterAnim = true; }
+      ui.toast('Город: ' + c);
+      SH.app.render();
+    },
     setFilter(f) {
       if (filter !== f) { filter = f; filterAnim = true; }
       SH.app.render();
@@ -19964,7 +20055,9 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
             : ui.field('auth-name', 'Имя и фамилия', { placeholder: 'Как тебя зовут' }) +
               ui.field('auth-login', 'Логин', { placeholder: 'Латиница, цифры, точка', style: 'margin-top:12px' }) +
               ui.field('auth-pass', 'Пароль', { type: 'password', placeholder: 'Минимум 6 символов', style: 'margin-top:12px' }) +
-              ui.field('auth-grade', 'Класс', { placeholder: '10 класс', style: 'margin-top:12px' })) +
+              ui.field('auth-grade', 'Класс', { placeholder: '10 класс', style: 'margin-top:12px' }) +
+              '<div style="margin-top:12px">' + ui.select('auth-city', 'Город', [{ value: '', label: 'Выбери город' }]
+                .concat(store.KZ_CITIES.map((c) => ({ value: c, label: c }))).concat([{ value: 'Другой', label: 'Другой город' }]), '') + '</div>') +
 
           ((store.state.meta && store.state.meta.authNotice)
             ? '<div class="alert alert--danger">' + e(store.state.meta.authNotice) + '</div>'
@@ -20018,7 +20111,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       const name = v('auth-name').trim();
       if (!name) { setBusy(false); return authError('Введите имя'); }
       if (password.length < 6) { setBusy(false); return authError('Пароль минимум 6 символов'); }
-      res = await store.register({ name, login, password, grade: v('auth-grade').trim() });
+      const cityEl = document.getElementById('auth-city');
+      res = await store.register({ name, login, password, grade: v('auth-grade').trim(), city: cityEl && cityEl.value !== 'Другой' ? cityEl.value : '' });
     }
 
     setBusy(false);
@@ -20054,7 +20148,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       '<div class="tg-icard">' + f('ep-name', 'Имя', u.name, 'Имя и фамилия') + '</div>' +
       '<div class="tg-icard">' + f('ep-username', 'Юзернейм', u.username ? '@' + u.username : '', '@username', ' autocapitalize="off" spellcheck="false"') + '</div>' +
       '<p class="small muted" style="padding:0 20px;margin:6px 0 14px">По юзернейму вас найдут в поиске. Латиница, цифры, точка и _, от 3 до 24 символов.</p>' +
-      '<div class="tg-icard">' + f('ep-grade', 'Класс', u.grade, '10 класс') + f('ep-school', 'Школа', u.school, 'Школа') + f('ep-city', 'Город', u.city, 'Город') + '</div>' +
+      '<div class="tg-icard">' + f('ep-grade', 'Класс', u.grade, '10 класс') + f('ep-school', 'Школа', u.school, 'Школа') + f('ep-city', 'Город', u.city, 'Город', ' list="kz-cities"') + '</div>' +
+      '<datalist id="kz-cities">' + store.KZ_CITIES.map((c) => '<option value="' + e(c) + '">').join('') + '</datalist>' +
     '</div>';
   }
   function mountEditPage(root) {
@@ -20084,7 +20179,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         }
         u.username = un;
       }
-      actions.persist({ name: v('ep-name').trim() || u.name, grade: v('ep-grade'), school: v('ep-school'), city: v('ep-city'), avatar: editAvatar || null });
+      actions.persist({ name: v('ep-name').trim() || u.name, grade: v('ep-grade'), school: v('ep-school'), city: store.cityOf(v('ep-city')) || v('ep-city').trim(), avatar: editAvatar || null });
       ui.toast('Сохранено');
       SH.app.go('#/profile');
     });
@@ -20451,7 +20546,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
             '<div style="min-width:0"><div style="font-weight:650;max-width:260px" class="ellipsis">' + e(ev.title) + '</div>' +
             '<div class="small muted ellipsis" style="max-width:260px">' + e(ev.organizer || ev.location || '') + '</div>' +
             (ev.sourceChannel ? '<a class="small" href="' + e(ev.sourceUrl) + '" target="_blank" rel="noopener noreferrer">' +
-              (ev.sourceChannel === 'web' ? 'с официального сайта' : 'из @' + e(ev.sourceChannel)) + ' ↗</a>' : '') +
+              (ev.sourceChannel === 'web' ? 'с официального сайта' : ev.sourceChannel === 'astanahub' ? 'с Astana Hub' : 'из @' + e(ev.sourceChannel)) + ' ↗</a>' : '') +
             '</div></div></td>' +
           '<td><span class="tag">' + e(FE_CAT_RU[ev.category] || ev.category) + '</span></td>' +
           '<td style="white-space:nowrap">' + (ev.deadline ? e(ui.shortDate(ev.deadline)) : '—') + '</td>' +
@@ -21709,13 +21804,21 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     },
     webSourcesSheet(note) {
       const CY = { open: ['набор открыт', 'tag--mint'], upcoming: ['набор скоро', 'tag--sun'], closed: ['набор закрыт', ''], unknown: ['непонятно', ''] };
-      SH.api.adminWebSources().then((r) => {
+      Promise.all([SH.api.adminWebSources(), SH.api.adminHub().catch(() => ({}))]).then(([r, hub]) => {
         const list = (r && r.sources) || [];
+        const hs = (hub && hub.stats) || {};
+        const hubBlock = '<div class="item" style="padding:12px;align-items:center;gap:10px;margin-bottom:12px">' +
+          '<div class="grow"><b>Astana Hub и региональные хабы</b>' +
+            '<div class="small muted">События хабов по всей стране; ИИ берёт только те, куда могут прийти школьники. Каждые 10 минут — 4 новых.</div>' +
+            '<div class="small" style="margin-top:4px">в ленте ' + (hs.published || 0) + ' · черновиков ' + (hs.draft || 0) + ' · отсеяно ' + (hs.skip || 0) + ' · дублей ' + (hs.dup || 0) + '</div></div>' +
+          '<button class="btn btn--soft btn--sm" id="hub-run" onclick="SH.views.admin.hubRun()">Проверить</button>' +
+        '</div>';
         ui.sheet({
           title: 'Сайты программ',
           subtitle: 'Официальные страницы ежегодных программ и конкурсов. ИИ раз в две недели перечитывает каждую: открыт ли набор, дедлайн, условия. Закрытые уходят в «Истекло» и возвращаются сами, когда откроется новый набор.',
           body:
             (note ? '<div class="small" style="margin-bottom:10px">' + e(note) + '</div>' : '') +
+            hubBlock +
             '<div class="row" style="gap:8px;margin-bottom:12px">' +
               '<input class="input grow" id="web-new" placeholder="https://… официальная страница программы">' +
               '<button class="btn btn--brand btn--sm" onclick="SH.views.admin.webAdd()">Добавить</button>' +
@@ -21738,6 +21841,19 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
             '<button class="btn btn--soft btn--block" id="web-run" style="margin-top:14px" onclick="SH.views.admin.webRun()">Проверить сейчас (4 сайта)</button>'
         });
       }).catch((err) => ui.toast('Не получилось: ' + err.message));
+    },
+    hubRun() {
+      const b = document.getElementById('hub-run');
+      if (b) { b.disabled = true; b.textContent = 'Читаю…'; }
+      SH.api.adminHubRun().then((r) => {
+        const note = 'Astana Hub: подходящих адресов ' + (r.candidates || 0) + ', разобрано ' + (r.checked || 0) +
+          ', в ленту ' + (r.published || 0) + ', в черновики ' + (r.drafts || 0) + ', отсеяно ' + (r.skipped || 0) +
+          ((r.errors || []).length ? '. Ошибки: ' + r.errors.join('; ') : '');
+        return SH.api.adminFeedEvents().then((x) => {
+          cache.feedEvents = (x && x.events) || []; cache.loaded.feedEvents = true; refreshAfterFeedChange();
+          this.webSourcesSheet(note);
+        });
+      }).catch((err) => { ui.toast('Не получилось: ' + err.message); if (b) { b.disabled = false; b.textContent = 'Проверить'; } });
     },
     webAdd() {
       const el = document.getElementById('web-new');
