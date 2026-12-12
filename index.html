@@ -8910,18 +8910,20 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
   /* v1.56.3: пока открыта клавиатура, лист — полноэкранный редактор на всю видимую
      область над клавиатурой: без анимаций и без «съезжания» за клавиатурой.
      Клавиатура закрылась — лист сразу возвращается вниз своей высоты. */
-  html.kb-open .sheet {
-    top: var(--vvt, 0px) !important;
-    bottom: auto !important;
-    height: var(--vvh, 100dvh) !important;
-    max-height: var(--vvh, 100dvh) !important;
-    padding-top: max(10px, env(safe-area-inset-top)) !important;
-    padding-bottom: 16px !important;
+  /* v1.56.4: без замеров — лист растягивается от верха до низа экрана,
+     пока в нём печатают (класс ставит ui.js по фокусу поля) */
+  .sheet.is-typing {
+    top: 0 !important;
+    bottom: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    padding-top: max(12px, env(safe-area-inset-top)) !important;
+    padding-bottom: calc(24px + var(--kb, 0px)) !important;
     border-radius: 0 !important;
     animation: none !important;
     transition: none !important;
   }
-  html.kb-open .sheet .sheet__grab { visibility: hidden; }
+  .sheet.is-typing .sheet__grab { visibility: hidden; height: 0; margin: 0; }
 }
 
 /* полноэкранные страницы: новое сообщение, новая группа, профиль чата, поиск, редактирование */
@@ -11413,6 +11415,39 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     el.addEventListener('touchcancel', end, { passive: true });
   }
 
+  /* v1.56.4: пока в листе печатают, он — полноэкранный редактор (top:0; bottom:0).
+     Никаких замеров клавиатуры: iOS сама уменьшает экран под клавиатуру, и лист
+     оказывается ровно над ней. Поле подтягиваем в видимую часть листа. */
+  const TYPING_RE = /^(text|search|email|url|tel|password|number|)$/;
+  const isTypingField = (t) => !!(t && (t.tagName === 'TEXTAREA' || t.isContentEditable ||
+    (t.tagName === 'INPUT' && TYPING_RE.test(t.getAttribute('type') || ''))));
+  function attachTyping(el) {
+    if (!window.matchMedia || !window.matchMedia('(max-width: 899px)').matches) return;
+    let off = 0;
+    el.addEventListener('focusin', (ev) => {
+      if (!isTypingField(ev.target)) return;
+      clearTimeout(off);
+      el.classList.add('is-typing');
+      const field = ev.target;
+      const reveal = () => {
+        if (document.activeElement !== field) return;
+        const vv = window.visualViewport;
+        const visBottom = vv ? vv.height + vv.offsetTop : window.innerHeight;
+        const r = field.getBoundingClientRect();
+        const sr = el.getBoundingClientRect();
+        if (r.bottom > visBottom - 16) el.scrollTop += r.bottom - (visBottom - 16);
+        else if (r.top < sr.top + 56) el.scrollTop -= (sr.top + 56) - r.top;
+      };
+      [60, 300, 600].forEach((ms) => setTimeout(reveal, ms));
+    });
+    el.addEventListener('focusout', () => {
+      clearTimeout(off);
+      off = setTimeout(() => {
+        if (!isTypingField(document.activeElement) || !el.contains(document.activeElement)) el.classList.remove('is-typing');
+      }, 80);
+    });
+  }
+
   function sheet(opts) {
     closeSheet();
     const scrim = document.createElement('div');
@@ -11446,6 +11481,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     let downOnScrim = false;
     scrim.addEventListener('pointerdown', () => { downOnScrim = true; });
     if (opts.dismissible !== false) attachDrag(el, scrim, destroy);
+    attachTyping(el);
     scrim.addEventListener('click', () => {
       const ok = downOnScrim && Date.now() - (window.SH && SH.vpChangedAt || 0) > 450;
       downOnScrim = false;
@@ -11497,6 +11533,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     }
     scrim.addEventListener('click', destroy);
     attachDrag(el, scrim, destroy);
+    attachTyping(el);
     el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', destroy));
     subSheetStack.push(destroy);
     if (typeof opts.onMount === 'function') opts.onMount(el, destroy);
