@@ -14563,7 +14563,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     lavender: '#ffffff',
     blush: '#ffffff'
   };
-  const stoneBg = (c) => STONE_BG[c] || STONE_BG.lavender;
+  const isHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+  const stoneBg = (c) => (isHex(c) ? c : STONE_BG[c] || STONE_BG.lavender);
   const stoneFg = (c) => STONE_FG[c] || '#ffffff';
   const isTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   /* важность: у старых записей её нет — дедлайн считаем важным, остальное средним */
@@ -14731,16 +14732,16 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   const ARC_ALL = Object.keys(TRACK_HEX).map((k) => TRACK_HEX[k]).concat(ARC_EXTRA);
 
   /* цвет дуги: свой у каждого марафона */
-  function arcColors() {
-    const list = currentPlan().filter((p) => p.kind === 'track' && p.endAt)
+  function arcColors(itemsArg) {
+    const list = (itemsArg || currentPlan()).filter((p) => p.kind === 'track' && p.endAt)
       .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
     const map = {};
     list.forEach((p, idx) => {
-      map[p.id] = STONE_BG[p.color] || TRACK_HEX[p.color] || ARC_ALL[idx % ARC_ALL.length];
+      map[p.id] = (isHex(p.color) ? p.color : STONE_BG[p.color] || TRACK_HEX[p.color]) || ARC_ALL[idx % ARC_ALL.length];
     });
     return map;
   }
-  const trackColor = (c) => STONE_BG[c] || TRACK_HEX[c] || TRACK_HEX.sky;
+  const trackColor = (c) => (isHex(c) ? c : STONE_BG[c] || TRACK_HEX[c] || TRACK_HEX.sky);
 
   const MON_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
     'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -14785,18 +14786,19 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     '</div>';
   }
 
-  function circleScreen(gradeArg) {
+  /* v1.80: круг года — общий для приложения и дашборда ментора.
+     h.item / h.month — имена функций для нажатий, h.center — подпись в центре без событий. */
+  const APP_H = { item: 'SH.views.roadmap.openItem', month: 'SH.views.roadmap.focusMonth' };
+  function circleParts(items, st, hArg) {
+    const h = Object.assign({}, APP_H, hArg || {});
     const t = today();
-    const st = gradeState(gradeArg);
     const g = st.g;
     const y0 = st.y0;
     const y1 = st.y1;
     const span = y1 - y0;
     const ang = (d) => -Math.PI / 2 + ((d - y0) / span) * TAU;   // сентябрь — наверху
     const inYear = (d) => d >= y0 && d < y1;
-
-    const items = currentPlan();
-    const colors = arcColors();
+    const colors = arcColors(items);
     /* на круге — только длинные события (марафоны) и важные события */
     const stones = items.filter((p) => (p.kind === 'milestone' || p.kind === 'task') && importanceOf(p) === 'high' && inYear(new Date(p.startAt)))
       .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
@@ -14815,7 +14817,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const a1 = -Math.PI / 2 + ((k + 1) / 12) * TAU;
       const isNow = g === st.myG && m === t.getMonth();
       const [lx, ly] = pt(143, (a0 + a1) / 2);
-      return '<g class="ycr-month' + (isNow ? ' is-now' : '') + '" onclick="SH.views.roadmap.focusMonth(' + y + ', ' + m + ')">' +
+      return '<g class="ycr-month' + (isNow ? ' is-now' : '') + '" onclick="' + h.month + '(' + y + ', ' + m + ')">' +
         '<path class="ycr-month__hit" d="' + sectorPath(128, 184, a0, a1) + '"><title>' + e(MON_NOM[m] + ' ' + y) + '</title></path>' +
         '<path class="ycr-month__arc" d="' + arcPath(RING, a0 + 0.06, a1 - 0.06) + '" stroke="' + (isNow ? '#14161f' : SEASON[seasonOf(m)]) + '"></path>' +
         '<text class="ycr-month__label" x="' + r2(lx) + '" y="' + r2(ly + 3.5) + '" text-anchor="middle">' + MON3[m] + '</text>' +
@@ -14835,8 +14837,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const one = gr.items.length === 1;
       const ms = gr.items.find((p) => !p.done) || gr.items[0];
       const d = new Date(ms.startAt);
-      const tap = one ? 'SH.views.roadmap.openItem(\'' + ms.id + '\')'
-        : 'SH.views.roadmap.focusMonth(' + d.getFullYear() + ', ' + d.getMonth() + ')';
+      const tap = one ? h.item + '(\'' + ms.id + '\')'
+        : h.month + '(' + d.getFullYear() + ', ' + d.getMonth() + ')';
       return '<g class="ycr-ev' + (gr.items.every((p) => p.done) ? ' is-done' : '') + '" onclick="' + tap + '">' +
         '<circle cx="' + r2(x) + '" cy="' + r2(y) + '" r="' + (one ? 8 : 11) + '" style="fill:' + stoneBg(ms.color) + '"></circle>' +
         (one ? '' : '<text x="' + r2(x) + '" y="' + r2(y + 4) + '" text-anchor="middle">' + gr.items.length + '</text>') +
@@ -14855,7 +14857,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       return '<path class="ycr-track" d="' + d + '" stroke="' + (colors[p.id] || trackColor(p.color)) + '">' +
           '<title>' + e(p.title) + '</title></path>' +
         '<path class="rcy-track__hit" d="' + d + '" ' +
-          'onclick="SH.views.roadmap.openItem(\'' + p.id + '\')"><title>' + e(p.title) + '</title></path>';
+          'onclick="' + h.item + '(\'' + p.id + '\')"><title>' + e(p.title) + '</title></path>';
     }).join('');
 
     /* сегодня — стрелка от центра к кольцу */
@@ -14876,7 +14878,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       ? '<text class="ycr-hub__k" x="190" y="172" text-anchor="middle">Ближайшее</text>' +
         '<text class="ycr-hub__t" x="190" y="192" text-anchor="middle">' + e(cut(next.title, 15)) + '</text>' +
         '<text class="ycr-hub__s" x="190" y="210" text-anchor="middle">' + e(countdown(next.startAt)) + '</text>'
-      : '<text class="ycr-hub__t" x="190" y="186" text-anchor="middle">' + (activeChatId ? 'Команда' : (g + ' класс')) + '</text>' +
+      : '<text class="ycr-hub__t" x="190" y="186" text-anchor="middle">' + e(h.center || (activeChatId ? 'Команда' : (g + ' класс'))) + '</text>' +
         '<text class="ycr-hub__s" x="190" y="204" text-anchor="middle">' + yearLabel(st.yearStart) + '</text>';
 
     const svg =
@@ -14895,7 +14897,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const meta = stat.live ? 'день ' + stat.dayIndex + ' из ' + stat.totalDays
         : stat.finished ? 'завершён · ' + stat.totalDays + ' ' + plural(stat.totalDays, 'день', 'дня', 'дней')
         : stat.totalDays + ' ' + plural(stat.totalDays, 'день', 'дня', 'дней');
-      return '<button class="rcy-row" onclick="SH.views.roadmap.openItem(\'' + p.id + '\')">' +
+      return '<button class="rcy-row" onclick="' + h.item + '(\'' + p.id + '\')">' +
         '<i class="rcy-row__bar" style="background:' + (colors[p.id] || trackColor(p.color)) + '"></i>' +
         '<span class="rcy-row__title">' + e(p.title) + '</span>' +
         '<span class="rcy-row__meta">' +
@@ -14903,12 +14905,19 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       '</button>';
     }).concat(stones.map((ms) =>
       '<button class="rcy-row' + (ms.done ? ' is-done' : '') + '" ' +
-        'onclick="SH.views.roadmap.openItem(\'' + ms.id + '\')">' +
+        'onclick="' + h.item + '(\'' + ms.id + '\')">' +
         '<i class="ycr-row__dot" style="background:' + stoneBg(ms.color) + '"></i>' +
         '<span class="rcy-row__title">' + e(ms.title) + '</span>' +
         '<span class="rcy-row__meta">' + e(dayLabel(new Date(ms.startAt)) + ' · ' +
           (ms.done ? 'закрыто' : countdown(ms.startAt))) + '</span>' +
       '</button>')).join('');
+    return { svg, rows };
+  }
+
+  function circleScreen(gradeArg) {
+    const st = gradeState(gradeArg);
+    const g = st.g;
+    const { svg, rows } = circleParts(currentPlan(), st);
 
     const body = rows
       ? '<div class="rcy-list">' + rows + '</div>'
@@ -14935,23 +14944,33 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
   /* ─────────────────────────── КАЛЕНДАРЬ: 12 месяцев сеткой ─────────────────────────── */
 
-  function calendarScreen(gradeArg) {
+  /* v1.80: 12 месяцев сеткой — общие для приложения и дашборда ментора.
+     h.month — нажатие по месяцу; h.day — если задано, нажимаются отдельные дни */
+  function yearCards(items, yearStart, hArg) {
+    const h = Object.assign({ month: 'SH.views.roadmap.openMonth' }, hArg || {});
     const t = today();
+    const st = { yearStart };
+    return Array.from({ length: 12 }, (_, k) => {
+      const m = (8 + k) % 12;
+      const y = st.yearStart + (8 + k >= 12 ? 1 : 0);
+      const isNowMonth = y === t.getFullYear() && m === t.getMonth();
+      const tag = h.day ? 'div' : 'button';
+      return '<' + tag + ' class="rcal__m ymini' + (isNowMonth ? ' is-now' : '') + '" data-m="' + y + '-' + pad(m + 1) + '" ' +
+          (h.day ? '' : 'onclick="' + h.month + '(' + y + ', ' + m + ')"') + '>' +
+        '<span class="ymini__name"' + (h.day ? ' onclick="' + h.month + '(' + y + ', ' + m + ')" style="cursor:pointer"' : '') + '>' +
+          '<i class="ymini__season ymini__season--' + seasonOf(m) + '"></i>' + MON_NOM[m] + '</span>' +
+        monthGrid(y, m, items, { mini: true, noWeekdays: true, dayTap: h.day || '' }) +
+      '</' + tag + '>';
+    }).join('');
+  }
+
+  function calendarScreen(gradeArg) {
     const st = gradeState(gradeArg);
     const items = currentPlan();
 
     /* v1.57.1: весь год на одном экране — сетка 3×4, без цветных шапок; внутри та же логика:
        марафон — бледная лента, важное — яркий кружок, событие — точка, сегодня — чёрный */
-    const cards = Array.from({ length: 12 }, (_, k) => {
-      const m = (8 + k) % 12;
-      const y = st.yearStart + (8 + k >= 12 ? 1 : 0);
-      const isNowMonth = y === t.getFullYear() && m === t.getMonth();
-      return '<button class="rcal__m ymini' + (isNowMonth ? ' is-now' : '') + '" data-m="' + y + '-' + pad(m + 1) + '" ' +
-          'onclick="SH.views.roadmap.openMonth(' + y + ', ' + m + ')">' +
-        '<span class="ymini__name"><i class="ymini__season ymini__season--' + seasonOf(m) + '"></i>' + MON_NOM[m] + '</span>' +
-        monthGrid(y, m, items, { mini: true, noWeekdays: true }) +
-      '</button>';
-    }).join('');
+    const cards = yearCards(items, st.yearStart);
 
     return '<div class="screen">' +
       teamBanner() +
@@ -14983,7 +15002,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   }
   function monthGrid(y, m, items, opts) {
     const o = opts || {};
-    const tColors = arcColors();
+    const tColors = arcColors(items);
     const tk = keyOf(today());
     const dim = new Date(y, m + 1, 0).getDate();
     const lead = (new Date(y, m, 1).getDay() + 6) % 7;
@@ -15034,9 +15053,10 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           ';--lane:' + lane + ';--lanes:' + lanes + '"></i>';
       });
       const tap = o.tap === 'open' ? 'SH.views.roadmap.openDay(\'' + k + '\')' : 'SH.views.roadmap.tapDay(\'' + k + '\')';
-      const tag = o.mini ? 'span' : 'button';
+      const tag = o.mini && !o.dayTap ? 'span' : 'button';
+      const dayClick = o.dayTap ? ' onclick="' + o.dayTap + '(\'' + k + '\')"' : (o.mini ? '' : ' onclick="' + tap + '"');
       cells += '<' + tag + ' class="mg-d' + (k === tk ? ' is-today' : '') + (k === o.selectedKey ? ' is-sel' : '') +
-          (hi ? ' has-hi' + (hi.done ? ' is-done' : '') : '') + '" data-day="' + k + '"' + (o.mini ? '' : ' onclick="' + tap + '"') +
+          (hi ? ' has-hi' + (hi.done ? ' is-done' : '') : '') + '" data-day="' + k + '"' + dayClick +
           (hi ? ' style="--hi:' + stoneBg(hi.color) + '"' : '') + '>' +
         bands +
         '<span class="mg-num">' + dd + '</span>' +
@@ -15904,7 +15924,21 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   }
 
   SH.views = SH.views || {};
-  SH.views.roadmap = Object.assign({ html, mount }, actions);
+  /* v1.80: тот же круг и календарь для дашборда ментора (чужой список событий) */
+  function yearView(items, opts) {
+    const o = opts || {};
+    const ys = o.yearStart;
+    const st = { g: o.grade || 0, myG: o.isCurrent ? (o.grade || 0) : -1, yearStart: ys,
+      y0: new Date(ys, 8, 1), y1: new Date(ys + 1, 8, 1) };
+    const c = circleParts(items, st, { item: o.onItem, month: o.onMonth, center: o.center });
+    return {
+      circle: '<div class="rcy-wrap">' + c.svg + '</div>' + (c.rows ? '<div class="rcy-list">' + c.rows + '</div>' : ''),
+      calendar: '<div class="ycal-wd">' + WD.map((w) => '<span>' + w[0] + '</span>').join('') + '</div>' +
+        '<div class="rcal ycal ycal--grid">' + yearCards(items, ys, { month: o.onMonth, day: o.onDay }) + '</div>'
+    };
+  }
+
+  SH.views.roadmap = Object.assign({ html, mount, yearView }, actions);
 })(window.SH = window.SH || {});
 
 /* Чаты в стиле Telegram: плоский список, ровные аватарки, мем-стикеры,
@@ -23663,6 +23697,12 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  /* v1.80: события ученика хранятся в ISO (UTC) — день и время показываем по местному */
+  function ownDay(iso) { const s = String(iso || ''); return s.length > 10 ? ymd(new Date(s)) : s.slice(0, 10); }
+  function ownTime(iso) {
+    const s = String(iso || ''); if (s.length <= 10) return '';
+    const d = new Date(s); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
   function parseDay(s) {
     const p = String(s || '').slice(0, 10).split('-').map(Number);
     if (p.length === 3 && p[0] > 1900) return new Date(p[0], p[1] - 1, p[2]);
@@ -24727,61 +24767,33 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       return b >= y0Iso && a <= y1Iso;
     });
 
-    // Длительные курсы / марафоны / спринты для дуг круга и полосок календаря
-    const spanItems = [];
-    yearSlots.filter((s) => s.kind === 'course' || (s.endDate && s.endDate > s.date)).forEach((s) => {
-      spanItems.push({
-        id: s.id,
-        from: String(s.date).slice(0, 10),
-        to: String(s.endDate || s.date).slice(0, 10),
-        color: s.color || COURSE_COLORS[spanItems.length % COURSE_COLORS.length],
-        label: s.title
-      });
+    /* v1.80: один роадмап ученика. На круге и в календаре — события ментора и то, что ученик
+       добавил сам, ровно как ученик видит это в приложении (тот же код круга и календаря). */
+    const slotAsPlan = (s) => {
+      const a = String(s.date || '').slice(0, 10);
+      const b = String(s.endDate || '').slice(0, 10);
+      const isSpan = !!(b && b > a) || s.kind === 'course';
+      const isHigh = s.importance === 'high' || s.kind === 'milestone' || s.kind === 'external';
+      const colorMap = { '#FF9F43': 'sun', '#8B8DF0': 'lavender', '#3CC9B5': 'mint', '#FF7AA8': 'blush' };
+      return {
+        id: 'orgslot_' + s.id, kind: isSpan ? 'track' : 'task', title: s.title,
+        startAt: a + (s.slotTime ? 'T' + s.slotTime + ':00' : ''), endAt: isSpan ? (b || a) : '',
+        importance: isHigh ? 'high' : 'middle', done: !!s.done,
+        color: colorMap[s.color] || (isHigh ? 'blush' : (isSpan ? 'lavender' : 'sun'))
+      };
+    };
+    const inYearRange = (a, b) => String(b || a || '').slice(0, 10) >= y0Iso && String(a || '').slice(0, 10) <= y1Iso;
+    const ownPlan = roadmapTrack ? [] : ((card && card.plan) || []).filter((p) => !p.chatId);
+    const ownYear = ownPlan.filter((p) => inYearRange(p.startAt, p.endAt));
+    const sprintPlan = trackSprints.map((sp) => ({
+      id: 'sprint_' + sp.id, kind: 'track', title: sp.title, color: 'lavender',
+      startAt: String(sp.startDate || '').slice(0, 10), endAt: String(sp.endDate || sp.startDate || '').slice(0, 10)
+    }));
+    const yv = SH.views.roadmap.yearView(trackSlots.map(slotAsPlan).concat(ownPlan, sprintPlan), {
+      yearStart, grade: activeGrade, isCurrent: activeGrade === studentCurGrade, center: fmtGrade(activeGrade),
+      onItem: 'SH.views.org.rmItem', onMonth: 'SH.views.org.rmMonth', onDay: 'SH.views.org.rmDay'
     });
-    trackSprints.forEach((sp) => {
-      const a = String(sp.startDate || '').slice(0, 10);
-      const b = String(sp.endDate || sp.startDate || '').slice(0, 10);
-      if (b >= y0Iso && a <= y1Iso) {
-        spanItems.push({
-          id: sp.id,
-          from: a,
-          to: b,
-          color: COURSE_COLORS[spanItems.length % COURSE_COLORS.length],
-          label: sp.title
-        });
-      }
-    });
-
-    // Точечные даты календаря и High-маркеры круга
-    const pointSlots = yearSlots.filter((s) => !(s.kind === 'course' || (s.endDate && s.endDate > s.date)));
-    const dayEventsMap = {};
-    pointSlots.forEach((s) => {
-      const iso = String(s.date || '').slice(0, 10);
-      (dayEventsMap[iso] = dayEventsMap[iso] || []).push(s);
-    });
-
-    const highPoints = pointSlots
-      .filter((s) => !s.done && (s.importance === 'high' || s.kind === 'milestone'))
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-      .slice(0, 8)
-      .map((s) => ({
-        date: s.date,
-        label: s.title + ' · ' + ui.dateNum(parseDay(s.date))
-      }));
-
-    // Считаем день учебного года
     const now = new Date();
-    const y0Date = new Date(yearStart, 8, 1);
-    const dayOfSchoolYear = Math.max(1, Math.min(365, Math.floor((now - y0Date) / 864e5) + 1));
-    const isCurYear = now >= y0Date && now < new Date(yearStart + 1, 8, 1);
-
-    // 12 месяцев СЕНТЯБРЬ..АВГУСТ
-    const months12 = [];
-    for (let i = 0; i < 12; i++) {
-      const m = (8 + i) % 12;
-      const y = m >= 8 ? yearStart : yearStart + 1;
-      months12.push(yearCalendarMonthHtml(y, m, dayEventsMap, spanItems));
-    }
 
     // Таблица событий (сортировка по дате)
     const tableRows = yearSlots.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -24809,33 +24821,26 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           '<button class="kk-btn kk-btn--g kk-btn--sm" onclick="var el=document.getElementById(\'' + id + '\');if(el)el.scrollIntoView({behavior:\'smooth\',block:\'start\'})">' + label + '</button>'
         ).join('') +
       '</div>' +
-      /* Двухколоночный ряд: слева Круг года (max-width:440px), справа 12-месячный Календарь года */
-      '<div class="kk-row" style="margin-bottom:16px">' +
+      '<div class="kk-mu" style="margin:-2px 0 12px">Ученик видит этот же роадмап у себя в приложении. ' +
+        'Свои события вы меняете, события ученика — только смотрите.</div>' +
+      '<div class="kk-row kk-rm-app" style="margin-bottom:16px">' +
         '<div class="kk-card" id="kk-rm-circle" style="flex:1 1 360px;max-width:440px">' +
-          '<div class="kk-k">Круг года · длительные и High</div>' +
-          circleYearSvg({
-            yearStart,
-            centerTop: fmtGrade(activeGrade),
-            lines: [
-              yearStart + '–' + String(yearStart + 1).slice(2),
-              isCurYear ? 'день ' + dayOfSchoolYear : 'учебный год'
-            ],
-            spans: spanItems,
-            points: highPoints,
-            showToday: isCurYear
-          }) +
-          circleLegendPills(spanItems, highPoints) +
-        '</div>' +
-
-        '<div class="kk-card" id="kk-rm-cal" style="flex:2 1 520px;min-width:0">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">' +
-            '<span class="kk-k" style="margin:0">Календарь года · клик по дню добавляет дату</span>' +
-            '<span style="display:flex;gap:10px;font-size:11px;font-weight:700">' +
-              '<span><i class="kk-dot" style="background:#FF8F80;margin-right:4px"></i>⭐ Важное</span>' +
-              '<span><i class="kk-dot" style="background:#FFE58F;margin-right:4px"></i>Обычное</span>' +
-            '</span>' +
+          '<div class="kk-k">Круг года · марафоны и ⭐ важное</div>' +
+          yv.circle +
+          '<div class="ycal-legend">' +
+            '<span><i class="ycal-key ycal-key--arc"></i>марафон</span>' +
+            '<span><i class="ycal-key ycal-key--multi"></i>⭐ важное</span>' +
+            '<span><i class="ycal-key ycal-key--needle"></i>сегодня</span>' +
           '</div>' +
-          '<div class="kk-year-grid">' + months12.join('') + '</div>' +
+        '</div>' +
+        '<div class="kk-card" id="kk-rm-cal" style="flex:2 1 520px;min-width:0">' +
+          '<div class="kk-k">Календарь года · нажмите на день, чтобы добавить событие</div>' +
+          yv.calendar +
+          '<div class="ycal-legend">' +
+            '<span><i class="ycal-key ycal-key--band"></i>марафон</span>' +
+            '<span><i class="ycal-key ycal-key--multi"></i>⭐ важное</span>' +
+            '<span><i class="ycal-key ycal-key--now"></i>сегодня</span>' +
+          '</div>' +
         '</div>' +
       '</div>' +
 
@@ -24843,18 +24848,18 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       '<div class="kk-card" id="kk-rm-events" style="scroll-margin-top:16px">' +
         '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
           '<h2 class="kk-h2 hf" style="margin-right:auto">События · ' + e(roadmapTrack ? 'Проект: ' + roadmapTrack : 'Основной роадмап') + ' · ' + activeGrade + ' класс</h2>' +
-          '<button class="kk-btn kk-btn--f" onclick="SH.views.org.slotForm()">' + icon('plus', 17) + 'Дата</button>' +
-          '<button class="kk-btn" onclick="SH.views.org.courseForm()">' + icon('plus', 17) + 'Курс / марафон</button>' +
+          '<button class="kk-btn kk-btn--f" onclick="SH.views.org.slotForm()">' + icon('plus', 17) + 'Событие</button>' +
+          '<button class="kk-btn" onclick="SH.views.org.courseForm()">' + icon('plus', 17) + 'Марафон</button>' +
         '</div>' +
 
-        (tableRows.length
+        ((tableRows.length || ownYear.length)
           ? '<div class="kk-sx"><table class="kk-tbl"><thead><tr>' +
               '<th>Событие</th><th>Тип</th><th>Когда</th><th>Важное</th><th>Уведомл.</th><th>Статус</th><th></th>' +
             '</tr></thead><tbody>' +
             tableRows.map((s) => {
               const isCourse = s.kind === 'course' || (s.endDate && s.endDate > s.date);
               const isCall = s.kind === 'call' || /созвон/i.test(s.title || '');
-              const typeLbl = isCourse ? 'Курс / марафон' : (isCall ? 'Созвон' : 'Дата');
+              const typeLbl = isCourse ? 'Марафон' : (isCall ? 'Созвон' : 'Событие');
               const dotCol = isCourse
                 ? (s.color || '#FF9F43')
                 : (s.importance === 'high' ? '#FF8F80' : '#FFE58F');
@@ -24873,7 +24878,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
                 statusHtml = '<span class="kk-tag kk-tag--r">Просрочено</span>';
               }
 
-              return '<tr>' +
+              return { d: String(s.date || ''), html: '<tr>' +
                 '<td>' +
                   '<span class="kk-dot" style="background:' + dotCol + '"></span>' +
                   '<b>' + e(s.title) + '</b>' +
@@ -24895,10 +24900,26 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
                   '<button class="kk-ib kk-ib--sm" aria-label="Редактировать" style="margin-right:4px" onclick="SH.views.org.editSlotSheet(\'' + e(s.id) + '\')">' + icon('edit', 15) + '</button>' +
                   '<button class="kk-ib kk-ib--sm" aria-label="Удалить" onclick="SH.views.org.deleteSlotConfirm(\'' + e(s.id) + '\')">' + icon('close', 15) + '</button>' +
                 '</td>' +
-              '</tr>';
-            }).join('') +
+              '</tr>' };
+            }).concat(ownYear.map((p) => {
+              /* события, которые ученик добавил сам: только просмотр */
+              const a = ownDay(p.startAt);
+              const b = ownDay(p.endAt);
+              const isTrack = p.kind === 'track' && b && b > a;
+              const hi = p.importance === 'high' || (!p.importance && p.kind === 'milestone');
+              const past = (b || a) < todayIso;
+              return { d: a, html: '<tr style="cursor:pointer" onclick="SH.views.org.rmItem(\'' + e(p.id) + '\')">' +
+                '<td><span class="kk-dot" style="background:' + (hi ? '#FF8F80' : '#FFE58F') + '"></span><b>' + e(p.title) + '</b></td>' +
+                '<td><span class="kk-tag">' + (isTrack ? 'Марафон' : 'Событие') + '</span> <span class="kk-tag kk-tag--p">от ученика</span></td>' +
+                '<td class="kk-mu">' + e(isTrack ? rangeNum(a, b) : ui.dateNum(parseDay(a)) + (!isTrack && ownTime(p.startAt) ? ' · ' + ownTime(p.startAt) : '')) + '</td>' +
+                '<td>' + impTag(hi ? 'high' : 'middle') + '</td>' +
+                '<td class="kk-mu">' + (p.notify ? icon('bell', 15) : '—') + '</td>' +
+                '<td>' + (p.done ? '<span class="kk-tag kk-tag--gn">Сделано</span>' : past ? '<span class="kk-tag">Прошло</span>' : '<span class="kk-tag">Впереди</span>') + '</td>' +
+                '<td></td>' +
+              '</tr>' };
+            })).sort((x, y) => x.d.localeCompare(y.d)).map((r) => r.html).join('') +
             '</tbody></table></div>'
-          : '<p class="kk-mu" style="margin:6px 0 12px">В этом учебном году пока нет событий — кликните по любому дню в календаре выше или нажмите «+ Дата» / «+ Курс / марафон».</p>') +
+          : '<p class="kk-mu" style="margin:6px 0 12px">В этом учебном году пока нет событий — нажмите на любой день в календаре выше или «+ Событие» / «+ Марафон».</p>') +
 
         '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding-top:14px;border-top:1px solid #EEF0F5;flex-wrap:wrap;gap:10px">' +
           '<span><b>Уведомить ученика об изменениях</b><span class="kk-mu" style="display:block">При добавлении событий по умолчанию включается push-напоминание и синхронизация с приложением ученика</span></span>' +
@@ -25042,7 +25063,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       studentHeaderBar() +
       '<div class="kk-tabs" style="margin-bottom:16px">' +
         '<button class="kk-tab' + (tab === 'roadmap' ? ' on' : '') + '" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(id) + '\')">Роадмап</button>' +
-        '<button class="kk-tab' + (tab === 'plan' ? ' on' : '') + '" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(id) + '/plan\')">План ученика и команды</button>' +
+        '<button class="kk-tab' + (tab === 'plan' ? ' on' : '') + '" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(id) + '/plan\')">Команды</button>' +
         '<button class="kk-tab' + (tab === 'portfolio' ? ' on' : '') + '" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(id) + '/portfolio\')">Портфолио</button>' +
       '</div>' +
       (tab === 'portfolio' ? portfolioTab() : (tab === 'plan' ? studentPlanTab() : roadmapTab()))
@@ -25051,7 +25072,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
   /* аудит 2.2/2.3: личный план ученика и роадмапы его команд — только чтение */
   function planRowsHtml(items) {
-    const KIND = { milestone: 'Веха', track: 'Марафон', task: 'Дело' };
+    const KIND = { milestone: 'Событие', track: 'Марафон', task: 'Событие' };
     const today = new Date().toISOString().slice(0, 10);
     const list = (items || []).slice().sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
     if (!list.length) return '<div class="kk-mu" style="margin-top:8px">Пусто</div>';
@@ -25062,21 +25083,16 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       return '<div style="display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid rgba(20,22,31,.06)' + (past && !it.done ? ';opacity:.6' : '') + '">' +
         '<span class="kk-mu" style="font-size:12.5px;white-space:nowrap;min-width:92px">' + e(start ? fmtDate(start) : '—') + (end ? ' – ' + e(fmtDate(end)) : '') + '</span>' +
         '<span style="flex:1;min-width:0' + (it.done ? ';text-decoration:line-through;color:#8A8F9C' : '') + '">' + e(it.title || 'Без названия') + '</span>' +
-        '<span class="kk-tag">' + e(KIND[it.kind] || 'Дело') + '</span>' +
+        '<span class="kk-tag">' + e(KIND[it.kind] || 'Событие') + '</span>' +
       '</div>';
     }).join('') + '</div>';
   }
 
   function studentPlanTab() {
-    const plan = (card && card.plan) || [];
     const teams = (card && card.teams) || [];
     return (
       '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">' +
-        '<div class="kk-card" style="flex:1 1 420px;min-width:0">' +
-          '<h2 class="kk-h2 hf">Личный роадмап ученика</h2>' +
-          '<div class="kk-mu">То, что ученик сам добавил в приложении. Только просмотр.</div>' +
-          planRowsHtml(plan) +
-        '</div>' +
+        /* v1.80: личный роадмап ученика теперь на круге и в календаре вкладки «Роадмап» */
         '<div class="kk-card" style="flex:1 1 420px;min-width:0">' +
           '<h2 class="kk-h2 hf">Команды</h2>' +
           '<div class="kk-mu">Командные роадмапы проектов ученика. Только просмотр.</div>' +
@@ -26086,6 +26102,35 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     },
 
     /* Карточка ученика · Роадмап и Портфолио (доски 05 & 06) */
+    /* v1.80: нажатия по общему кругу и календарю */
+    rmItem(id) {
+      id = String(id || '');
+      if (id.startsWith('orgslot_')) { SH.views.org.editSlotSheet(id.slice(8)); return; }
+      if (id.startsWith('sprint_')) return;
+      const p = ((card && card.plan) || []).find((x) => x.id === id);
+      if (!p) return;
+      const a = ownDay(p.startAt);
+      const b = ownDay(p.endAt);
+      const isTrack = p.kind === 'track' && b && b > a;
+      ui.sheet({
+        title: p.title || 'Событие',
+        subtitle: 'Добавил ученик · только просмотр',
+        body:
+          '<div class="kk-mu" style="line-height:1.7">' +
+            (isTrack ? 'Марафон · ' + e(rangeNum(a, b)) : 'Событие · ' + e(ui.dateNum(parseDay(a))) +
+              (ownTime(p.startAt) ? ' · ' + e(ownTime(p.startAt)) : '')) +
+            ((p.importance === 'high' || (!p.importance && p.kind === 'milestone')) ? '<br>⭐ Важное' : '') +
+            (p.done ? '<br>Сделано' : '') +
+          '</div>' +
+          (p.note ? '<p style="margin:12px 0 0;white-space:pre-wrap">' + e(p.note) + '</p>' : '')
+      });
+    },
+    rmDay(key) { SH.views.org.slotForm(String(key || '')); },
+    rmMonth(y, m) {
+      const el = document.querySelector('#kk-rm-cal [data-m="' + y + '-' + String(m + 1).padStart(2, '0') + '"]');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    },
+
     setRoadmapTrack(trackName) {
       roadmapTrack = trackName || '';
       SH.app.render();
@@ -26284,7 +26329,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         ? card.slots.filter((s) => String(s.date).slice(0, 10) === presetDate)
         : [];
       ui.sheet({
-        title: presetDate ? 'Дата · ' + ui.dateNum(parseDay(presetDate)) : 'Новая дата в роадмапе',
+        title: presetDate ? 'Событие · ' + ui.dateNum(parseDay(presetDate)) : 'Новое событие в роадмапе',
         subtitle: roadmapTrack ? 'Проект: ' + roadmapTrack : 'Основной роадмап',
         body:
           (existing.length
@@ -26684,7 +26729,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const t = templateEdit; if (!t || !t.items[i]) return;
       const it = t.items[i];
       const kind = it.kind === 'course' ? 'course' : it.kind === 'call' ? 'call' : (it.kind === 'task' ? 'task' : 'date');
-      const kindLabel = kind === 'course' ? 'Курс' : kind === 'call' ? 'Созвон' : kind === 'task' ? 'Дело' : 'Дата';
+      const kindLabel = kind === 'course' ? 'Марафон' : kind === 'call' ? 'Созвон' : 'Событие';
       const monthOpts = (sel) => FULL_MONTHS_NOM.map((mm, mi) =>
         '<option value="' + mi + '"' + (mi === Number(sel) ? ' selected' : '') + '>' + mm + '</option>').join('');
       const colorSwatches = (label, sel) =>
