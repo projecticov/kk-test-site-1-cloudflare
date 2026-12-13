@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 16:55 · 17d59c30
+   Сборка: 2026-12-13 17:14 · 7bc35f64
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 16:55 · 17d59c30';
+const BUILD = '2026-12-13 17:14 · 7bc35f64';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -539,6 +539,7 @@ const COLUMNS = [
   ['plan_items', 'importance', 'text'],
   ['plan_items', 'notify', 'integer default 0'],
   ['plan_items', 'notified_at', 'text'],
+  ['org_slots', 'notified_at', 'text'],
   /* v1.59: расписание занятий марафона {days:[1..7], time:'HH:MM', tz:<минуты getTimezoneOffset>}
      и момент последнего напоминания о занятии */
   ['plan_items', 'schedule', 'text'],
@@ -808,7 +809,57 @@ async function planReminders(env, nowMs) {
     for (const u of users) sent += await pushToUser(env, u, payload);
   }
   sent += await lessonReminders(env, now);
+  sent += await orgSlotReminders(env, now);
   return { ok: true, sent };
+}
+
+/* v1.78: «Напомнить» у событий от ментора (org_slots.notify). Раньше флаг сохранялся,
+   но напоминаний по нему не было. Время в Казахстане — UTC+5. Есть время — пуш за час;
+   только дата — накануне в 9:00; марафон — накануне старта в 9:00. Каждое событие один раз. */
+const KZ_OFF_MS = 5 * 3600000;
+async function orgSlotReminders(env, now) {
+  const day = (ms) => new Date(ms + KZ_OFF_MS).toISOString().slice(0, 10);
+  const rows = await env.DB.prepare(
+    `select * from org_slots where notify=1 and coalesce(done,0)=0 and notified_at is null
+       and student_id is not null and student_id<>'' and date >= ? and date <= ? order by date limit 300`)
+    .bind(day(now - 86400000), day(now + 2 * 86400000)).all();
+  let sent = 0;
+  for (const r of (rows.results || [])) {
+    const ymd = String(r.date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) continue;
+    const tm = /^(\d{1,2}):(\d{2})/.exec(String(r.slot_time || ''));
+    const isSpan = !!(r.end_date && String(r.end_date).slice(0, 10) > ymd);
+    const startMs = Date.parse(ymd + 'T' + (tm ? tm[1].padStart(2, '0') + ':' + tm[2] : '09:00') + ':00Z') - KZ_OFF_MS;
+    const remindAt = (tm && !isSpan) ? startMs - 3600000 : Date.parse(ymd + 'T09:00:00Z') - KZ_OFF_MS - 86400000;
+    if (now < remindAt) continue;                       /* ещё рано */
+    if (now > startMs + 15 * 60000) {                   /* уже прошло — молча отмечаем */
+      await env.DB.prepare('update org_slots set notified_at=? where id=?').bind(new Date(now).toISOString(), r.id).run();
+      continue;
+    }
+    const upd = await env.DB.prepare('update org_slots set notified_at=? where id=? and notified_at is null')
+      .bind(new Date(now).toISOString(), r.id).run();
+    if (upd && upd.meta && upd.meta.changes === 0) continue;
+    const mins = Math.max(0, Math.round((startMs - now) / 60000));
+    const title = (isSpan ? 'Завтра старт: ' : (tm ? 'Скоро: ' : 'Завтра: ')) + String(r.title || '').slice(0, 80);
+    const body = (r.importance === 'high' ? 'Важно · ' : '') +
+      (tm && !isSpan ? (mins <= 1 ? 'сейчас' : 'через ' + (mins < 90 ? mins + ' мин' : Math.round(mins / 60) + ' ч') + ' · ' + tm[0])
+        : 'от ментора · ' + ymd.split('-').reverse().slice(0, 2).join('.'));
+    sent += await pushToUser(env, r.student_id, { title, body, url: './#/roadmap' });
+  }
+  return sent;
+}
+
+/* v1.78: утренняя сводка «дела на 48 часов» раз в день около 8:00 по Казахстану.
+   Отдельного крона 0 3 * * * в wrangler.toml нет — запускаем из 10-минутного, один раз в сутки. */
+async function dailyDigest(env, nowMs) {
+  const now = typeof nowMs === 'number' ? nowMs : Date.now();
+  const local = new Date(now + KZ_OFF_MS);
+  if (local.getUTCHours() < 8) return { ok: true, skipped: 'рано' };
+  const today = local.toISOString().slice(0, 10);
+  const last = await env.DB.prepare("select value from meta where key='digest_day'").first();
+  if (last && last.value === today) return { ok: true, skipped: 'уже' };
+  await env.DB.prepare("insert into meta (key,value) values ('digest_day',?) on conflict(key) do update set value=excluded.value").bind(today).run();
+  return pushDigest(env, {});
 }
 
 /* v1.59: занятия марафона по расписанию — пуш за час до начала, каждое занятие один раз
@@ -1971,9 +2022,9 @@ async function pushDigest(env, opts) {
     if (!soon.length) continue;
     const first = soon[0];
     const payload = JSON.stringify({
-      title: soon.length === 1 ? 'Дело на носу: ' + first.title : soon.length + ' дела на ближайшие 48 часов',
+      title: soon.length === 1 ? 'Скоро: ' + first.title : soon.length + ' ' + (soon.length < 5 ? 'события' : 'событий') + ' в ближайшие 2 дня',
       body: soon.length === 1
-        ? 'Срок — ' + first.date + (first.importance === 'high' ? ' · высокий приоритет' : '')
+        ? 'Срок — ' + String(first.date).slice(0, 10).split('-').reverse().join('.') + (first.importance === 'high' ? ' · важное' : '')
         : 'Ближайшее: ' + first.title + ' · ' + first.date,
       url: './#/roadmap'
     });
@@ -5632,9 +5683,13 @@ async function api(request, env, url, origin, ctx) {
     return json({ ok: true }, 200, origin);
   }
 
+  /* v1.78: «Проверить» — настоящий пробный пуш, а не сводка (её могло не быть) */
   if (path === '/push/test' && method === 'POST') {
-    const r = await pushDigest(env, { userId: me.id });
-    return json(Object.assign({ ok: true }, r), 200, origin);
+    const subs = await db.prepare('select count(*) n from push_subs where user_id=?').bind(me.id).first();
+    const sent = await pushToUser(env, me.id, {
+      title: 'Уведомления работают', body: 'Так будут приходить напоминания и сообщения', url: './#/profile', tag: 'kk-test'
+    });
+    return json({ ok: true, sent, devices: (subs && subs.n) || 0 }, 200, origin);
   }
 
   /* ── админ: разослать напоминания вручную ── */
@@ -8309,6 +8364,7 @@ export default {
     if (event && event.cron === '0 3 * * *') ctx.waitUntil(pushDigest(env, {}));
     else {
       ctx.waitUntil(ensureReady(env).then(() => planReminders(env)).catch(() => {}));
+      ctx.waitUntil(ensureReady(env).then(() => dailyDigest(env)).catch(() => {}));
       /* v1.60: каждые 10 минут — 2 Telegram-канала (полный круг ≈ час) */
       ctx.waitUntil(ensureReady(env).then(() => tgImport(env, { sources: 2, ai: 6, parallel: 3 }))
         .then(() => tgBackfill(env, { sources: 2, ai: 9, parallel: 3 })).catch(() => {}));
