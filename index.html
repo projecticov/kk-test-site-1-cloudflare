@@ -12483,7 +12483,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   /* v1.67: внутренний код уровня (Tier 1/2/3) — человеческими словами */
   function tierText(t) {
     const n = (String(t || '').match(/[123]/) || [])[0];
-    return { 1: 'Международный — очень сильная строчка в портфолио', 2: 'Республиканский — хорошо смотрится в портфолио', 3: 'Городской или школьный — для опыта и практики' }[n] || String(t);
+    return { 1: 'Международный', 2: 'Республиканский', 3: 'Региональный' }[n] || String(t);
   }
 
   function filteredEvents() {
@@ -12910,7 +12910,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
                 (ev.eventDates ? metaRow('clock', ev.eventDates, 'Когда проходит') : '') +
                 (ev.benefits ? metaRow('star', ev.benefits, 'Что даёт') : '') +
                 (ev.priceDetails ? metaRow('key', ev.priceDetails, 'Стоимость') : '') +
-                (ev.prestigeTier ? metaRow('trophy', tierText(ev.prestigeTier), 'Уровень престижа') : '') +
+                (ev.prestigeTier ? metaRow('trophy', tierText(ev.prestigeTier), 'Уровень') : '') +
               '</div>'
             : '') +
 
@@ -20692,7 +20692,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         ui.field('fe-deadline', 'Дедлайн (YYYY-MM-DD или Rolling)', { value: ev ? ev.deadline : '', placeholder: '2026-05-15' }) +
         ui.field('fe-dates', 'Даты мероприятия', { value: ev ? ev.eventDates : '', placeholder: '2026-06-01 — 2026-06-03' }) +
         ui.field('fe-benefits', 'Что даёт (benefits)', { value: ev ? ev.benefits : '', placeholder: 'Призовой фонд, Сертификат, Грант, Стажировка' }) +
-        ui.select('fe-tier', 'Престиж (prestige tier)', [{ value: '', label: '—' }, { value: 'Tier 1', label: 'Tier 1 · Международный' }, { value: 'Tier 2', label: 'Tier 2 · Республиканский' }, { value: 'Tier 3', label: 'Tier 3 · Локальный' }], ev ? ev.prestigeTier : '') +
+        ui.select('fe-tier', 'Уровень', [{ value: '', label: '—' }, { value: 'Tier 1', label: 'Международный' }, { value: 'Tier 2', label: 'Республиканский' }, { value: 'Tier 3', label: 'Региональный' }], ev ? ev.prestigeTier : '') +
         ui.field('fe-url', 'Ссылка «Подать заявку»', { value: ev ? ev.applyUrl : '', placeholder: 'https://…' }) +
         ui.field('fe-cover', 'Обложка (ссылка на картинку)', { value: ev ? ev.coverImage : '' }) +
         ui.select('fe-status', 'Статус', [{ value: 'draft', label: 'Черновик' }, { value: 'published', label: 'Опубликовано' }, { value: 'expired', label: 'Истекло' }], ev ? ev.status : 'draft') +

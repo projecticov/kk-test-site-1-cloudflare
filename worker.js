@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 13:57 · 798979dd
+   Сборка: 2026-12-13 14:04 · b76dade8
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 13:57 · 798979dd';
+const BUILD = '2026-12-13 14:04 · b76dade8';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -1194,7 +1194,7 @@ function tgPrompt(post, channel, today, pages, single) {
     '"sub_tags":["3–6 тегов"],"short_pitch":"суть до 140 символов","description":"см. выше","format":"Online | Offline | Hybrid",',
     '"location":"Страна, город или Global","eligibility_grade":"например 9-11","eligibility_notes":"доп. требования или пусто",',
     '"cost":"Free | Paid | Financial Aid","price_details":"если платно — сколько","deadline":"YYYY-MM-DD или Rolling",',
-    '"event_dates":"YYYY-MM-DD — YYYY-MM-DD или пусто","benefits":"призы, сертификат, грант…","prestige_tier":"Tier 1 | Tier 2 | Tier 3",',
+    '"event_dates":"YYYY-MM-DD — YYYY-MM-DD или пусто","benefits":"призы, сертификат, грант…","prestige_tier":"масштаб, не престиж: Tier 1 — международный, Tier 2 — республиканский (весь Казахстан), Tier 3 — региональный (город/область); неясно — пусто",',
     '"apply_url":"ссылка на подачу или официальную страницу","organizer":"кто проводит",',
     '"extra_details":"2–3 строки: команда и призы для хакатонов; язык, нагрузка, отбор для курсов; оплата и часы для волонтёрства",',
     '"confidence":"0–1: насколько ты уверен, что это реальная актуальная возможность для школьников и поля верны"}],',
@@ -1528,7 +1528,7 @@ function webPrompt(site, hint, row, today) {
     'Ответь ТОЛЬКО JSON: {"items":[{"title":"до 70 символов","category":"одно из: ' + TG_CATS.join(' | ') + '","cycle":"open | upcoming | closed | unknown",',
     '"sub_tags":["3–6 тегов"],"short_pitch":"до 140 символов","description":"…","format":"Online | Offline | Hybrid","location":"Страна, город или Global",',
     '"eligibility_grade":"например 9-11","eligibility_notes":"","cost":"Free | Paid | Financial Aid","price_details":"","deadline":"",',
-    '"event_dates":"","benefits":"","prestige_tier":"Tier 1 | Tier 2 | Tier 3","apply_url":"официальная ссылка на подачу","organizer":"","extra_details":"",',
+    '"event_dates":"","benefits":"","prestige_tier":"масштаб, не престиж: Tier 1 — международный, Tier 2 — республиканский (весь Казахстан), Tier 3 — региональный (город/область); неясно — пусто","apply_url":"официальная ссылка на подачу","organizer":"","extra_details":"",',
     '"confidence":"0–1"}]}',
     row ? '\nТЕКУЩАЯ КАРТОЧКА (обнови по странице): ' + row.title + ' · дедлайн ' + (row.deadline || '—') : '',
     '',
