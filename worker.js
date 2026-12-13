@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 14:56 · 26626b43
+   Сборка: 2026-12-13 15:04 · a5ba9ded
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 14:56 · 26626b43';
+const BUILD = '2026-12-13 15:04 · a5ba9ded';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -974,7 +974,7 @@ async function tgStoreImage(env, src, opt) {
     const mime = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (!/^image\/(jpeg|jpg|png|webp|gif)$/.test(mime)) return '';
     const buf = new Uint8Array(await res.arrayBuffer());
-    if (buf.length < 3000 || buf.length > 1200000) return '';
+    if (buf.length < 3000 || buf.length > (opt && opt.minRatio >= 1.3 ? 700000 : 1200000)) return '';
     /* v1.67: размер и форма — по самой картинке */
     const dim = imgDims(buf);
     if (dim && (dim.w < 200 || dim.h < 120)) return '';
@@ -1136,7 +1136,7 @@ function pageImages(html, base) {
     /* из srcset — копия шириной ~1000 px: оригинал часто весит больше лимита */
     const set = ((tag.match(/\ssrcset=["']([^"']+)["']/i) || [])[1] || '').split(',')
       .map((s) => s.trim().split(/\s+/)).map(([u, d]) => ({ u: tgDecode(u || ''), w: parseInt(d, 10) || 0 }))
-      .filter((x) => x.u && x.w >= 800 && x.w <= 1600).sort((a, b) => a.w - b.w);
+      .filter((x) => x.u && x.w >= 700 && x.w <= 1600).sort((a, b) => a.w - b.w);
     try {
       if (set[0]) out.push({ src: new URL(set[0].u, base).href, score: score + 0.5 });
       out.push({ src: new URL(src, base).href, score });
@@ -3395,6 +3395,13 @@ async function api(request, env, url, origin, ctx) {
   /* ── публичное: ключ для push-подписки нужен до входа ── */
   if (path === '/push/key' && method === 'GET') {
     return json({ ok: true, key: vapidPublicKey(env) }, 200, origin);
+  }
+
+  /* v1.69: гостевой режим — лента без входа (только опубликованные мероприятия) */
+  if (path === '/public/feed' && method === 'GET') {
+    const rows = await db.prepare("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc limit 300").all();
+    return new Response(JSON.stringify({ ok: true, events: (rows.results || []).map(feToEvent) }),
+      { status: 200, headers: Object.assign({}, CORS(origin), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=120' }) });
   }
 
   /* ── дальше только со входом: ни одна ручка не отвечает без токена ── */

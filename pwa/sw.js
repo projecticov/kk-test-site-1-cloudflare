@@ -1,6 +1,9 @@
 /* Service worker: офлайн-режим и мгновенный запуск */
-const VERSION = 'v1.68.0';
+const VERSION = 'v1.69.0';
 const CACHE = 'studenthub-' + VERSION;
+/* v1.69: обложки мероприятий (/api/img/<id>) не меняются — храним между версиями, до 300 штук */
+const IMG_CACHE = 'kk-img-v1';
+const IMG_MAX = 300;
 
 const PRECACHE = [
   './',
@@ -24,7 +27,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== IMG_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -34,6 +37,19 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  if (/\/api\/img\/[A-Za-z0-9_-]+$/.test(url.pathname)) {
+    event.respondWith(
+      caches.open(IMG_CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res.ok || res.type === 'opaque') {
+          c.put(req, res.clone()).then(() => c.keys()).then((keys) => {
+            if (keys.length > IMG_MAX) return Promise.all(keys.slice(0, keys.length - IMG_MAX).map((k) => c.delete(k)));
+          }).catch(() => {});
+        }
+        return res;
+      })))
+    );
+    return;
+  }
   if (url.origin !== location.origin) return; // чужие домены не кэшируем
 
   // навигация: сеть → кэш → офлайн-страница

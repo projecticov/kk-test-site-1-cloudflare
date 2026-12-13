@@ -9950,6 +9950,18 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
     configure(base) {
       this.base = String(base || '').replace(/\/+$/, '');
+      /* v1.69: заранее открываем соединение с сервером картинок и данных — первая картинка приходит быстрее */
+      try {
+        if (this.base && typeof document !== 'undefined' && !document.querySelector('link[data-api-preconnect]')) {
+          const o = new URL(this.base).origin;
+          [false, true].forEach((cors) => {
+            const l = document.createElement('link');
+            l.rel = 'preconnect'; l.href = o; l.setAttribute('data-api-preconnect', '1');
+            if (cors) l.crossOrigin = 'anonymous';
+            document.head.appendChild(l);
+          });
+        }
+      } catch (e) { /* без preconnect — просто чуть медленнее */ }
       return this;
     },
 
@@ -10209,6 +10221,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     orgTagGroupDel(id) { return this.request('DELETE', '/api/org/tag-groups/' + encodeURIComponent(id)); },
     orgTagGroupSet(id, tags) { return this.request('PATCH', '/api/org/tag-groups/' + encodeURIComponent(id), { tags: tags }); },
     feedEvents() { return this.request('GET', '/api/feed-events'); },
+    publicFeed() { return this.request('GET', '/api/public/feed'); },
 
     /* ── v1.29: ИИ в чатах ── */
     chatAi(chatId, payload) {
@@ -10593,9 +10606,28 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     /* ── сессия ── */
     get currentUser() {
       const id = state.session.userId;
+      if (!id && state.session.guest) {
+        return { id: 'guest', role: 'guest', name: 'Гость', grade: '', school: '', city: state.session.guestCity || '', skills: [], interests: [], color: 'mint' };
+      }
       return id ? state.users.find((u) => u.id === id) || null : null;
     },
     get isAuthed() { return !!state.session.userId; },
+    /* v1.69: гость смотрит ленту без регистрации */
+    get isGuest() { return !state.session.userId && !!state.session.guest; },
+    async enterGuest() {
+      state.session.guest = true;
+      emit('auth');
+      await store.loadGuestFeed();
+    },
+    async loadGuestFeed() {
+      if (!SH.api || !SH.api.enabled()) return false;
+      try {
+        const r = await SH.api.publicFeed();
+        if (r && Array.isArray(r.events)) { state.events = r.events; emit('guest-feed'); return true; }
+      } catch (e) { /* офлайн — покажем, что было */ }
+      return false;
+    },
+    setGuestCity(c) { state.session.guestCity = c; emit('guest-city'); },
     get isAdmin() {
       const u = store.currentUser;
       return !!u && (u.role === 'admin' || u.role === 'root');
@@ -10719,6 +10751,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       } catch (e) {}
       if (SH.views && SH.views.org && SH.views.org.resetState) SH.views.org.resetState();
       state.session.userId = null;
+      state.session.guest = false;
       emit('auth');
     },
 
@@ -12784,7 +12817,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         '<div class="screen-head">' +
           '<div class="grow">' +
             '<h1 class="screen-title">Explore</h1>' +
-            '<p class="screen-sub">' + (user ? 'Привет, ' + e(user.role === 'root' ? user.name : user.name.split(' ')[0]) + ' 👋' : 'Возможности для школьников') + '</p>' +
+            '<p class="screen-sub">' + (user && user.role !== 'guest' ? 'Привет, ' + e(user.role === 'root' ? user.name : user.name.split(' ')[0]) + ' 👋' : 'Возможности для школьников') + '</p>' +
           '</div>' +
           '<button class="icon-btn icon-btn--plain" onclick="SH.views.explore.showNotifications()" aria-label="Уведомления" style="position:relative">' +
             icon('bell', 22) +
@@ -12985,7 +13018,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       });
     },
     setCity(c, thenFilter) {
-      store.updateUser({ city: c });
+      if (store.isGuest) store.setGuestCity(c); else store.updateUser({ city: c });
       ui.closeSheet();
       if (thenFilter) { filter = 'nearby'; filterAnim = true; }
       ui.toast('Город: ' + c);
@@ -13024,6 +13057,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     },
     pickCategory(k) { filter = 'cat:' + k; ui.closeSheet(); SH.app.render(); ui.toast('Фильтр: ' + store.CATEGORIES[k].label); },
     showNotifications() {
+      if (store.isGuest) return SH.app.guestPrompt('Уведомления о дедлайнах приходят');
       const items = notifications();
       ui.sheet({
         title: 'Уведомления',
@@ -13040,6 +13074,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       SH.app.go(href);
     },
     toggleSave(id) {
+      if (store.isGuest) return SH.app.guestPrompt('Сохранять мероприятия можно');
       const res = store.toggleSaved(id);
       ui.toast(res.saved ? 'Сохранено в профиле' : 'Убрано из сохранённых');
       SH.app.render();
@@ -13055,6 +13090,13 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     async explainRemote(id) {
       const ev = store.event(id);
       if (!ev) return;
+      if (store.isGuest) {
+        const src = document.querySelector('[data-explain="' + id + '"] [data-explain-src]');
+        const box = document.querySelector('[data-explain="' + id + '"] [data-explain-text]');
+        if (box) box.textContent = 'Зарегистрируйся и укажи интересы — ИИ подскажет, подходит ли это именно тебе.';
+        if (src) src.textContent = '';
+        return;
+      }
       const me = store.currentUser || {};
       const text = await ai.complete({
         promptKey: 'why',
@@ -13077,6 +13119,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       if (src) src.textContent = 'Ответ ИИ';
     },
     addToRoadmap(id) {
+      if (store.isGuest) return SH.app.guestPrompt('Добавлять в роадмап можно');
       // событие из агрегатора встаёт в роадмап вехой на дату дедлайна
       // (и по желанию — марафоном подготовки до этой даты)
       SH.views.roadmap.addEventToPlan(id);
@@ -18668,7 +18711,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   /* Компактная плашка ментора и слотов созвона сверху экрана Роадмапа ученика */
   function mentorRoadmapBanner() {
     const u = store.currentUser || {};
-    if (!u.id || u.role === 'org' || u.role === 'admin' || u.role === 'root') return '';
+    if (!u.id || u.role === 'guest' || u.role === 'org' || u.role === 'admin' || u.role === 'root') return '';
     loadMentorCard(false);
     if (!mentorCard || mentorCard.empty || !mentorCard.mentor) return '';
     const m = mentorCard.mentor;
@@ -19385,6 +19428,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   }
 
   const actions = {
+    /* v1.69: гость — сразу в ленту, данные подгрузятся без входа */
+    guest() {
+      store.enterGuest().then(() => SH.app.render());
+      SH.app.go('#/explore');
+    },
     async backToAdmin() {
       mentorCard = null;
       mentorCardFor = '';
@@ -20124,6 +20172,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           (isLogin
             ? '<p class="center small muted mt-16" style="line-height:1.5">Забыли пароль? Попросите администратора выдать новый.</p>'
             : '<p class="center small muted mt-16" style="line-height:1.5">Аккаунт появится сразу — подтверждение почты не нужно.</p>') +
+          /* v1.69: гостевой режим */
+          '<button class="btn btn--soft btn--block mt-12" onclick="SH.views.profile.guest()">Посмотреть без регистрации</button>' +
         '</div>' +
       '</div>'
     );
@@ -27672,14 +27722,48 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     catch (e) { location.replace(hash); }
   }
 
+  function guestWallHtml(tab) {
+    const T = {
+      community: ['users', 'Сообщество — после регистрации', 'Команды для хакатонов, вопросы и обсуждения с другими школьниками.'],
+      roadmap: ['map', 'Твой роадмап — после регистрации', 'Собери год: олимпиады, курсы, дедлайны — всё на одном круге.'],
+      chats: ['message', 'Чаты — после регистрации', 'Переписка с командой и ментором.'],
+      profile: ['user', 'Профиль — после регистрации', 'Сохраняй мероприятия и получай подборку по своим интересам.']
+    }[tab] || ['user', 'Нужна регистрация', ''];
+    return '<div class="screen" style="padding-top:60px">' +
+      SH.ui.empty(T[0], T[1], T[2] + ' Это бесплатно и займёт минуту.',
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
+          '<button class="btn btn--brand" onclick="SH.app.go(\'#/auth/register\')">Зарегистрироваться</button>' +
+          '<button class="btn btn--soft" onclick="SH.app.go(\'#/auth\')">Войти</button>' +
+        '</div>') +
+      '</div>';
+  }
+  /* действие, которое гостю недоступно: короткое приглашение вместо ошибки */
+  function guestPrompt(what) {
+    SH.ui.sheet({
+      title: 'Нужна регистрация',
+      subtitle: (what || 'Это') + ' — после регистрации. Это бесплатно и займёт минуту.',
+      body: '<button class="btn btn--brand btn--block" onclick="SH.ui.closeSheet();SH.app.go(\'#/auth/register\')">Зарегистрироваться</button>' +
+        '<button class="btn btn--soft btn--block mt-12" onclick="SH.ui.closeSheet();SH.app.go(\'#/auth\')">У меня есть аккаунт</button>'
+    });
+    return true;
+  }
+
   /* экраны, доступные без входа */
   const PUBLIC = ['auth', 'install', 'setup'];
 
   function render() {
     let route = parse();
 
+    /* v1.69: гость — лента и карточки; остальные вкладки — приглашение зарегистрироваться */
+    let guestWall = '';
+    if (store.isGuest && PUBLIC.indexOf(route.name) === -1) {
+      if (['explore', 'event', 'all'].indexOf(route.name) === -1) {
+        if (['community', 'roadmap', 'chats', 'profile'].indexOf(route.name) !== -1) guestWall = route.name;
+        else { setHash('#/explore'); route = { name: 'explore', params: [] }; }
+      }
+    }
     // гард: без сессии — только вход и экран установки
-    if (!store.isAuthed && PUBLIC.indexOf(route.name) === -1) {
+    if (!store.isAuthed && !store.isGuest && PUBLIC.indexOf(route.name) === -1) {
       // приглашение в организацию запоминаем и откроем сразу после входа
       if (route.name === 'join' && route.params[0] && SH.views.access) SH.views.access.rememberInvite(route.params[0]);
       setHash('#/auth');
@@ -27711,7 +27795,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
     const key = location.hash || (isOrgStaff() ? '#/org' : '#/explore');
     const root = document.getElementById('root');
-    const view = screenFor(route);
+    const view = guestWall ? { html: guestWallHtml(guestWall) } : screenFor(route);
     // анимация входа — только на смене маршрута, а не на каждую перерисовку
     const routeChanged = key !== lastRouteKey;
     lastRouteKey = key;
@@ -27847,6 +27931,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 
   const app = {
     resync,
+    guestPrompt,
     go(hash) {
       if (location.hash === hash) { render(); return; }
       location.hash = hash;
@@ -28295,8 +28380,11 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     if (SH.api && SH.api.enabled()) {
       store.restoreSession().then((restored) => {
         if (restored) render();
-        // без сессии данные не запрашиваем: база закрыта токеном
-        if (!store.isAuthed) return null;
+        // без сессии данные не запрашиваем: база закрыта токеном; гостю — открытая лента
+        if (!store.isAuthed) {
+          if (store.isGuest) store.loadGuestFeed().then((ok) => { if (ok) render(); });
+          return null;
+        }
         return SH.api.bootstrap();
       }).then((snapshot) => {
         if (snapshot && store.hydrate(snapshot)) render();
