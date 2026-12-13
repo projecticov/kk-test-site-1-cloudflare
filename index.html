@@ -14871,7 +14871,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       : '';
 
     /* центр: ближайшее важное событие, иначе класс и год */
-    const next = stones.filter((p) => !p.done && daysTo(p.startAt) >= 0)
+    const next = h.fixed ? null : stones.filter((p) => !p.done && daysTo(p.startAt) >= 0)
       .sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)))[0];
     const cut = (x, n) => (x.length > n ? x.slice(0, n - 1) + '…' : x);
     const hub = next
@@ -14879,7 +14879,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         '<text class="ycr-hub__t" x="190" y="192" text-anchor="middle">' + e(cut(next.title, 15)) + '</text>' +
         '<text class="ycr-hub__s" x="190" y="210" text-anchor="middle">' + e(countdown(next.startAt)) + '</text>'
       : '<text class="ycr-hub__t" x="190" y="186" text-anchor="middle">' + e(h.center || (activeChatId ? 'Команда' : (g + ' класс'))) + '</text>' +
-        '<text class="ycr-hub__s" x="190" y="204" text-anchor="middle">' + yearLabel(st.yearStart) + '</text>';
+        '<text class="ycr-hub__s" x="190" y="204" text-anchor="middle">' + e(h.sub != null ? h.sub : yearLabel(st.yearStart)) + '</text>';
 
     const svg =
       '<svg class="rcy ycr" viewBox="0 0 380 380" role="img" aria-label="Круг года: ' + g + ' класс">' +
@@ -15930,9 +15930,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     const ys = o.yearStart;
     const st = { g: o.grade || 0, myG: o.isCurrent ? (o.grade || 0) : -1, yearStart: ys,
       y0: new Date(ys, 8, 1), y1: new Date(ys + 1, 8, 1) };
-    const c = circleParts(items, st, { item: o.onItem, month: o.onMonth, center: o.center });
+    const c = circleParts(items, st, { item: o.onItem, month: o.onMonth, center: o.center, fixed: o.fixed, sub: o.sub });
     return {
-      circle: '<div class="rcy-wrap">' + c.svg + '</div>' + (c.rows ? '<div class="rcy-list">' + c.rows + '</div>' : ''),
+      circle: '<div class="rcy-wrap">' + c.svg + '</div>' + (c.rows && !o.noRows ? '<div class="rcy-list">' + c.rows + '</div>' : ''),
       calendar: '<div class="ycal-wd">' + WD.map((w) => '<span>' + w[0] + '</span>').join('') + '</div>' +
         '<div class="rcal ycal ycal--grid">' + yearCards(items, ys, { month: o.onMonth, day: o.onDay }) + '</div>'
     };
@@ -25136,7 +25136,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   }
 
   function tplKindTag(it) {
-    if (it.kind === 'course') return '<span class="kk-tag">Курс</span>';
+    if (it.kind === 'course') return '<span class="kk-tag">Марафон</span>';
     if (it.kind === 'call') return '<span class="kk-tag">Созвон</span>';
     return impTag(it.importance || 'high');
   }
@@ -25181,31 +25181,34 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const tabs = tplGradeTabsFor(t);
       if (!tabs.includes(String(tplGradeTab))) tplGradeTab = tabs[0];
       const tabItems = tplTabItems(t, tplGradeTab);
-      const spans = [];
-      const pts = [];
+      /* v1.81: круг шаблона — тот же, что у ученика в приложении. Шаблон «без года»,
+         поэтому берём условный учебный год без «сегодня» (стрелка не рисуется). */
+      const TY = 2040;
+      const iso = (d) => ymd(d);
+      const tplPlan = [];
       tabItems.forEach(({ it, idx }) => {
         const m = Math.max(0, Math.min(11, Number(it.month) || 0));
-        const y = m >= 8 ? 2026 : 2027;
+        const y = m >= 8 ? TY : TY + 1;
         const from = new Date(y, m, Math.max(1, Math.min(28, Number(it.day) || 1)));
         if (it.kind === 'course') {
           const hasEnd = it.endMonth !== null && it.endMonth !== undefined && it.endMonth !== '';
           const em = hasEnd ? Math.max(0, Math.min(11, Number(it.endMonth) || 0)) : m;
-          const ey = em >= 8 ? 2026 : 2027;
+          const ey = em >= 8 ? TY : TY + 1;
           const to = hasEnd
             ? new Date(ey, em, Math.max(1, Math.min(28, Number(it.endDay) || 1)))
             : new Date(from.getTime() + (Number(it.weeks) || 8) * 7 * 864e5);
-          spans.push({ from, to, color: it.color || COURSE_COLORS[spans.length % COURSE_COLORS.length], label: it.title });
+          tplPlan.push({ id: 'tpl_' + idx, kind: 'track', title: it.title, startAt: iso(from), endAt: iso(to),
+            color: it.color || COURSE_COLORS[idx % COURSE_COLORS.length] });
+        } else {
+          tplPlan.push({ id: 'tpl_' + idx, kind: 'task', title: it.title, startAt: iso(from),
+            importance: it.kind === 'call' ? 'middle' : (it.importance === 'middle' ? 'middle' : 'high'), color: 'blush' });
         }
-        if (it.importance === 'high') pts.push({ date: from, label: it.title });
       });
-      const tplSvg = circleYearSvg({
-        yearStart: 2026,
-        centerTop: 'Шаблон',
-        lines: [fmtGrade(tplGradeTab), 'без года'],
-        spans,
-        points: pts,
-        showToday: false
-      });
+      const tplSvg = '<div class="kk-rm-app" style="max-width:420px;margin:0 auto">' +
+        SH.views.roadmap.yearView(tplPlan, {
+          yearStart: TY, grade: 0, isCurrent: false, center: fmtGrade(tplGradeTab), sub: 'шаблон · без года', fixed: true, noRows: true,
+          onItem: 'SH.views.org.tplOpen', onMonth: 'SH.views.org.tplMonth'
+        }).circle + '</div>';
 
       editor =
         '<div class="kk-card" style="flex:1 1 420px;min-width:0">' +
@@ -25222,8 +25225,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           '</div>' +
           tplSvg +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px">' +
-            '<button class="kk-btn kk-btn--f kk-btn--sm" onclick="SH.views.org.tplAdd(\'date\')">' + icon('plus', 15) + 'Дата</button>' +
-            '<button class="kk-btn kk-btn--f kk-btn--sm" onclick="SH.views.org.tplAdd(\'course\')">' + icon('plus', 15) + 'Курс</button>' +
+            '<button class="kk-btn kk-btn--f kk-btn--sm" onclick="SH.views.org.tplAdd(\'date\')">' + icon('plus', 15) + 'Событие</button>' +
+            '<button class="kk-btn kk-btn--f kk-btn--sm" onclick="SH.views.org.tplAdd(\'course\')">' + icon('plus', 15) + 'Марафон</button>' +
             '<button class="kk-btn kk-btn--f kk-btn--sm" onclick="SH.views.org.tplAdd(\'call\')">' + icon('plus', 15) + 'Созвон</button>' +
           '</div>' +
           (tabItems.length
@@ -26725,6 +26728,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       ui.closeSheet();
       SH.app.render();
     },
+    tplOpen(id) { const i = Number(String(id || '').replace('tpl_', '')); if (Number.isFinite(i)) SH.views.org.tplItemSheet(i); },
+    tplMonth() { /* у шаблона нет экрана месяца */ },
     tplItemSheet(i) {
       const t = templateEdit; if (!t || !t.items[i]) return;
       const it = t.items[i];
