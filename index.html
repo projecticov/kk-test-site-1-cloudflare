@@ -27960,7 +27960,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     async test() {
       try {
         const r = await SH.api.request('POST', '/api/push/test');
-        ui.toast(r && r.sent ? 'Тестовое уведомление отправлено — должно прийти через пару секунд' : (r && r.devices ? 'Не дошло: подписка устарела — выключи и снова включи уведомления' : 'Это устройство не подписано — включи уведомления ещё раз'));
+        const er = (r && r.errors && r.errors[0]) || null;
+        ui.toast(r && r.sent ? 'Тестовое уведомление отправлено — должно прийти через пару секунд'
+          : (r && r.devices ? 'Не дошло' + (er ? ' (' + er.host + ' ' + er.status + (er.reason ? ': ' + er.reason : '') + ')' : '') : 'Это устройство не подписано — включи уведомления ещё раз'));
       } catch (e) { ui.toast('Не отправилось: ' + (e.message || e)); }
     },
     init() {

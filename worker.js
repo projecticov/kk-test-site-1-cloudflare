@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 17:14 · 7bc35f64
+   Сборка: 2026-12-13 17:31 · 5ce98b64
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 17:14 · 7bc35f64';
+const BUILD = '2026-12-13 17:31 · 5ce98b64';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -715,6 +715,13 @@ function vapidPublicKey(env) {
   } catch (e) { return ''; }
 }
 
+function vapidSubject(env) {
+  if (env.VAPID_SUBJECT) return env.VAPID_SUBJECT;
+  const o = String(env.ALLOW_ORIGIN || '').split(',')[0].trim();
+  if (/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(o) && !/localhost/i.test(o)) return o.replace(/\/+$/, '');
+  return 'https://projecticov.github.io';
+}
+
 /** VAPID JWT (ES256) для endpoint'а. */
 async function vapidAuth(env, endpoint, subject) {
   const pub = vapidPublicKey(env);
@@ -723,7 +730,9 @@ async function vapidAuth(env, endpoint, subject) {
   const aud = new URL(endpoint).origin;
   const header = b64u.enc(new TextEncoder().encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
-  const claims = b64u.enc(new TextEncoder().encode(JSON.stringify({ aud, exp, sub: subject || 'mailto:agent@studenthub.local' })));
+  /* v1.78.1: Apple (web.push.apple.com) отвечает 403 BadJwtToken, если sub — не настоящий
+     https-адрес или mailto (раньше стоял mailto:…@studenthub.local). Берём адрес сайта. */
+  const claims = b64u.enc(new TextEncoder().encode(JSON.stringify({ aud, exp, sub: subject || vapidSubject(env) })));
   const unsigned = header + '.' + claims;
   const key = await crypto.subtle.importKey('jwk', typeof privJwk === 'string' ? JSON.parse(privJwk) : privJwk,
     { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
@@ -766,7 +775,9 @@ async function sendPush(env, sub, payload, subject) {
       await env.DB.prepare('delete from push_subs where id=?').bind(sub.id).run();
       return { ok: false, gone: true };
     }
-    return { ok: res.ok, status: res.status };
+    let reason = '';
+    if (!res.ok) { try { reason = (await res.text()).slice(0, 200); } catch (x) { reason = ''; } }
+    return { ok: res.ok, status: res.status, reason, host: new URL(sub.endpoint).host };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }
@@ -5685,11 +5696,15 @@ async function api(request, env, url, origin, ctx) {
 
   /* v1.78: «Проверить» — настоящий пробный пуш, а не сводка (её могло не быть) */
   if (path === '/push/test' && method === 'POST') {
-    const subs = await db.prepare('select count(*) n from push_subs where user_id=?').bind(me.id).first();
-    const sent = await pushToUser(env, me.id, {
-      title: 'Уведомления работают', body: 'Так будут приходить напоминания и сообщения', url: './#/profile', tag: 'kk-test'
-    });
-    return json({ ok: true, sent, devices: (subs && subs.n) || 0 }, 200, origin);
+    const subs = await db.prepare('select * from push_subs where user_id=?').bind(me.id).all();
+    const payload = JSON.stringify({ title: 'Уведомления работают', body: 'Так будут приходить напоминания и сообщения', url: './#/profile', tag: 'kk-test' });
+    let sent = 0; const errors = [];
+    for (const s of (subs.results || [])) {
+      const r = await sendPush(env, s, payload);
+      if (r && r.ok) sent += 1;
+      else errors.push({ host: (r && r.host) || '', status: (r && r.status) || 0, reason: (r && (r.reason || r.error)) || (r && r.gone ? 'подписка удалена сервисом' : '') });
+    }
+    return json({ ok: true, sent, devices: (subs.results || []).length, errors }, 200, origin);
   }
 
   /* ── админ: разослать напоминания вручную ── */
