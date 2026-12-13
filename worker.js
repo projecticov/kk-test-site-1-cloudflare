@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 17:31 · 5ce98b64
+   Сборка: 2026-12-13 17:37 · 5f0c2f16
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 17:31 · 5ce98b64';
+const BUILD = '2026-12-13 17:37 · 5f0c2f16';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -3507,9 +3507,9 @@ async function api(request, env, url, origin, ctx) {
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
-            from: env.MAIL_FROM || 'Student Hub <onboarding@resend.dev>',
+            from: env.MAIL_FROM || 'kk. <onboarding@resend.dev>',
             to: [targetEmail],
-            subject: code + ' — код смены пароля Student Hub',
+            subject: code + ' — код смены пароля kk.',
             html: htmlMail
           })
         });
@@ -3524,8 +3524,8 @@ async function api(request, env, url, origin, ctx) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             personalizations: [{ to: [{ email: targetEmail, name: row.name || 'Пользователь' }] }],
-            from: { email: env.MAIL_FROM_ADDRESS || 'noreply@studenthub.app', name: 'Student Hub' },
-            subject: code + ' — код смены пароля Student Hub',
+            from: { email: env.MAIL_FROM_ADDRESS || 'noreply@studenthub.app', name: 'kk.' },
+            subject: code + ' — код смены пароля kk.',
             content: [{ type: 'text/html', value: htmlMail }]
           })
         });
@@ -3538,7 +3538,7 @@ async function api(request, env, url, origin, ctx) {
       const subs = await db.prepare('select * from push_subs where user_id=?').bind(me.id).all();
       const payload = JSON.stringify({
         title: 'Код подтверждения: ' + code,
-        body: 'Код для смены пароля в Student Hub (' + targetEmail + ')',
+        body: 'Код для смены пароля в kk. (' + targetEmail + ')',
         url: './#/profile'
       });
       for (const sub of (subs.results || [])) {
@@ -7757,7 +7757,7 @@ async function api(request, env, url, origin, ctx) {
      с attachment.kind='ai', поэтому его видят все участники. */
 
   function aiChatPrompt(mode, chatTitle, lines, question) {
-    const head = 'Ты — ИИ-ассистент Student Hub, школьной платформы с роадмапами поступления. ' +
+    const head = 'Ты — ИИ-ассистент kk., школьной платформы с роадмапами поступления. ' +
       'Говоришь по-русски, коротко, по делу, без вступлений и без markdown-таблиц.';
     const ctx = 'Чат «' + chatTitle + '». Последние сообщения:\n' + lines.join('\n');
     if (mode === 'summary') {
