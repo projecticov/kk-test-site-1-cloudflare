@@ -12480,6 +12480,12 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     return uniq.filter((x) => !isPast(x.ev)).concat(uniq.filter((x) => isPast(x.ev)));
   }
 
+  /* v1.67: внутренний код уровня (Tier 1/2/3) — человеческими словами */
+  function tierText(t) {
+    const n = (String(t || '').match(/[123]/) || [])[0];
+    return { 1: 'Международный — очень сильная строчка в портфолио', 2: 'Республиканский — хорошо смотрится в портфолио', 3: 'Городской или школьный — для опыта и практики' }[n] || String(t);
+  }
+
   function filteredEvents() {
     const user = store.currentUser;
     let list = store.events();
@@ -12904,7 +12910,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
                 (ev.eventDates ? metaRow('clock', ev.eventDates, 'Когда проходит') : '') +
                 (ev.benefits ? metaRow('star', ev.benefits, 'Что даёт') : '') +
                 (ev.priceDetails ? metaRow('key', ev.priceDetails, 'Стоимость') : '') +
-                (ev.prestigeTier ? metaRow('trophy', ev.prestigeTier, 'Уровень') : '') +
+                (ev.prestigeTier ? metaRow('trophy', tierText(ev.prestigeTier), 'Уровень престижа') : '') +
               '</div>'
             : '') +
 

@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 00:35 · 29129f5f
+   Сборка: 2026-12-13 13:57 · 798979dd
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 00:35 · 29129f5f';
+const BUILD = '2026-12-13 13:57 · 798979dd';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -490,6 +490,7 @@ const TABLES = [
 ];
 
 const COLUMNS = [
+  ['feed_events', 'cover_tried', 'text'],
   ['sticker_packs', 'source', 'text'], ['sticker_packs', 'total', 'integer default 0'],
   ['users', 'pass_hash', 'text'], ['users', 'salt', 'text'], ['users', 'avatar', 'text'],
   ['users', 'blocked', 'integer default 0'],
@@ -942,19 +943,9 @@ async function tgFetchSite(url, maxChars) {
       return a ? tgDecode(a[1]) : '';
     };
     let image = meta('og:image') || meta('twitter:image');
-    /* v1.65: нет обложки для соцсетей — берём первую крупную картинку страницы (баннер), не логотип/иконку */
-    if (!image) {
-      const imgs = html.match(/<img[^>]+src=["'][^"']+["'][^>]*>/gi) || [];
-      for (const tag of imgs) {
-        const src = (tag.match(/src=["']([^"']+)["']/i) || [])[1] || '';
-        if (!/\.(jpe?g|png|webp)(\?|$)/i.test(src)) continue;
-        if (/logo|icon|sprite|avatar|favicon|badge|pixel|spacer|emoji|flag/i.test(src + ' ' + tag)) continue;
-        const w = Number((tag.match(/width=["']?(\d+)/i) || [])[1] || 0);
-        if (w && w < 300) continue;
-        image = tgDecode(src); break;
-      }
-    }
     try { if (image) image = new URL(image, res.url || url).href; } catch (e) { image = ''; }
+    /* v1.67: картинки страницы — только кандидаты; берёт их siteCover со строгой проверкой */
+    const images = pageImages(html, res.url || url);
     /* ссылки страницы — чтобы дочитать «Deadlines / Dates / Apply» того же сайта */
     const links = [];
     const lre = /<a [^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -968,12 +959,12 @@ async function tgFetchSite(url, maxChars) {
       .replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr|section)>/gi, '\n')
       .replace(/<[^>]+>/g, ' '))
       .replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').replace(/\n{2,}/g, '\n').trim();
-    return { url: res.url || url, image, links, text: ((desc ? desc + '\n' : '') + text).slice(0, maxChars || 5000) };
+    return { url: res.url || url, image, images, links, text: ((desc ? desc + '\n' : '') + text).slice(0, maxChars || 5000) };
   } catch (e) { return null; }
 }
 
 /* картинку сохраняем к себе (base64 в D1, отдаёт /api/img/<id>) — ссылки Telegram со временем протухают */
-async function tgStoreImage(env, src) {
+async function tgStoreImage(env, src, opt) {
   if (!/^https?:\/\//i.test(src || '')) return '';
   try {
     const origin = await tgSetting(env, 'api_origin', '');
@@ -984,6 +975,11 @@ async function tgStoreImage(env, src) {
     if (!/^image\/(jpeg|jpg|png|webp|gif)$/.test(mime)) return '';
     const buf = new Uint8Array(await res.arrayBuffer());
     if (buf.length < 3000 || buf.length > 1200000) return '';
+    /* v1.67: размер и форма — по самой картинке */
+    const dim = imgDims(buf);
+    if (dim && (dim.w < 200 || dim.h < 120)) return '';
+    if (opt && dim && (dim.w < (opt.minW || 0) || dim.w / Math.max(1, dim.h) < (opt.minRatio || 0))) return '';
+    if (opt && opt.minRatio >= 1.3 && !dim) return '';
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
     const id = uid('img');
@@ -1075,6 +1071,113 @@ async function stkImport(env, me, link) {
   return { id, title: row.title, done: items.length >= stickers.length, count: items.length, total: stickers.length, fallback, skipped };
 }
 
+/* ═══ v1.67: причины дублей и плохих обложек ═══
+   1) Дубли: названия сравниваются по «ключу» — без регистра, тире, кавычек,
+      пробелов и годов («2026–27» = «2026-27» = «2027»). Плюс каждый прогон
+      склеивает уже появившиеся дубли (на случай двух параллельных импортов).
+   2) Обложки: размер и форма проверяются по самим байтам картинки. Картинки
+      со страницы (не og:image) берутся только широкие (баннеры), без людей,
+      логотипов и иконок. Карточки без обложки дозаполняются сами. */
+function feTitleKey(t) {
+  return String(t || '').toLowerCase().replace(/ё/g, 'е')
+    .replace(/(19|20)\d{2}(\s*[-–—\/]\s*((19|20)?\d{2}))?/g, ' ')
+    .replace(/[^a-zа-яәіңғүұқөһ0-9]+/g, '');
+}
+function imgDims(b) {
+  try {
+    if (b[0] === 0x89 && b[1] === 0x50) return { w: (b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]) >>> 0, h: (b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]) >>> 0 };
+    if (b[0] === 0x47 && b[1] === 0x49) return { w: b[6] | b[7] << 8, h: b[8] | b[9] << 8 };
+    if (b[0] === 0xff && b[1] === 0xd8) {
+      let i = 2;
+      while (i + 9 < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const mk = b[i + 1];
+        if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return { h: b[i + 5] << 8 | b[i + 6], w: b[i + 7] << 8 | b[i + 8] };
+        i += 2 + (b[i + 2] << 8 | b[i + 3]);
+      }
+    }
+    if (b[0] === 0x52 && b[8] === 0x57 && b[9] === 0x45) {
+      const f = String.fromCharCode(b[12], b[13], b[14], b[15]);
+      if (f === 'VP8 ') return { w: (b[26] | b[27] << 8) & 0x3fff, h: (b[28] | b[29] << 8) & 0x3fff };
+      if (f === 'VP8L') return { w: 1 + ((b[22] << 8 | b[21]) & 0x3fff), h: 1 + ((b[24] << 4 | b[23] >> 4) & 0x3fff) };
+      if (f === 'VP8X') return { w: 1 + (b[24] | b[25] << 8 | b[26] << 16), h: 1 + (b[27] | b[28] << 8 | b[29] << 16) };
+    }
+  } catch (e) { /* неизвестный формат */ }
+  return null;
+}
+/* кандидаты-картинки со страницы: только похожие на баннер */
+const IMG_BAD = /logo|icon|sprite|avatar|favicon|badge|pixel|spacer|emoji|flag|portrait|headshot|profile|staff|faculty|team|person|people|testimonial|student|alumn|speaker|author|instructor|mentor|founder|ceo|smil|camera|selfie|qr/i;
+function pageImages(html, base) {
+  const out = [];
+  for (const tag of (html.match(/<img[^>]+>/gi) || []).slice(0, 60)) {
+    const src = tgDecode((tag.match(/\s(?:data-src|src)=["']([^"']+)["']/i) || [])[1] || '');
+    if (!/\.(jpe?g|png|webp)(\?|$)/i.test(src)) continue;
+    const alt = (tag.match(/\salt=["']([^"']*)["']/i) || [])[1] || '';
+    if (IMG_BAD.test(src) || IMG_BAD.test(alt) || /class=["'][^"']*(logo|avatar|icon)/i.test(tag)) continue;
+    const w = Number((tag.match(/\swidth=["']?(\d+)/i) || [])[1] || 0), h = Number((tag.match(/\sheight=["']?(\d+)/i) || [])[1] || 0);
+    if (w && h && (w < 600 || w / h < 1.3)) continue;
+    let score = (w >= 1000 ? 2 : 1) + (/hero|banner|cover|featured|poster|header-image|masthead/i.test(tag) ? 2 : 0);
+    /* из srcset — копия шириной ~1000 px: оригинал часто весит больше лимита */
+    const set = ((tag.match(/\ssrcset=["']([^"']+)["']/i) || [])[1] || '').split(',')
+      .map((s) => s.trim().split(/\s+/)).map(([u, d]) => ({ u: tgDecode(u || ''), w: parseInt(d, 10) || 0 }))
+      .filter((x) => x.u && x.w >= 800 && x.w <= 1600).sort((a, b) => a.w - b.w);
+    try {
+      if (set[0]) out.push({ src: new URL(set[0].u, base).href, score: score + 0.5 });
+      out.push({ src: new URL(src, base).href, score });
+    } catch (e) { /* битая ссылка */ }
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 4);
+}
+/* обложка с сайта: сначала og:image (сайт сам выбрал её для превью), потом баннеры страницы — строго */
+async function siteCover(env, site) {
+  if (!site) return '';
+  if (site.image) { const c = await tgStoreImage(env, site.image, { minW: 400, minRatio: 0.9 }); if (c) return c; }
+  for (const im of (site.images || []).slice(0, 3)) {
+    const c = await tgStoreImage(env, im.src, { minW: 600, minRatio: 1.3 });
+    if (c) return c;
+  }
+  return '';
+}
+async function feFindDupsByKey(env) {
+  const rows = (await env.DB.prepare("select id, title, status, cover_image, created_by, created_at, description from feed_events where coalesce(org_id,'')='' and status in ('published','draft','expired')").all()).results || [];
+  const groups = {};
+  for (const r of rows) { const k = feTitleKey(r.title); if (k.length >= 5) (groups[k] = groups[k] || []).push(r); }
+  return Object.values(groups).filter((g) => g.length > 1);
+}
+async function feMergeDups(env) {
+  let merged = 0;
+  const rank = (r) => ({ published: 30, draft: 10, expired: 0 }[r.status] || 0) + (r.cover_image ? 5 : 0) + (r.created_by === 'web-import' ? 3 : 0) + Math.min(2, String(r.description || '').length / 1500);
+  for (const g of await feFindDupsByKey(env)) {
+    g.sort((a, b) => (rank(b) - rank(a)) || String(a.created_at).localeCompare(String(b.created_at)));
+    const win = g[0];
+    for (const l of g.slice(1)) {
+      if (!win.cover_image && l.cover_image) {
+        await env.DB.prepare('update feed_events set cover_image=? where id=?').bind(l.cover_image, win.id).run();
+        await env.DB.prepare('update feed_events set cover_image=null where id=?').bind(l.id).run();
+        win.cover_image = l.cover_image;
+      }
+      await env.DB.prepare("update feed_events set status='duplicate', updated_at=? where id=?").bind(nowISO(), l.id).run();
+      await env.DB.prepare('update or ignore saved_events set event_id=? where event_id=?').bind(win.id, l.id).run();
+      await env.DB.prepare('delete from saved_events where event_id=?').bind(l.id).run();
+      for (const t of ['web_sources', 'hub_seen', 'tg_seen']) await env.DB.prepare('update ' + t + ' set event_id=? where event_id=?').bind(win.id, l.id).run().catch(() => {});
+      merged++;
+    }
+  }
+  return merged;
+}
+/* карточки в ленте без обложки — пробуем взять с сайта организатора (каждую один раз) */
+async function feCoverFill(env, n) {
+  const rows = (await env.DB.prepare("select id, apply_url from feed_events where status='published' and coalesce(cover_image,'')='' and cover_tried is null and apply_url like 'http%' order by created_at desc limit ?").bind(n || 3).all()).results || [];
+  let filled = 0;
+  for (const r of rows) {
+    await env.DB.prepare('update feed_events set cover_tried=? where id=?').bind(nowISO(), r.id).run();
+    const site = await tgFetchSite(r.apply_url, 1500);
+    const c = await siteCover(env, site);
+    if (c) { await env.DB.prepare('update feed_events set cover_image=?, updated_at=? where id=?').bind(c, nowISO(), r.id).run(); filled++; }
+  }
+  return { checked: rows.length, filled };
+}
+
 function tgPrompt(post, channel, today, pages, single) {
   const lines = [
     'Ты редактор каталога возможностей для школьников Казахстана (7–12 класс). Сегодня ' + today + '.',
@@ -1122,8 +1225,14 @@ async function tgFindDup(env, title, url) {
       .bind('%' + nu.split('/')[0] + '%').all();
     for (const r of (rows.results || [])) if (tgNormUrl(r.apply_url) === nu) return r.id;
   }
-  const byTitle = await env.DB.prepare('select id from feed_events where lower(title)=lower(?) limit 1').bind(title).first();
-  return byTitle ? byTitle.id : '';
+  const key = feTitleKey(title);
+  if (key.length < 5) {
+    const byTitle = await env.DB.prepare('select id from feed_events where lower(title)=lower(?) limit 1').bind(title).first();
+    return byTitle ? byTitle.id : '';
+  }
+  const rows = (await env.DB.prepare("select id, title from feed_events where status!='duplicate' order by created_at limit 5000").all()).results || [];
+  const hit = rows.find((r) => feTitleKey(r.title) === key);
+  return hit ? hit.id : '';
 }
 
 /* прошедшие дедлайны — в архив */
@@ -1184,7 +1293,7 @@ async function tgHandlePost(env, u, post, today, autopublish) {
     const page = pages.find((p) => tgNormUrl(p.url) === tgNormUrl(apply)) || (items.length === 1 ? pages[0] : null);
     let cover = '';
     if (post.photo && items.length === 1) cover = await tgStoreImage(env, post.photo);
-    if (!cover && page && page.image) cover = await tgStoreImage(env, page.image);
+    if (!cover && page) cover = await siteCover(env, page);
     if (!cover && post.photo) cover = await tgStoreImage(env, post.photo);
     const conf = Number(it.confidence);
     /* дедлайн: старый пост без даты — почти наверняка набор закрыт; дата на год+ позже поста — ИИ сдвинул год */
@@ -1448,7 +1557,7 @@ async function webCheckOne(env, src, today, autopublish) {
       .filter((l) => (seen.has(l.href) ? false : (seen.add(l.href), true)))
       .slice(0, 2);
     const more = (await Promise.all(extra.map((l) => tgFetchSite(l.href, 5000)))).filter((p) => p && p.text.length > 200);
-    more.forEach((p) => { site.text = site.text.slice(0, 9000) + '\n\nСОСЕДНЯЯ СТРАНИЦА (' + p.url + '):\n' + p.text; if (!site.image && p.image) site.image = p.image; });
+    more.forEach((p) => { site.text = site.text.slice(0, 9000) + '\n\nСОСЕДНЯЯ СТРАНИЦА (' + p.url + '):\n' + p.text; if (!site.image && p.image) site.image = p.image; site.images = (site.images || []).concat(p.images || []); });
   } catch (e) { /* без соседних страниц */ }
   const row = src.event_id ? await env.DB.prepare('select * from feed_events where id=?').bind(src.event_id).first() : null;
   const r = await tgAi(env, webPrompt(site, src.hint, row, today));
@@ -1482,14 +1591,14 @@ async function webCheckOne(env, src, today, autopublish) {
     id = target.id;
     const sets = []; const args = [];
     Object.keys(f).forEach((k) => { if (k === 'deadline' || (f[k] && f[k] !== '[]')) { sets.push(k + '=?'); args.push(f[k]); } });
-    if (!target.cover_image && site.image) { const c = await tgStoreImage(env, site.image); if (c) { sets.push('cover_image=?'); args.push(c); } }
+    if (!target.cover_image) { const c = await siteCover(env, site); if (c) { sets.push('cover_image=?'); args.push(c); } }
     /* опубликованное админом вручную в черновики не прячем; системные статусы обновляем */
     if (!(target.status === 'published' && status === 'draft')) { sets.push('status=?'); args.push(status); }
     sets.push('updated_at=?'); args.push(nowISO()); args.push(id);
     await env.DB.prepare('update feed_events set ' + sets.join(',') + ' where id=?').bind(...args).run();
   } else {
     id = uid('fe');
-    const cover = site.image ? await tgStoreImage(env, site.image) : '';
+    const cover = await siteCover(env, site);
     await env.DB.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at,source_url,source_channel) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(id, f.title, f.category, f.sub_tags, f.short_pitch, f.description, f.format, f.location,
         f.eligibility_grade, f.eligibility_notes, f.cost, f.price_details, f.deadline, f.event_dates,
@@ -1577,7 +1686,7 @@ async function hubHandle(env, c, today, autopublish) {
     const apply = /^https?:\/\//i.test(String(it.apply_url || '')) && !/^https?:\/\/t\.me\//i.test(it.apply_url) ? str(it.apply_url, 400) : c.url;
     const dup = await tgFindDup(env, f.title, apply);
     if (dup) { dups++; ids.push('dup:' + dup); continue; }
-    const cover = site.image ? await tgStoreImage(env, site.image) : '';
+    const cover = await siteCover(env, site);
     const conf = Number(it.confidence);
     const publish = autopublish && (isNaN(conf) || conf >= 0.6) && /^\d{4}-\d{2}-\d{2}$/.test(f.deadline);
     const id = uid('fe');
@@ -1632,8 +1741,8 @@ async function feEnrich(env, row) {
     if (!f[k] || f[k] === '[]') return;
     sets.push(k + '=?'); args.push(f[k]);
   });
-  if (!row.cover_image && site.image) {
-    const cover = await tgStoreImage(env, site.image);
+  if (!row.cover_image) {
+    const cover = await siteCover(env, site);
     if (cover) { sets.push('cover_image=?'); args.push(cover); }
   }
   sets.push('updated_at=?'); args.push(nowISO());
@@ -1767,6 +1876,17 @@ async function ensureReady(env) {
   await backfillUsernames(env);
   await backfillReadMarks(env);
   await fixTgRolling(env);
+  /* v1.67: обложки сайтов программ выбирались по старому правилу (могло попасть фото человека) — перевыбрать */
+  try {
+    const rc = await env.DB.prepare("select value from meta where key='cover_recheck_v167'").first();
+    if (!rc) {
+      const olds = (await env.DB.prepare("select id, cover_image from feed_events where created_by='web-import' and coalesce(cover_image,'')!=''").all()).results || [];
+      for (const o of olds) await tgDropImage(env, o.cover_image);
+      await env.DB.prepare("update feed_events set cover_image=null, cover_tried=null where created_by='web-import'").run();
+      await env.DB.prepare('update web_sources set last_checked=null').run();
+      await env.DB.prepare("insert or replace into meta (key, value) values ('cover_recheck_v167', ?)").bind(nowISO()).run();
+    }
+  } catch (e) { /* не критично */ }
   /* v1.65: сайты программ теперь дочитывают страницы с датами и берут баннер — один раз перепроверяем все */
   try {
     const rc = await env.DB.prepare("select value from meta where key='web_recheck_v165'").first();
@@ -7936,6 +8056,8 @@ export default {
       ctx.waitUntil(ensureReady(env).then(() => webCheck(env, { n: 3 })).catch(() => {}));
       /* v1.64: 4 события Astana Hub и региональных хабов за прогон */
       ctx.waitUntil(ensureReady(env).then(() => hubImport(env, { n: 4 })).catch(() => {}));
+      /* v1.67: склейка дублей и обложки для карточек без картинки */
+      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => feCoverFill(env, 3)).catch(() => {}));
     }
   },
 
