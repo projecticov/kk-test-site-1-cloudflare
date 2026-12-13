@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 15:36 · 1ec76fa3
+   Сборка: 2026-12-13 15:53 · 4bc27cdc
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 15:36 · 1ec76fa3';
+const BUILD = '2026-12-13 15:53 · 4bc27cdc';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -491,6 +491,7 @@ const TABLES = [
 
 const COLUMNS = [
   ['feed_events', 'cover_tried', 'text'],
+  ['feed_events', 'official_checked', 'text'],
   ['sticker_packs', 'source', 'text'], ['sticker_packs', 'total', 'integer default 0'],
   ['users', 'pass_hash', 'text'], ['users', 'salt', 'text'], ['users', 'avatar', 'text'],
   ['users', 'blocked', 'integer default 0'],
@@ -1855,6 +1856,67 @@ async function hubImport(env, opts) {
 }
 
 /* «Дополнить с сайта»: перечитать страницу организатора и переписать карточку */
+/* ═══ v1.71: ссылка ведёт не к организатору (агрегатор вроде jasa.dev, соцсеть) — ищем официальный сайт ═══
+   Признак — сама страница: на ней нет названия программы. Адрес предлагает ИИ, но принимаем его, только если
+   сайт открылся и на нём есть название — выдуманная ссылка проверку не пройдёт. */
+const FE_STOP = /^(the|and|for|with|from|of|program|programme|summer|winter|school|students?|online|edition|annual|для|программа|летняя|зимняя|школа|онлайн)$/i;
+function feTitleWords(title) {
+  const s = String(title || '').toLowerCase().replace(/ё/g, 'е').replace(/(19|20)\d{2}/g, ' ');
+  const all = s.split(/[^a-zа-яәіңғүұқөһ0-9]+/).filter((w) => w.length >= 3 && !FE_STOP.test(w));
+  const lat = all.filter((w) => /^[a-z0-9]+$/.test(w) && /[a-z]/.test(w));
+  return lat.length ? lat : all;
+}
+function fePageHasTitle(title, text) {
+  const words = feTitleWords(title);
+  if (!words.length) return true;
+  const t = String(text || '').toLowerCase().replace(/ё/g, 'е');
+  const hit = words.filter((w) => t.includes(w)).length;
+  return hit / words.length >= 0.6;
+}
+async function feOfficialFind(env, row) {
+  const prompt = 'Найди официальный сайт программы/мероприятия для школьников.\n' +
+    'Название: ' + row.title + '\nОрганизатор: ' + (row.organizer || '') + '\nОписание: ' + String(row.description || '').slice(0, 500) + '\n' +
+    'Ответь только JSON: {"url":"https://..."} — адрес страницы этой программы на сайте самого организатора ' +
+    '(не агрегатор, не соцсети, не Telegram). Если не уверен в адресе — {"url":""}. Не выдумывай.';
+  let url = '';
+  try { const r = await tgAi(env, prompt); const j = tgParseJson(r.text); url = j && typeof j.url === 'string' ? j.url.trim() : ''; } catch (e) { return ''; }
+  if (!/^https?:\/\/[^/\s]+\.[a-z]{2,}/i.test(url) || tgSkipLink(url)) return '';
+  try { if (row.apply_url && new URL(url).host.replace(/^www\./, '') === new URL(row.apply_url).host.replace(/^www\./, '')) return ''; } catch (e) { return ''; }
+  const site = await tgFetchSite(url, 6000);
+  if (!site || !fePageHasTitle(row.title, site.text)) return '';
+  return site.url || url;
+}
+/* агрегатор: один и тот же сайт — ссылка у трёх и больше разных мероприятий (сайт организатора с одной программой не трогаем) */
+async function feAggregatorHost(env, link) {
+  let host = '';
+  try { host = new URL(link).host.replace(/^www\./, '').toLowerCase(); } catch (e) { return false; }
+  const rows = (await env.DB.prepare("select title from feed_events where lower(apply_url) like ? and status in ('published','draft','expired','duplicate') limit 60").bind('%://%' + host + '/%').all()).results || [];
+  const keys = [];
+  for (const r of rows) if (!keys.some((k) => feSameTitle(k, r.title))) keys.push(r.title);
+  return keys.length >= 3;
+}
+async function feOfficialFix(env, n) {
+  const rows = (await env.DB.prepare("select * from feed_events where status in ('published','draft') and coalesce(org_id,'')='' and official_checked is null and created_by in ('tg-import','hub-import') order by status='published' desc, created_at desc limit ?").bind(n || 3).all()).results || [];
+  let fixed = 0;
+  for (const row of rows) {
+    await env.DB.prepare('update feed_events set official_checked=? where id=?').bind(nowISO(), row.id).run();
+    const link = String(row.apply_url || '');
+    let need = false;
+    if (!/^https?:\/\//i.test(link) || tgSkipLink(link)) need = true;
+    else if (await feAggregatorHost(env, link)) {
+      const site = await tgFetchSite(link, 6000);
+      need = !!site && !fePageHasTitle(row.title, site.text);
+    }
+    if (!need) continue;
+    const off = await feOfficialFind(env, row);
+    if (!off) continue;
+    await env.DB.prepare('update feed_events set apply_url=?, cover_tried=null, updated_at=? where id=?').bind(off, nowISO(), row.id).run();
+    try { await feEnrich(env, Object.assign({}, row, { apply_url: off })); } catch (e) { /* ссылка уже исправлена — детали дополнит следующий проход */ }
+    fixed++;
+  }
+  return fixed;
+}
+
 async function feEnrich(env, row) {
   const site = await tgFetchSite(row.apply_url);
   if (!site || site.text.length < 200) return { ok: false, error: 'Сайт организатора не открылся или пустой — поправьте ссылку на подачу' };
@@ -8209,7 +8271,7 @@ export default {
       /* v1.64: 4 события Astana Hub и региональных хабов за прогон */
       ctx.waitUntil(ensureReady(env).then(() => hubImport(env, { n: 4 })).catch(() => {}));
       /* v1.67: склейка дублей и обложки для карточек без картинки */
-      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => feGenericCovers(env)).then(() => feCoverFill(env, 3)).catch(() => {}));
+      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => feGenericCovers(env)).then(() => feOfficialFix(env, 3)).then(() => feCoverFill(env, 3)).catch(() => {}));
     }
   },
 

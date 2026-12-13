@@ -1,5 +1,5 @@
 /* Service worker: офлайн-режим и мгновенный запуск */
-const VERSION = 'v1.70.0';
+const VERSION = 'v1.71.0';
 const CACHE = 'studenthub-' + VERSION;
 /* v1.69: обложки мероприятий (/api/img/<id>) не меняются — храним между версиями, до 300 штук */
 const IMG_CACHE = 'kk-img-v1';
