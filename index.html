@@ -9524,6 +9524,10 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
 .cover--fit > img { position: absolute; inset: 0; z-index: 1; width: 100% !important; height: 100% !important; object-fit: contain !important; }
 .eh-card.cover--fit > .eh-photo { position: absolute; object-fit: contain !important; z-index: 0; }
 
+/* v1.72: выбраны фильтры — кнопка тёмная */
+.ex-filter-btn[aria-pressed='true'] { background: var(--ink); color: #fff; border-color: var(--ink); }
+html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; color: #14161f; }
+
 </style>
 </head>
 <body>
@@ -12520,6 +12524,14 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   let filterAnim = false;
   let query = '';
   let freeOnly = false;
+  /* v1.72: фильтры по-настоящему фильтруют; лента — все актуальные возможности, порциями */
+  let cats = [];          // направления (ключи store.CATEGORIES)
+  let fmt = '';           // '' | 'online' | 'offline'
+  let tier = '';          // '' | '1' | '2' | '3'
+  const PAGE = 20;
+  let shown = PAGE;
+  function filtersCount() { return cats.length + (fmt ? 1 : 0) + (tier ? 1 : 0) + (freeOnly ? 1 : 0); }
+  function trendOf(ev) { return Number(ev.trend) || 0; }
 
   /* аудит, волна 3: события с прошедшим дедлайном — в конец списка; дубли (одинаковое
      название и организатор) — один раз */
@@ -12550,13 +12562,17 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     list = list.map((ev) => ({ ev, match: ai.matchPercent(ev, user) }));
 
     if (filter === 'nearby') {
-      /* v1.64: в своём городе — первыми, затем онлайн */
-      list = list.filter((x) => store.eventNear(x.ev, user))
-        .sort((a, b) => (store.eventInCity(b.ev, user) - store.eventInCity(a.ev, user)) || (b.match - a.match));
-    } else if (filter === 'trending') list.sort((a, b) => (b.ev.views || 0) - (a.ev.views || 0));
+      /* v1.72: «Мой город» не прячет остальное: свой город → онлайн → другие города (пригодится друзьям) */
+      const rank = (ev) => (store.eventInCity(ev, user) ? 2 : store.isOnlineEvent(ev) ? 1 : 0);
+      list.sort((a, b) => (rank(b.ev) - rank(a.ev)) || (b.match - a.match));
+    } else if (filter === 'trending') list.sort((a, b) => (trendOf(b.ev) - trendOf(a.ev)) || (b.match - a.match));
     else if (filter === 'competitions') list = list.filter((x) => ['competition', 'olympiad', 'hackathon'].includes(x.ev.category));
     else list.sort((a, b) => b.match - a.match);
 
+    if (cats.length) list = list.filter(({ ev }) => cats.includes(ev.category || 'event'));
+    if (fmt === 'online') list = list.filter(({ ev }) => store.isOnlineEvent(ev));
+    if (fmt === 'offline') list = list.filter(({ ev }) => !store.isOnlineEvent(ev));
+    if (tier) list = list.filter(({ ev }) => (String(ev.prestigeTier || '').match(/[123]/) || [])[0] === tier);
     if (freeOnly) list = list.filter(({ ev }) => ev.isFree !== false);
     list = tidy(list);
 
@@ -12750,7 +12766,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
               '<div class="eh-title">' + e(ev.title) + '</div>' +
               (ev.shortPitch ? '<div class="eh-pitch">' + e(ev.shortPitch) + '</div>' : '') +
               '<div class="eh-meta">' +
-                '<span>' + icon('globe', 12) + ' ' + e(ev.format || 'Онлайн') + '</span>' +
+                '<span>' + icon(store.isOnlineEvent(ev) ? 'globe' : 'pin', 12) + ' ' +
+                  e(store.isOnlineEvent(ev) ? 'Онлайн' : (store.cityOf(ev.location) || ev.format || 'Офлайн')) + '</span>' +
                 '<span>' + icon('clock', 12) + ' ' + e(dl.label) + '</span>' +
               '</div>' +
             '</div>' +
@@ -12779,7 +12796,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
         '<span class="rank-badge' + (i < 3 ? ' rank-badge--top' : '') + '">' + (i + 1) + '</span>' +
         '<div class="grow">' +
           '<div class="ellipsis" style="font-weight:650;font-size:14px">' + e(ev.title) + '</div>' +
-          '<div class="small muted ellipsis">' + e(cat.label) + ' · ' + (ev.views || 0) + ' ' + ui.plural(ev.views || 0, 'просмотр', 'просмотра', 'просмотров') + '</div>' +
+          '<div class="small muted ellipsis">' + e(cat.label) + ' · ' + (ev.trendPeople || 0) + ' ' + ui.plural(ev.trendPeople || 0, 'человек', 'человека', 'человек') + ' за неделю</div>' +
         '</div>' +
         '<span class="muted">' + icon('chevronRight', 18) + '</span>' +
       '</div>'
@@ -12804,13 +12821,17 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
     const user = store.currentUser;
     const list = filteredEvents();
     const fresh = list.filter((x) => !isPast(x.ev));
-    const picked = fresh.slice(0, 3);
-    // «Популярно рядом» не повторяет «Подобрано для тебя»
-    const local = fresh.filter((x) => store.eventInCity(x.ev, user));
-    const popular = filter !== 'nearby' && local.length >= 2 ? local.slice(0, 8)
-      : (fresh.slice(3, 11).length ? fresh.slice(3, 11) : fresh.slice(0, 8));
     const myCity = user && store.cityOf(user.city);
-    const trending = fresh.slice().sort((a, b) => (b.ev.views || 0) - (a.ev.views || 0)).slice(0, 5);
+    /* главная «Для тебя» без фильтров и поиска — подборки сверху, потом вся лента; иначе — сразу список */
+    const home = filter === 'forYou' && !filtersCount() && !query.trim();
+    const picked = home ? fresh.slice(0, 3) : [];
+    const local = home && myCity ? fresh.filter((x) => store.eventInCity(x.ev, user)) : [];
+    const popular = local.length >= 2 ? local.slice(0, 8) : [];
+    const trending = home ? fresh.filter((x) => trendOf(x.ev) > 0).sort((a, b) => trendOf(b.ev) - trendOf(a.ev)).slice(0, 5) : [];
+    const rest = home ? fresh.slice(3) : fresh;
+    const page = rest.slice(0, shown);
+    /* в «Моём городе» — подпись, где начинаются другие города */
+    const splitAt = filter === 'nearby' ? page.findIndex((x) => !store.eventNear(x.ev, user)) : -1;
     const fadeCls = filterAnim ? 'pane-fade' : '';
     filterAnim = false;
 
@@ -12837,8 +12858,8 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
           '<div class="search grow">' + icon('search') +
             '<input id="explore-search" placeholder="Олимпиады, курсы, стажировки" value="' + e(query) + '">' +
           '</div>' +
-          '<button class="ex-filter-btn" onclick="SH.views.explore.openFilters()" aria-label="Фильтры">' +
-            icon('tune', 16) + '<span>Фильтры</span>' +
+          '<button class="ex-filter-btn" onclick="SH.views.explore.openFilters()" aria-label="Фильтры"' + (filtersCount() ? ' aria-pressed="true"' : '') + '>' +
+            icon('tune', 16) + '<span>Фильтры' + (filtersCount() ? ' · ' + filtersCount() : '') + '</span>' +
           '</button>' +
         '</div>' +
 
@@ -12855,25 +12876,53 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
             '</button>'
           : '') +
 
+        activeChips() +
         '<div class="' + fadeCls + '">' +
-        (list.length === 0
-          ? ui.empty('search', 'Ничего не нашлось', 'Попробуй другой запрос или сбрось фильтр.')
+        (fresh.length === 0
+          ? ui.empty('search', 'Ничего не нашлось', filtersCount() ? 'Под эти фильтры сейчас ничего нет.' : 'Попробуй другой запрос.',
+              filtersCount() ? '<button class="btn btn--soft" onclick="SH.views.explore.resetFilters()">Сбросить фильтры</button>' : '')
           : '' +
-            (picked.length ? '<div class="section-head"><span class="h2 grow">Подобрано для тебя</span>' +
-              '<span class="section-link" onclick="SH.app.go(\'#/all/picked\')">Все</span></div>' +
+            (picked.length ? '<div class="section-head"><span class="h2 grow">Подобрано для тебя</span></div>' +
               '<div class="list list--grid">' + picked.map(heroCard).join('') + '</div>' : '') +
 
-            (popular.length ? '<div class="section-head"><span class="h2 grow">' +
-              (filter !== 'nearby' && local.length >= 2 ? 'В городе ' + e(myCity) : 'Популярно рядом') + '</span></div>' : '') +
-            (popular.length ? '<div class="hscroll">' + popular.map(miniCard).join('') + '</div>' : '') +
+            (popular.length ? '<div class="section-head"><span class="h2 grow">В городе ' + e(myCity) + '</span></div>' +
+              '<div class="hscroll">' + popular.map(miniCard).join('') + '</div>' : '') +
 
-            (trending.length ? '<div class="section-head"><span class="h2 grow">Тренды недели</span></div>' : '') +
-            (trending.length ? '<div class="card" style="padding:4px 16px">' + trending.map(trendRow).join('') + '</div>' : '') +
+            (trending.length ? '<div class="section-head"><span class="h2 grow">Популярно за неделю</span></div>' +
+              '<p class="small muted" style="margin:-6px 0 10px">Сколько разных людей открыли, перешли на сайт или сохранили за 7 дней</p>' +
+              '<div class="card" style="padding:4px 16px">' + trending.map(trendRow).join('') + '</div>' : '') +
+
+            '<div class="section-head"><span class="h2 grow">' + (home ? 'Все возможности' : 'Нашлось') + '</span>' +
+              '<span class="small muted">' + fresh.length + '</span></div>' +
+            (filter === 'trending' && !fresh.some((x) => trendOf(x.ev) > 0)
+              ? '<p class="small muted" style="margin:-6px 0 10px">За эту неделю пока никто ничего не открывал — показываем по тому, насколько подходит тебе</p>' : '') +
+            '<div class="list list--grid">' +
+              page.map((x, i) => (i === splitAt
+                ? '<div class="section-head" style="grid-column:1/-1"><span class="h2 grow">В других городах</span></div>' +
+                  '<p class="small muted" style="grid-column:1/-1;margin:-6px 0 4px">Может пригодиться друзьям оттуда — или если готов поехать</p>'
+                : '') + heroCard(x)).join('') +
+            '</div>' +
+            (rest.length > shown
+              ? '<button class="btn btn--soft btn--block mt-12" onclick="SH.views.explore.more()">Показать ещё · ' + Math.min(PAGE, rest.length - shown) + ' из ' + (rest.length - shown) + '</button>'
+              : '') +
             '<div style="height:8px"></div>'
         ) +
         '</div>' +
       '</div>'
     );
+  }
+
+  /* выбранные фильтры — видно сразу, снимаются по одному */
+  function activeChips() {
+    if (!filtersCount()) return '';
+    const chip = (label, act) => '<button class="pill" aria-pressed="true" onclick="' + act + '">' + e(label) + ' ✕</button>';
+    return '<div class="pill-row" style="margin:4px 0 10px;flex-wrap:wrap">' +
+      cats.map((k) => chip((store.CATEGORIES[k] || {}).label || k, 'SH.views.explore.dropFilter(\'cat\',\'' + k + '\')')).join('') +
+      (fmt ? chip(fmt === 'online' ? 'Онлайн' : 'Офлайн', 'SH.views.explore.dropFilter(\'fmt\')') : '') +
+      (tier ? chip(tierText(tier), 'SH.views.explore.dropFilter(\'tier\')') : '') +
+      (freeOnly ? chip('Бесплатные', 'SH.views.explore.dropFilter(\'free\')') : '') +
+      '<button class="pill" onclick="SH.views.explore.resetFilters()">Сбросить всё</button>' +
+    '</div>';
   }
 
   function pill(id, ico, label) {
@@ -13027,37 +13076,76 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
       SH.app.render();
     },
     setFilter(f) {
-      if (filter !== f) { filter = f; filterAnim = true; }
+      if (filter !== f) { filter = f; filterAnim = true; shown = PAGE; }
       SH.app.render();
     },
+    more() { shown += PAGE; SH.app.render(); },
+    resetFilters() { cats = []; fmt = ''; tier = ''; freeOnly = false; shown = PAGE; filterAnim = true; SH.app.render(); },
+    dropFilter(kind, k) {
+      if (kind === 'cat') cats = cats.filter((x) => x !== k);
+      if (kind === 'fmt') fmt = '';
+      if (kind === 'tier') tier = '';
+      if (kind === 'free') freeOnly = false;
+      shown = PAGE; SH.app.render();
+    },
     openFilters() {
+      /* выбор копится в черновике и применяется кнопкой «Показать» */
+      const d = { cats: cats.slice(), fmt, tier, free: freeOnly };
+      const pills = (items, isOn, kind) => items.map(([v, label]) =>
+        '<button class="pill" data-kind="' + kind + '" data-v="' + e(v) + '" aria-pressed="' + isOn(v) + '">' + e(label) + '</button>').join('');
+      const count = () => {
+        const n = store.events().filter((ev) => !isPast(ev) &&
+          (!d.cats.length || d.cats.includes(ev.category || 'event')) &&
+          (!d.fmt || (d.fmt === 'online') === store.isOnlineEvent(ev)) &&
+          (!d.tier || (String(ev.prestigeTier || '').match(/[123]/) || [])[0] === d.tier) &&
+          (!d.free || ev.isFree !== false)).length;
+        return 'Показать · ' + n;
+      };
       ui.sheet({
         title: 'Фильтры',
-        subtitle: 'Сузим подборку под тебя',
+        subtitle: 'Можно выбрать несколько направлений',
         body:
           '<div class="field-label">Направление</div>' +
-          '<div class="wrap" style="margin-bottom:18px">' +
-            Object.keys(store.CATEGORIES).map((k) =>
-              '<button class="pill" aria-pressed="' + (filter === 'cat:' + k) + '" ' +
-              'onclick="SH.views.explore.pickCategory(\'' + k + '\')">' + e(store.CATEGORIES[k].label) + '</button>'
-            ).join('') +
+          '<div class="wrap" style="margin-bottom:16px">' +
+            pills(Object.keys(store.CATEGORIES).map((k) => [k, store.CATEGORIES[k].label]), (v) => d.cats.includes(v), 'cat') +
           '</div>' +
-          '<div class="field-label">Только бесплатные</div>' +
-          '<div class="row" style="justify-content:space-between;padding:12px 0">' +
-            '<span class="small muted">Скрыть платные события</span>' +
-            '<button class="switch" role="switch" aria-checked="' + freeOnly + '" id="free-switch"></button>' +
+          '<div class="field-label">Формат</div>' +
+          '<div class="wrap" style="margin-bottom:16px">' + pills([['online', 'Онлайн'], ['offline', 'Офлайн']], (v) => d.fmt === v, 'fmt') + '</div>' +
+          '<div class="field-label">Уровень</div>' +
+          '<div class="wrap" style="margin-bottom:16px">' + pills([['1', 'Международный'], ['2', 'Республиканский'], ['3', 'Региональный']], (v) => d.tier === v, 'tier') + '</div>' +
+          '<div class="row" style="justify-content:space-between;padding:8px 0">' +
+            '<span>Только бесплатные</span>' +
+            '<button class="switch" role="switch" aria-checked="' + d.free + '" id="free-switch"></button>' +
           '</div>' +
-          '<button class="btn btn--brand btn--block mt-16" data-close>Показать</button>',
+          '<div class="row mt-16" style="gap:8px">' +
+            '<button class="btn btn--soft" id="flt-reset">Сбросить</button>' +
+            '<button class="btn btn--brand grow" id="flt-apply">' + count() + '</button>' +
+          '</div>',
         onMount(el) {
-          el.querySelector('#free-switch').addEventListener('click', (ev) => {
-            freeOnly = !freeOnly;
-            ev.currentTarget.setAttribute('aria-checked', String(freeOnly));
+          const apply = el.querySelector('#flt-apply');
+          const sync = () => {
+            el.querySelectorAll('[data-kind]').forEach((b) => {
+              const k = b.dataset.kind, v = b.dataset.v;
+              b.setAttribute('aria-pressed', String(k === 'cat' ? d.cats.includes(v) : d[k] === v));
+            });
+            el.querySelector('#free-switch').setAttribute('aria-checked', String(d.free));
+            apply.textContent = count();
+          };
+          el.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
+            const k = b.dataset.kind, v = b.dataset.v;
+            if (k === 'cat') d.cats = d.cats.includes(v) ? d.cats.filter((x) => x !== v) : d.cats.concat(v);
+            else d[k] = d[k] === v ? '' : v;
+            sync();
+          }));
+          el.querySelector('#free-switch').addEventListener('click', () => { d.free = !d.free; sync(); });
+          el.querySelector('#flt-reset').addEventListener('click', () => { d.cats = []; d.fmt = ''; d.tier = ''; d.free = false; sync(); });
+          apply.addEventListener('click', () => {
+            cats = d.cats; fmt = d.fmt; tier = d.tier; freeOnly = d.free; shown = PAGE; filterAnim = true;
+            ui.closeSheet(); SH.app.render();
           });
-          el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => SH.app.render()));
         }
       });
     },
-    pickCategory(k) { filter = 'cat:' + k; ui.closeSheet(); SH.app.render(); ui.toast('Фильтр: ' + store.CATEGORIES[k].label); },
     showNotifications() {
       if (store.isGuest) return SH.app.guestPrompt('Уведомления о дедлайнах приходят');
       const items = notifications();
@@ -13197,7 +13285,7 @@ input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; ma
   function all(mode) {
     const user = store.currentUser;
     const list = tidy(store.events().map((ev) => ({ ev, match: ai.matchPercent(ev, user) }))
-      .sort((a, b) => b.match - a.match));
+      .sort((a, b) => b.match - a.match)).filter((x) => !isPast(x.ev));
     return (
       '<div class="screen">' +
         '<div class="screen-head">' +

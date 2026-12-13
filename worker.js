@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 15:53 · 4bc27cdc
+   Сборка: 2026-12-13 16:05 · 0aff1f53
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 15:53 · 4bc27cdc';
+const BUILD = '2026-12-13 16:05 · 0aff1f53';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -381,6 +381,9 @@ const TABLES = [
   `create table if not exists applications (
     id text primary key, event_id text, user_id text, status text default 'pending',
     created_at text, updated_at text, note text, unique(event_id, user_id))`,
+  /* v1.72: «популярно за неделю» — один человек считается один раз в день на каждое действие */
+  `create table if not exists feed_hits (
+    event_id text, user_id text, kind text, day text, primary key (event_id, user_id, kind, day))`,
   `create table if not exists saved_events (
     user_id text, event_id text, created_at text, primary key (user_id, event_id))`,
   `create table if not exists posts (
@@ -2815,6 +2818,26 @@ const LEGACY_FE_CAT = {
 const FE_FMT_LEGACY = { 'Online': 'Онлайн', 'Offline': 'Офлайн', 'Hybrid': 'Гибрид' };
 const LEGACY_FMT_FE = { 'Онлайн': 'Online', 'Офлайн': 'Offline', 'Гибрид': 'Hybrid', 'Онлайн + очно': 'Hybrid' };
 
+/* v1.72: «популярно за неделю»: открыл карточку — 1, перешёл на сайт — 3, сохранил — 4;
+   trendPeople — сколько разных людей это сделали за 7 дней */
+async function feTrend(env, events) {
+  try {
+    const since = new Date(Date.now() - 7 * 864e5).toISOString();
+    const [hits, saves] = await Promise.all([
+      env.DB.prepare("select event_id, user_id, sum(case kind when 'visit' then 3 else 1 end) pts from feed_hits where day >= ? group by event_id, user_id").bind(since.slice(0, 10)).all(),
+      env.DB.prepare('select event_id, user_id from saved_events where created_at >= ?').bind(since).all()
+    ]);
+    const score = {}, people = {};
+    const add = (ev, user, pts) => {
+      score[ev] = (score[ev] || 0) + pts;
+      (people[ev] = people[ev] || new Set()).add(user);
+    };
+    (hits.results || []).forEach((r) => add(r.event_id, r.user_id, Number(r.pts) || 0));
+    (saves.results || []).forEach((r) => add(r.event_id, r.user_id, 4));
+    events.forEach((ev) => { ev.trend = score[ev.id] || 0; ev.trendPeople = people[ev.id] ? people[ev.id].size : 0; });
+  } catch (e) { /* без тренда лента всё равно работает */ }
+  return events;
+}
 const feToEvent = (r) => ({
   id: r.id, title: r.title, category: FE_LEGACY_CAT[r.category] || 'event',
   organizer: r.organizer || '', description: r.description || '',
@@ -3114,7 +3137,7 @@ async function bootstrap(env, origin, me) {
       if (me && tu.id !== me.id && !profileVisible(me, u, contactSet.has(tu.id))) return hiddenUser(tu);
       return publicUser(tu, me && tu.id === me.id);
     }),
-    events: events.results.map(feToEvent),
+    events: await feTrend(env, events.results.map(feToEvent)),
     posts: posts.results.map((p) => Object.assign(toPost(p), {
       comments: byPost[p.id] || [], likedBy: likesByPost[p.id] || 0
     })),
@@ -3580,7 +3603,7 @@ async function api(request, env, url, origin, ctx) {
   /* v1.69: гостевой режим — лента без входа (только опубликованные мероприятия) */
   if (path === '/public/feed' && method === 'GET') {
     const rows = await db.prepare("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc limit 300").all();
-    return new Response(JSON.stringify({ ok: true, events: (rows.results || []).map(feToEvent) }),
+    return new Response(JSON.stringify({ ok: true, events: await feTrend(env, (rows.results || []).map(feToEvent)) }),
       { status: 200, headers: Object.assign({}, CORS(origin), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=120' }) });
   }
 
@@ -3885,7 +3908,7 @@ async function api(request, env, url, origin, ctx) {
   if (path === '/events' && method === 'GET') {
     if (!me) return notAuth();
     const list = await db.prepare("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc limit 300").all();
-    return json({ ok: true, events: list.results.map(feToEvent) }, 200, origin);
+    return json({ ok: true, events: await feTrend(env, list.results.map(feToEvent)) }, 200, origin);
   }
 
   /* шим старого контракта: пишем в feed_events (единая сущность с v1.25) */
@@ -3930,6 +3953,7 @@ async function api(request, env, url, origin, ctx) {
   m = path.match(/^\/events\/([^/]+)\/visit$/);
   if (m && method === 'POST') {
     await db.prepare('update feed_events set views=views+1 where id=?').bind(m[1]).run();
+    if (me) await db.prepare("insert or ignore into feed_hits (event_id, user_id, kind, day) values (?,?,'visit',?)").bind(m[1], me.id, nowISO().slice(0, 10)).run();
     return json({ ok: true }, 200, origin);
   }
 
@@ -8190,6 +8214,7 @@ async function api(request, env, url, origin, ctx) {
   m = path.match(/^\/feed-events\/([^/]+)\/view$/);
   if (m && method === 'POST') {
     await db.prepare('update feed_events set views=coalesce(views,0)+1 where id=?').bind(m[1]).run();
+    if (me) await db.prepare("insert or ignore into feed_hits (event_id, user_id, kind, day) values (?,?,'view',?)").bind(m[1], me.id, nowISO().slice(0, 10)).run();
     return json({ ok: true }, 200, origin);
   }
 
@@ -8271,7 +8296,7 @@ export default {
       /* v1.64: 4 события Astana Hub и региональных хабов за прогон */
       ctx.waitUntil(ensureReady(env).then(() => hubImport(env, { n: 4 })).catch(() => {}));
       /* v1.67: склейка дублей и обложки для карточек без картинки */
-      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => feGenericCovers(env)).then(() => feOfficialFix(env, 3)).then(() => feCoverFill(env, 3)).catch(() => {}));
+      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => env.DB.prepare('delete from feed_hits where day < ?').bind(new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)).run().catch(() => {})).then(() => feGenericCovers(env)).then(() => feOfficialFix(env, 3)).then(() => feCoverFill(env, 3)).catch(() => {}));
     }
   },
 
