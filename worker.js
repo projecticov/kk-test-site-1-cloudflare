@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 15:04 · a5ba9ded
+   Сборка: 2026-12-13 15:36 · 1ec76fa3
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 15:04 · a5ba9ded';
+const BUILD = '2026-12-13 15:36 · 1ec76fa3';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -936,7 +936,10 @@ async function tgFetchSite(url, maxChars) {
     const res = await fetch(url, { headers: { 'user-agent': TG_UA, 'accept-language': 'ru,en;q=0.8' }, redirect: 'follow', signal: tgTimeout(9000) });
     if (!res.ok) return null;
     if (!/html/i.test(res.headers.get('content-type') || '')) return null;
-    const html = (await res.text()).slice(0, 500000);
+    let raw = await res.text();
+    if (raw.length > 500000) raw = raw.replace(/data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{200,}/gi, 'data:');
+    const html = raw.slice(0, 500000);
+    raw = '';
     const meta = (p) => {
       const a = html.match(new RegExp('<meta[^>]+(?:property|name)=["\']' + p + '["\'][^>]*content=["\']([^"\']+)', 'i'))
         || html.match(new RegExp('<meta[^>]+content=["\']([^"\']+)["\'][^>]*(?:property|name)=["\']' + p + '["\']', 'i'));
@@ -944,6 +947,7 @@ async function tgFetchSite(url, maxChars) {
     };
     let image = meta('og:image') || meta('twitter:image');
     try { if (image) image = new URL(image, res.url || url).href; } catch (e) { image = ''; }
+    if (image && feSiteWideImage(image)) image = '';
     /* v1.67: картинки страницы — только кандидаты; берёт их siteCover со строгой проверкой */
     const images = pageImages(html, res.url || url);
     /* ссылки страницы — чтобы дочитать «Deadlines / Dates / Apply» того же сайта */
@@ -971,24 +975,92 @@ async function tgStoreImage(env, src, opt) {
     if (!origin) return '';
     const res = await fetch(src, { headers: { 'user-agent': TG_UA }, redirect: 'follow', signal: tgTimeout(10000) });
     if (!res.ok) return '';
-    const mime = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (!/^image\/(jpeg|jpg|png|webp|gif)$/.test(mime)) return '';
-    const buf = new Uint8Array(await res.arrayBuffer());
-    if (buf.length < 3000 || buf.length > (opt && opt.minRatio >= 1.3 ? 700000 : 1200000)) return '';
+    const ctype = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (/^(text|application\/(json|xml|javascript))/.test(ctype)) return '';
+    /* оригинал больше 2 МБ (фото на 18 МБ) не качаем — сразу берём уменьшенную копию */
+    let shrunk = false, buf;
+    if (Number(res.headers.get('content-length') || 0) > 2000000) {
+      try { if (res.body) res.body.cancel(); } catch (e) { /* ок */ }
+      buf = await imgShrink(src); shrunk = true;
+      if (!buf) return '';
+    } else buf = new Uint8Array(await res.arrayBuffer());
+    let mime = imgSniff(buf);
+    if (!mime || buf.length < 3000) return '';
     /* v1.67: размер и форма — по самой картинке */
-    const dim = imgDims(buf);
+    let dim = imgDims(buf);
     if (dim && (dim.w < 200 || dim.h < 120)) return '';
     if (opt && dim && (dim.w < (opt.minW || 0) || dim.w / Math.max(1, dim.h) < (opt.minRatio || 0))) return '';
+    if (opt && dim && dim.w / Math.max(1, dim.h) > 6) return '';
     if (opt && opt.minRatio >= 1.3 && !dim) return '';
+    /* v1.70: тяжёлую картинку (сайты кладут оригиналы по 1–18 МБ) уменьшаем до 1200 px —
+       и обложка находится, и в ленте грузится быстро */
+    if (!shrunk && mime !== 'image/gif' && (buf.length > 350000 || (dim && dim.w > 1600))) {
+      const small = await imgShrink(src);
+      if (small) { buf = small; mime = 'image/jpeg'; dim = imgDims(buf) || dim; }
+    }
+    if (buf.length > (opt && opt.minRatio >= 1.3 ? 700000 : 1200000)) return '';
     /* v1.68: логотип/надпись на однотонном фоне — не обложка (Pioneer: 1200×630 за 19 КБ) */
     if (opt && dim && buf.length / (dim.w * dim.h) < (/png/.test(mime) ? 0.12 : 0.06)) return '';
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const b64 = btoa(bin);
+    /* v1.70: картинка, которую уже признали общей (логотип канала/сайта на разных мероприятиях) */
+    if (opt !== 'any' && (await feGenericKeys(env)).includes(buf.length + ':' + b64.substr(1000, 48))) return '';
     const id = uid('img');
     await env.DB.prepare('insert into fe_images (id, mime, data, size, created_at) values (?,?,?,?,?)')
-      .bind(id, mime, btoa(bin), buf.length, nowISO()).run();
+      .bind(id, mime, b64, buf.length, nowISO()).run();
     return origin.replace(/\/+$/, '') + '/api/img/' + id;
   } catch (e) { return ''; }
+}
+
+async function imgShrink(src) {
+  try {
+    const r = await fetch('https://wsrv.nl/?url=' + encodeURIComponent(src) + '&w=1200&h=1200&fit=inside&we&output=jpg&q=80',
+      { headers: { 'user-agent': TG_UA }, signal: tgTimeout(25000) });
+    if (!r.ok) return null;
+    const b = new Uint8Array(await r.arrayBuffer());
+    return imgSniff(b) === 'image/jpeg' && b.length > 3000 ? b : null;
+  } catch (e) { return null; }
+}
+function imgSniff(b) {
+  if (b[0] === 0xFF && b[1] === 0xD8) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'image/png';
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  return '';
+}
+/* og:image в корне сайта или «картинка для соцсетей по умолчанию» — общая для всех страниц */
+function feSiteWideImage(u) {
+  try {
+    const p = new URL(u).pathname;
+    if (/^\/[^/]+$/.test(p)) return true;
+    return /(?:^|[\/_-])(?:og[-_]?image|default[-_]?(?:og|share|image)?|placeholder|social[-_]?share|share[-_]?image)[^/]*$/i.test(p);
+  } catch (e) { return false; }
+}
+async function feGenericKeys(env) {
+  const r = await env.DB.prepare("select value from meta where key='img_generic'").first().catch(() => null);
+  try { return r ? JSON.parse(r.value) : []; } catch (e) { return []; }
+}
+/* одна и та же картинка на мероприятиях с разными названиями — это логотип канала или сайта, а не
+   обложка: снимаем её со всех, запоминаем и больше не берём; обложку потом поищем на сайте программы */
+async function feGenericCovers(env) {
+  const rows = (await env.DB.prepare("select fe.id, fe.title, fe.cover_image, i.size, substr(i.data, 1001, 48) k from feed_events fe join fe_images i on i.id = substr(fe.cover_image, instr(fe.cover_image, '/api/img/') + 9) where fe.status in ('published','draft','expired') and fe.cover_image like '%/api/img/%'").all()).results || [];
+  const by = {};
+  for (const r of rows) (by[r.size + ':' + r.k] = by[r.size + ':' + r.k] || []).push(r);
+  const keys = await feGenericKeys(env);
+  let dropped = 0;
+  for (const k of Object.keys(by)) {
+    const g = by[k];
+    if (g.length < 2 || g.every((r) => feSameTitle(r.title, g[0].title))) continue;
+    if (!keys.includes(k)) keys.push(k);
+    for (const r of g) {
+      await tgDropImage(env, r.cover_image);
+      await env.DB.prepare('update feed_events set cover_image=null, cover_tried=null where id=?').bind(r.id).run();
+      dropped++;
+    }
+  }
+  if (dropped) await env.DB.prepare("insert or replace into meta (key, value) values ('img_generic', ?)").bind(JSON.stringify(keys.slice(-300))).run();
+  return dropped;
 }
 
 async function tgDropImage(env, cover) {
@@ -1142,13 +1214,26 @@ function pageImages(html, base) {
       out.push({ src: new URL(src, base).href, score });
     } catch (e) { /* битая ссылка */ }
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, 4);
+  /* v1.70: шапки, заданные фоном в CSS (EngineerTeen) */
+  const bre = /([^{};]{0,160})background(?:-image)?\s*:[^;{}]*?url\(\s*["']?([^"')\s]+)["']?\s*\)/gi;
+  let bm, nb = 0;
+  while ((bm = bre.exec(html)) && nb < 40) {
+    const src = tgDecode(bm[2]);
+    if (/^data:|\.svg(\?|$)|\.gif(\?|$)/i.test(src) || IMG_BAD.test(src) || IMG_BAD.test(bm[1])) continue;
+    nb++;
+    try {
+      const abs = new URL(src, base).href;
+      if (out.some((x) => x.src === abs)) continue;
+      out.push({ src: abs, score: (/hero|banner|cover|masthead|header|jumbotron|splash/i.test(bm[1]) ? 1.5 : 0.3) });
+    } catch (e) { /* битая ссылка */ }
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 5);
 }
 /* обложка с сайта: сначала og:image (сайт сам выбрал её для превью), потом баннеры страницы — строго */
 async function siteCover(env, site) {
   if (!site) return '';
   if (site.image) { const c = await tgStoreImage(env, site.image, { minW: 400, minRatio: 0.9 }); if (c) return c; }
-  for (const im of (site.images || []).slice(0, 3)) {
+  for (const im of (site.images || []).slice(0, 4)) {
     const c = await tgStoreImage(env, im.src, { minW: 600, minRatio: 1.3 });
     if (c) return c;
   }
@@ -1188,7 +1273,7 @@ async function feMergeDups(env) {
 }
 /* карточки в ленте без обложки — пробуем взять с сайта организатора (каждую один раз) */
 async function feCoverFill(env, n) {
-  const rows = (await env.DB.prepare("select id, apply_url from feed_events where status='published' and coalesce(cover_image,'')='' and cover_tried is null and apply_url like 'http%' order by created_at desc limit ?").bind(n || 3).all()).results || [];
+  const rows = (await env.DB.prepare("select id, apply_url from feed_events where status='published' and coalesce(cover_image,'')='' and (cover_tried is null or cover_tried < ?) and apply_url like 'http%' order by cover_tried is not null, created_at desc limit ?").bind(new Date(Date.now() - 7 * 864e5).toISOString(), n || 3).all()).results || [];
   let filled = 0;
   for (const r of rows) {
     await env.DB.prepare('update feed_events set cover_tried=? where id=?').bind(nowISO(), r.id).run();
@@ -1280,6 +1365,20 @@ function aiPlain(s) {
     .replace(/(^|\s)\*([^*\n]+)\*(?=\s|[.,!?;:)]|$)/g, '$1$2').replace(/`([^`\n]+)`/g, '$1')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '— ');
 }
+/* v1.70: уровень по фактам из текста. ИИ угадывал «республиканский» у конкурса,
+   в описании которого прямо написано «международный» */
+const TIER_INT = /международн(?:ый|ая|ое|ого|ой|ую)\s+(?:конкурс|олимпиад|хакатон|программ|соревнован|чемпионат|форум|конференц|летн|лагер|школ|турнир|проект|фестивал|стипенди|грант|стартап|челлендж)|international\s+(?:competition|olympiad|contest|program|summer|hackathon|challenge|fellowship|conference|school|camp|tournament)|из разных стран|со всего мира|по всему миру|students? (?:from )?around the world|worldwide|open to (?:students|applicants) (?:from )?(?:all|any) countr/i;
+const TIER_INT_LOC = /^\s*(?:global|worldwide|international|весь мир|по всему миру|онлайн,?\s*(?:весь мир|global))\s*$|\b(?:usa|сша|united states|uk|united kingdom|великобритан|canada|канад|germany|герман|singapore|сингапур|qatar|катар|doha|доха|switzerland|швейцар|cern|europe|европ)\b/i;
+const TIER_REP = /республиканск|всеказахстанск|национальн(?:ый|ая|ое|ого) (?:конкурс|олимпиад|хакатон|чемпионат)|(?:для|среди) (?:школьников|учащихся) (?:всего |всех регионов )?казахстана|по всему казахстану|national (?:competition|olympiad|contest|hackathon)/i;
+const TIER_REG = /городск(?:ой|ая|ое|ого) (?:конкурс|олимпиад|хакатон|этап|турнир)|областн(?:ой|ая|ое|ого) (?:конкурс|олимпиад|хакатон|этап|турнир)|для школьников (?:г\.|города)/i;
+function feTierFromFacts(f, aiTier) {
+  const txt = [f.title, f.short_pitch, f.description, f.eligibility_notes, f.benefits].join('\n');
+  const loc = String(f.location || '');
+  if (TIER_INT.test(txt) || TIER_INT_LOC.test(loc)) return 'Tier 1';
+  if (TIER_REP.test(txt)) return 'Tier 2';
+  if (TIER_REG.test(txt)) return 'Tier 3';
+  return aiTier || '';
+}
 function tgFields(it) {
   const tags = (Array.isArray(it.sub_tags) ? it.sub_tags : String(it.sub_tags || '').split(','))
     .map((t) => str(t, 40).replace(/^#/, '')).filter(Boolean).slice(0, 8);
@@ -1295,6 +1394,11 @@ function tgFields(it) {
     extra_details: str(it.extra_details, 600)
   };
 }
+function tgFieldsTiered(it) {
+  const f = tgFields(it);
+  f.prestige_tier = feTierFromFacts(f, f.prestige_tier);
+  return f;
+}
 
 /* разбор одного поста: сайт → ИИ → карточки */
 async function tgHandlePost(env, u, post, today, autopublish) {
@@ -1309,7 +1413,7 @@ async function tgHandlePost(env, u, post, today, autopublish) {
   if (!items) { out.verdict = 'error'; out.reason = 'ИИ вернул не JSON'; return out; }
   if (!items.length) { out.reason = (parsed.skip_reason || 'не возможность'); return out; }
   for (const it of items) {
-    const f = tgFields(it);
+    const f = tgFieldsTiered(it);
     if (!f.title || !f.category) continue;
     if (/^\d{4}-\d{2}-\d{2}/.test(f.deadline) && f.deadline.slice(0, 10) < today) continue;
     const apply = /^https?:\/\//i.test(String(it.apply_url || '')) && !/^https?:\/\/t\.me\//i.test(it.apply_url)
@@ -1594,7 +1698,7 @@ async function webCheckOne(env, src, today, autopublish) {
     await env.DB.prepare('update web_sources set last_checked=?, last_error=? where url=?').bind(nowISO(), 'ИИ не разобрал страницу', src.url).run();
     return { url: src.url, error: 'ИИ не разобрал' };
   }
-  const f = tgFields(it);
+  const f = tgFieldsTiered(it);
   if (!f.title || !f.category) {
     await env.DB.prepare('update web_sources set last_checked=?, last_error=? where url=?').bind(nowISO(), 'нет названия или категории', src.url).run();
     return { url: src.url, error: 'нет категории' };
@@ -1707,7 +1811,7 @@ async function hubHandle(env, c, today, autopublish) {
   if (!items.length) { await mark('skip', parsed.skip_reason || 'не для школьников'); return { verdict: 'skip' }; }
   const ids = []; let pub = 0, drafts = 0, dups = 0; const reasons = [];
   for (const it of items) {
-    const f = tgFields(it);
+    const f = tgFieldsTiered(it);
     if (!f.title || !f.category) continue;
     if (/^\d{4}-\d{2}-\d{2}$/.test(f.deadline) && f.deadline < today) { reasons.push('уже прошло'); continue; }
     const apply = /^https?:\/\//i.test(String(it.apply_url || '')) && !/^https?:\/\/t\.me\//i.test(it.apply_url) ? str(it.apply_url, 400) : c.url;
@@ -1762,7 +1866,7 @@ async function feEnrich(env, row) {
   const parsed = tgParseJson(r.text);
   const it = parsed && Array.isArray(parsed.items) && parsed.items[0];
   if (!it) return { ok: false, error: 'ИИ не смог разобрать страницу' };
-  const f = tgFields(it);
+  const f = tgFieldsTiered(it);
   const sets = []; const args = [];
   Object.keys(f).forEach((k) => {
     if (!f[k] || f[k] === '[]') return;
@@ -1903,6 +2007,20 @@ async function ensureReady(env) {
   await backfillUsernames(env);
   await backfillReadMarks(env);
   await fixTgRolling(env);
+  /* v1.70: уровень по фактам из текста — пересчитать у существующих */
+  try {
+    const rt = await env.DB.prepare("select value from meta where key='tier_facts_v170'").first();
+    if (!rt) {
+      const all = (await env.DB.prepare("select id, title, short_pitch, description, eligibility_notes, benefits, location, prestige_tier from feed_events where status in ('published','draft','expired')").all()).results || [];
+      for (const r of all) {
+        const t = feTierFromFacts(r, r.prestige_tier);
+        if (t && t !== r.prestige_tier) await env.DB.prepare('update feed_events set prestige_tier=? where id=?').bind(t, r.id).run();
+      }
+      /* обложки без картинки — поискать ещё раз по новым правилам (тяжёлые картинки, CSS-шапки) */
+      await env.DB.prepare("update feed_events set cover_tried=null where status='published' and coalesce(cover_image,'')=''").run();
+      await env.DB.prepare("insert or replace into meta (key, value) values ('tier_facts_v170', ?)").bind(nowISO()).run();
+    }
+  } catch (e) { /* не критично */ }
   /* v1.67: обложки сайтов программ выбирались по старому правилу (могло попасть фото человека) — перевыбрать */
   try {
     const rc = await env.DB.prepare("select value from meta where key='cover_recheck_v167'").first();
@@ -8091,7 +8209,7 @@ export default {
       /* v1.64: 4 события Astana Hub и региональных хабов за прогон */
       ctx.waitUntil(ensureReady(env).then(() => hubImport(env, { n: 4 })).catch(() => {}));
       /* v1.67: склейка дублей и обложки для карточек без картинки */
-      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => feCoverFill(env, 3)).catch(() => {}));
+      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => feGenericCovers(env)).then(() => feCoverFill(env, 3)).catch(() => {}));
     }
   },
 
