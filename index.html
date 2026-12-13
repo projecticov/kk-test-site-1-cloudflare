@@ -9543,6 +9543,12 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 /* v1.73: «Подобрано для тебя» — карусель больших карточек */
 .pk-scroll { gap: 12px; padding-bottom: 8px; }
 .pk-scroll > .eh-card { width: min(84vw, 360px); }
+/* v1.74: компактная строка мероприятия (город, «ещё возможности») */
+.ev-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.ev-row:last-child { border-bottom: 0; }
+.ev-row__img { width: 64px; flex: 0 0 64px; }
+.ev-row__img .cover { height: 64px !important; border-radius: 14px; }
+.ev-row__title { font-weight: 700; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 </style>
 </head>
@@ -12826,6 +12832,22 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     );
   }
 
+  /* компактная строка: обложка слева, название, направление, город и дедлайн */
+  function rowCard({ ev }) {
+    const cat = store.CATEGORIES[ev.category] || store.CATEGORIES.event;
+    const where = store.isOnlineEvent(ev) ? 'Онлайн' : (store.cityOf(ev.location) || ev.location || '');
+    return (
+      '<div class="ev-row card--tap" onclick="SH.app.go(\'#/event/' + e(ev.id) + '\')">' +
+        '<div class="ev-row__img">' + ui.cover(ev, 64, 14) + '</div>' +
+        '<div class="grow" style="min-width:0">' +
+          '<div class="ev-row__title">' + e(ev.title) + '</div>' +
+          '<div class="small muted ellipsis">' + e(cat.label) + (where ? ' · ' + e(where) : '') + ' · ' + e(ui.deadlineInfo(ev.deadlineDate).label) + '</div>' +
+        '</div>' +
+        '<span class="muted">' + icon('chevronRight', 18) + '</span>' +
+      '</div>'
+    );
+  }
+
   function trendRow({ ev }, i) {
     const cat = store.CATEGORIES[ev.category] || store.CATEGORIES.event;
     return (
@@ -12862,11 +12884,12 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     /* главная «Для тебя» без фильтров и поиска — подборки сверху, потом вся лента; иначе — сразу список */
     const home = filter === 'forYou' && !filtersCount() && !query.trim();
     /* v1.73: главная — разделы-карусели, а не один длинный список */
-    const picked = home ? fresh.slice(0, 10) : [];
+    const picked = home ? fresh.slice(0, 6) : [];
     const trending = home ? trendList(fresh).slice(0, 10) : [];
     const local = home && myCity ? fresh.filter((x) => store.eventInCity(x.ev, user)) : [];  // уже по интересам
-    const catRows = home ? Object.keys(store.CATEGORIES).map((k) => ({ k, items: fresh.filter((x) => (x.ev.category || 'event') === k) }))
-      .filter((r) => r.items.length >= 2).sort((a, b) => b.items.length - a.items.length) : [];
+    /* «Ещё» — следующие по интересам, без повторов из подборки и города */
+    const usedIds = new Set(picked.concat(local.slice(0, 5)).map((x) => x.ev.id));
+    const more = home ? fresh.filter((x) => !usedIds.has(x.ev.id)).slice(0, 6) : [];
     const rest = home ? [] : fresh;
     const page = rest.slice(0, shown);
     /* в «Моём городе» — подпись, где начинаются другие города */
@@ -12927,21 +12950,18 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
             (picked.length ? '<div class="section-head"><span class="h2 grow">Подобрано для тебя</span>' +
               '<span class="section-link" onclick="SH.app.go(\'#/all/picked\')">Все</span></div>' +
-              '<div class="hscroll pk-scroll">' + picked.map(heroCard).join('') + '</div>' : '') +
+              '<div class="list list--grid">' + picked.map(heroCard).join('') + '</div>' : '') +
 
             (home && myCity
               ? '<div class="section-head"><span class="h2 grow">В твоём городе · ' + e(myCity) + '</span>' +
                   (local.length ? '<span class="section-link" onclick="SH.app.go(\'#/all/city\')">Все</span>' : '') + '</div>' +
                 (local.length
-                  ? '<div class="hscroll">' + local.slice(0, 12).map(miniCard).join('') + '</div>'
+                  ? '<div class="card" style="padding:4px 14px">' + local.slice(0, 5).map(rowCard).join('') + '</div>'
                   : '<p class="small muted" style="margin:-4px 0 8px">В ' + e(myCity) + ' пока ничего нет — как только появится, покажем здесь.</p>')
               : (home && user && user.role !== 'org' ? '' : '')) +
 
-            catRows.map((r) =>
-              '<div class="section-head"><span class="h2 grow">' + e(CAT_PLURAL[r.k] || store.CATEGORIES[r.k].label) + '</span>' +
-                '<span class="section-link" onclick="SH.app.go(\'#/all/cat-' + r.k + '\')">Все · ' + r.items.length + '</span></div>' +
-              '<div class="hscroll">' + r.items.slice(0, 10).map(miniCard).join('') + '</div>'
-            ).join('') +
+            (more.length ? '<div class="section-head"><span class="h2 grow">Ещё возможности</span></div>' +
+              '<div class="card" style="padding:4px 14px">' + more.map(rowCard).join('') + '</div>' : '') +
 
             (home ? '' : '<div class="section-head"><span class="h2 grow">Нашлось</span>' +
               '<span class="small muted">' + fresh.length + '</span></div>') +
