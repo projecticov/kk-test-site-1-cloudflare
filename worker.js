@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 14:04 · b76dade8
+   Сборка: 2026-12-13 14:56 · 26626b43
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 14:04 · b76dade8';
+const BUILD = '2026-12-13 14:56 · 26626b43';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -980,6 +980,8 @@ async function tgStoreImage(env, src, opt) {
     if (dim && (dim.w < 200 || dim.h < 120)) return '';
     if (opt && dim && (dim.w < (opt.minW || 0) || dim.w / Math.max(1, dim.h) < (opt.minRatio || 0))) return '';
     if (opt && opt.minRatio >= 1.3 && !dim) return '';
+    /* v1.68: логотип/надпись на однотонном фоне — не обложка (Pioneer: 1200×630 за 19 КБ) */
+    if (opt && dim && buf.length / (dim.w * dim.h) < (/png/.test(mime) ? 0.12 : 0.06)) return '';
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
     const id = uid('img');
@@ -1078,6 +1080,20 @@ async function stkImport(env, me, link) {
    2) Обложки: размер и форма проверяются по самим байтам картинки. Картинки
       со страницы (не og:image) берутся только широкие (баннеры), без людей,
       логотипов и иконок. Карточки без обложки дозаполняются сами. */
+/* основное название без подзаголовка после «:», « — », « | », «(» */
+function feMainKey(t) {
+  const s = String(t || '');
+  const m = s.split(/\s*[:|(]\s*|\s+[—–-]\s+/)[0];
+  return m && m.length < s.length ? feTitleKey(m) : '';
+}
+/* одно и то же мероприятие: ключи совпали, или у одного названия просто дописан подзаголовок */
+function feSameTitle(a, b) {
+  const ka = feTitleKey(a), kb = feTitleKey(b);
+  if (ka.length < 5 || kb.length < 5) return false;
+  if (ka === kb) return true;
+  const ma = feMainKey(a), mb = feMainKey(b);
+  return (ma.length >= 8 && ma === kb) || (mb.length >= 8 && mb === ka);
+}
 function feTitleKey(t) {
   return String(t || '').toLowerCase().replace(/ё/g, 'е')
     .replace(/(19|20)\d{2}(\s*[-–—\/]\s*((19|20)?\d{2}))?/g, ' ')
@@ -1140,9 +1156,14 @@ async function siteCover(env, site) {
 }
 async function feFindDupsByKey(env) {
   const rows = (await env.DB.prepare("select id, title, status, cover_image, created_by, created_at, description from feed_events where coalesce(org_id,'')='' and status in ('published','draft','expired')").all()).results || [];
-  const groups = {};
-  for (const r of rows) { const k = feTitleKey(r.title); if (k.length >= 5) (groups[k] = groups[k] || []).push(r); }
-  return Object.values(groups).filter((g) => g.length > 1);
+  /* группы по «одинаковому названию», включая вариант с подзаголовком */
+  const groups = [];
+  for (const r of rows) {
+    if (feTitleKey(r.title).length < 5) continue;
+    const g = groups.find((x) => x.some((y) => feSameTitle(y.title, r.title)));
+    if (g) g.push(r); else groups.push([r]);
+  }
+  return groups.filter((g) => g.length > 1);
 }
 async function feMergeDups(env) {
   let merged = 0;
@@ -1231,7 +1252,7 @@ async function tgFindDup(env, title, url) {
     return byTitle ? byTitle.id : '';
   }
   const rows = (await env.DB.prepare("select id, title from feed_events where status!='duplicate' order by created_at limit 5000").all()).results || [];
-  const hit = rows.find((r) => feTitleKey(r.title) === key);
+  const hit = rows.find((r) => feSameTitle(r.title, title));
   return hit ? hit.id : '';
 }
 
@@ -1253,17 +1274,23 @@ function tgDeadline(v) {
 }
 
 /* поля карточки из ответа ИИ (общая часть для импорта и «Дополнить с сайта») */
+/* v1.68: ИИ иногда пишет **жирным**, ## заголовками и `кодом` — в карточке это мусор */
+function aiPlain(s) {
+  return String(s || '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/__([^_\n]+)__/g, '$1')
+    .replace(/(^|\s)\*([^*\n]+)\*(?=\s|[.,!?;:)]|$)/g, '$1$2').replace(/`([^`\n]+)`/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '— ');
+}
 function tgFields(it) {
   const tags = (Array.isArray(it.sub_tags) ? it.sub_tags : String(it.sub_tags || '').split(','))
     .map((t) => str(t, 40).replace(/^#/, '')).filter(Boolean).slice(0, 8);
   const pick = (v, list) => { const s = str(v, 30); return list.find((x) => x.toLowerCase() === s.toLowerCase()) || ''; };
   return {
     title: str(it.title, 70), category: TG_CATS.includes(it.category) ? it.category : '',
-    sub_tags: JSON.stringify(tags), short_pitch: str(it.short_pitch, 140), description: str(it.description, 4000),
+    sub_tags: JSON.stringify(tags), short_pitch: aiPlain(str(it.short_pitch, 140)), description: aiPlain(str(it.description, 4000)),
     format: pick(it.format, ['Online', 'Offline', 'Hybrid']), location: str(it.location, 120),
     eligibility_grade: str(it.eligibility_grade, 60), eligibility_notes: str(it.eligibility_notes, 300),
     cost: pick(it.cost, ['Free', 'Paid', 'Financial Aid']), price_details: str(it.price_details, 120),
-    deadline: tgDeadline(it.deadline), event_dates: str(it.event_dates, 60), benefits: str(it.benefits, 300),
+    deadline: tgDeadline(it.deadline), event_dates: str(it.event_dates, 60), benefits: aiPlain(str(it.benefits, 300)),
     prestige_tier: pick(it.prestige_tier, ['Tier 1', 'Tier 2', 'Tier 3']), organizer: str(it.organizer, 120),
     extra_details: str(it.extra_details, 600)
   };
@@ -1825,7 +1852,7 @@ const DEFAULT_PROMPTS = [
     template: `Ты карьерный помощник школьника.
 Событие: {{event}}. Описание: {{description}}. Теги: {{tags}}.
 Ученик: {{grade}}, навыки {{skills}}, интересы {{interests}}.
-Объясни в 1–2 предложениях, почему это событие ему подходит. Без воды и общих слов.`
+Объясни в 1–2 предложениях, почему это событие ему подходит. Без воды и общих слов. Простой текст без markdown: без звёздочек, решёток и списков.`
   },
   {
     key: 'digest',
