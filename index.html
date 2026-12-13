@@ -13475,7 +13475,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     const lead = store.userById(t.leadId);
     const me = store.currentUser || {};
     const joined = (t.members || []).includes(me.id) || t.leadId === me.id;
-    const members = (t.members || []).map((id) => store.userById(id));
     const desc = String(t.description || '');
     const shortDesc = desc.length > 150 ? desc.slice(0, 148).trim() + '…' : desc;
 
@@ -13496,12 +13495,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           ? '<div class="wrap" style="margin-bottom:12px"><span class="small muted" style="margin-right:4px">Ищут:</span>' + t.roles.map((x) => ui.tag(x)).join('') + '</div>'
           : ((t.tags && t.tags.length) ? '<div class="wrap" style="margin-bottom:12px">' + t.tags.map((x) => ui.tag(x)).join('') + '</div>' : '')) +
         '<div class="row team-row" onclick="event.stopPropagation()">' +
-          '<div class="avatar-stack">' +
-            members.slice(0, 3).map((m) => ui.avatar(m, 28)).join('') +
-          '</div>' +
+          ui.avatar(lead, 28) +
           '<span class="small muted grow" style="margin-left:8px">' +
             'Автор: ' + e(lead.name.split(' ')[0]) +
-            (members.length > 1 ? ' · уже ' + members.length + ' в команде' : '') +
           '</span>' +
           '<button class="btn btn--brand btn--sm" onclick="SH.app.go(\'#/team/' + e(t.id) + '\')">' +
             'Узнать подробнее' +
@@ -13528,7 +13524,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     const lead = store.userById(t.leadId);
     const isLead = t.leadId === me.id;
     const isMember = isLead || (t.members || []).includes(me.id);
-    const members = (t.members || []).map((uid) => store.userById(uid));
 
     return (
       '<div class="screen" style="padding-bottom:110px">' +
@@ -13575,21 +13570,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           '</div>' +
         '</div>' +
 
-        /* v1.75: участники появляются только по ссылке-приглашению — показываем их, когда они есть */
-        (members.length > 1
-          ? '<div class="section-head"><span class="h2">Уже в команде · ' + members.length + '</span></div>' +
-            '<div class="card" style="padding:8px 14px">' +
-              members.map((m, idx) =>
-                '<div class="row" style="gap:10px;padding:8px 0;' + (idx ? 'border-top:1px solid var(--border)' : '') + '">' +
-                  ui.avatar(m, 32) +
-                  '<div class="grow" style="min-width:0">' +
-                    '<button class="link-name" onclick="SH.app.go(\'#/user/' + e(m.id) + '\')">' + e(m.name) + '</button>' +
-                    '<div class="small muted">' + e(m.id === t.leadId ? 'Автор' : (m.grade || 'Участник')) + '</div>' +
-                  '</div>' +
-                '</div>'
-              ).join('') +
-            '</div>'
-          : '') +
+        /* v1.76: кто уже в команде — не показываем */
 
         (isMember
           ? '<div class="ai-note mt-16">' + icon('link', 18) +
