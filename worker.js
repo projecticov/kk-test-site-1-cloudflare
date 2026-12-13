@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 16:24 · 0aff1f53
+   Сборка: 2026-12-13 16:40 · f10f0ac0
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 16:24 · 0aff1f53';
+const BUILD = '2026-12-13 16:40 · f10f0ac0';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -551,6 +551,9 @@ const COLUMNS = [
   ['users', 'username', 'text'],
   /* команда, собранная из друзей в чатах, не светится в «Найти команду» */
   ['teams', 'visibility', "text default 'public'"],
+  ['teams', 'roles', "text default '[]'"],
+  ['teams', 'city', 'text'],
+  ['teams', 'event_id', 'text'],
   /* непрочитанные — у каждого участника свои (раньше один счётчик на чат, всегда 0) */
   ['chat_members', 'last_read_at', 'text'],
   ['chat_members', 'muted', 'integer default 0'],
@@ -3148,6 +3151,7 @@ async function bootstrap(env, origin, me) {
       return {
         id: t.id, title: t.title, description: t.description, type: t.type,
         spotsOpen: t.spots_open, leadId: t.lead_id, tags: P(t.tags, []),
+        roles: P(t.roles, []), city: t.city || '', eventId: t.event_id || '',
         status: t.status, createdAt: t.created_at, members: tMembers, visibility: t.visibility || 'public',
         inviteCode: canInvite ? (t.invite_code || '') : ''
       };
@@ -4078,10 +4082,12 @@ async function api(request, env, url, origin, ctx) {
       if (!valid) return json({ ok: false, error: 'Добавьте хотя бы одного участника' }, 400, origin);
     }
     await db.prepare(
-      "insert into teams (id,title,description,type,spots_open,lead_id,tags,status,invite_code,created_at,visibility) values (?,?,?,?,?,?,?,'open',?,?,?)"
+      "insert into teams (id,title,description,type,spots_open,lead_id,tags,status,invite_code,created_at,visibility,roles,city,event_id) values (?,?,?,?,?,?,?,'open',?,?,?,?,?,?)"
     ).bind(id, title, str(body.description, 2000), str(body.type, 60) || (isPrivate ? 'Проект' : ''),
       isPrivate ? 0 : (Number(body.spotsOpen) || 1), me.id, K(body.tags || []), inviteCode, at,
-      isPrivate ? 'private' : 'public').run();
+      isPrivate ? 'private' : 'public',
+      K((Array.isArray(body.roles) ? body.roles : []).map((r) => str(r, 40)).filter(Boolean).slice(0, 8)),
+      str(body.city, 60), str(body.eventId, 60)).run();
     await db.prepare('insert or ignore into team_members (team_id,user_id,created_at) values (?,?,?)')
       .bind(id, me.id, at).run();
     await db.prepare("insert or ignore into chats (id,title,kind,unread,last_at) values (?,?,'team',0,?)")

@@ -13439,6 +13439,38 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
   /* ───────────────────────── команды ───────────────────────── */
 
+  /* v1.75: заявка на команду — кого ищут, где, к какому мероприятию; фильтры по этим полям */
+  const TEAM_TYPES = ['Хакатон', 'Конкурс', 'Олимпиада', 'Проект', 'Стартап', 'Фестиваль'];
+  const TEAM_ROLES = ['Программист', 'Дизайнер', 'Аналитик', 'Маркетинг / SMM', 'Спикер / питч', 'Исследователь', 'Контент / тексты', 'Менеджер'];
+  let tf = { types: [], roles: [], where: '' };
+  let tq = '';
+  function tfCount() { return tf.types.length + tf.roles.length + (tf.where ? 1 : 0); }
+  function filterTeams(list, f) {
+    const F = f || tf;
+    const q = (f ? '' : tq).trim().toLowerCase();
+    return list.filter((t) =>
+      (!F.types.length || F.types.includes(t.type)) &&
+      (!F.roles.length || (t.roles || []).some((r) => F.roles.includes(r))) &&
+      (!F.where || (F.where === 'Онлайн' ? (t.city || '') === 'Онлайн' : (t.city || '') === F.where)) &&
+      (!q || [t.title, t.description, (t.roles || []).join(' '), (t.tags || []).join(' ')].join(' ').toLowerCase().includes(q)));
+  }
+  function teamChips() {
+    if (!tfCount()) return '';
+    const chip = (label, act) => '<button class="pill" aria-pressed="true" onclick="' + act + '">' + e(label) + ' ✕</button>';
+    return '<div class="pill-row" style="margin-top:10px;flex-wrap:wrap">' +
+      tf.types.map((v) => chip(v, "SH.views.community.teamDrop('types','" + e(v) + "')")).join('') +
+      tf.roles.map((v) => chip(v, "SH.views.community.teamDrop('roles','" + e(v) + "')")).join('') +
+      (tf.where ? chip(tf.where, "SH.views.community.teamDrop('where')") : '') +
+      '<button class="pill" onclick="SH.views.community.teamReset()">Сбросить всё</button></div>';
+  }
+  function teamFacts(t, big) {
+    const ev = t.eventId && store.event ? store.event(t.eventId) : null;
+    const bits = [];
+    if (t.city) bits.push(icon(t.city === 'Онлайн' ? 'globe' : 'pin', 13) + ' ' + e(t.city));
+    if (ev) bits.push(icon('calendar', 13) + ' <span' + (big ? ' class="link-name" onclick="event.stopPropagation();SH.app.go(\'#/event/' + e(ev.id) + '\')"' : '') + '>' + e(ev.title) + '</span>');
+    return bits.length ? '<div class="small muted" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px">' + bits.map((b) => '<span style="display:inline-flex;align-items:center;gap:4px">' + b + '</span>').join('') + '</div>' : '';
+  }
+
   function teamCard(t) {
     const lead = store.userById(t.leadId);
     const me = store.currentUser || {};
@@ -13458,17 +13490,18 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             : '<span class="tag">мест нет</span>') +
         '</div>' +
         '<h3 class="h3" style="margin:0 0 6px">' + e(t.title) + '</h3>' +
+        teamFacts(t) +
         '<p class="small muted" style="margin:0 0 10px;line-height:1.5">' + e(shortDesc) + '</p>' +
-        ((t.tags && t.tags.length)
-          ? '<div class="wrap" style="margin-bottom:12px">' + t.tags.map((x) => ui.tag(x)).join('') + '</div>'
-          : '') +
+        ((t.roles && t.roles.length)
+          ? '<div class="wrap" style="margin-bottom:12px"><span class="small muted" style="margin-right:4px">Ищут:</span>' + t.roles.map((x) => ui.tag(x)).join('') + '</div>'
+          : ((t.tags && t.tags.length) ? '<div class="wrap" style="margin-bottom:12px">' + t.tags.map((x) => ui.tag(x)).join('') + '</div>' : '')) +
         '<div class="row team-row" onclick="event.stopPropagation()">' +
           '<div class="avatar-stack">' +
             members.slice(0, 3).map((m) => ui.avatar(m, 28)).join('') +
           '</div>' +
           '<span class="small muted grow" style="margin-left:8px">' +
-            'Автор: ' + e(lead.name.split(' ')[0]) + ' · ' + members.length + ' ' +
-            ui.plural(members.length, 'участник', 'участника', 'участников') +
+            'Автор: ' + e(lead.name.split(' ')[0]) +
+            (members.length > 1 ? ' · уже ' + members.length + ' в команде' : '') +
           '</span>' +
           '<button class="btn btn--brand btn--sm" onclick="SH.app.go(\'#/team/' + e(t.id) + '\')">' +
             'Узнать подробнее' +
@@ -13514,7 +13547,10 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             '<span class="small muted">' + e(ui.relTime(t.createdAt)) + '</span>' +
           '</div>' +
 
-          '<h2 style="font-size:22px;line-height:1.25;margin:0 0 12px">' + e(t.title) + '</h2>' +
+          '<h2 style="font-size:22px;line-height:1.25;margin:0 0 8px">' + e(t.title) + '</h2>' +
+          teamFacts(t, true) +
+          ((t.roles && t.roles.length)
+            ? '<div class="wrap" style="margin:4px 0 12px"><span class="small muted" style="margin-right:4px">Ищут:</span>' + t.roles.map((x) => ui.tag(x)).join('') + '</div>' : '') +
           '<p style="margin:0 0 16px;font-size:15px;line-height:1.65;white-space:pre-wrap;color:var(--text)">' +
             e(t.description || 'Описание не указано.') +
           '</p>' +
@@ -13539,18 +13575,21 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           '</div>' +
         '</div>' +
 
-        '<div class="section-head"><span class="h2">Состав команды · ' + members.length + '</span></div>' +
-        '<div class="card" style="padding:8px 14px">' +
-          members.map((m, idx) =>
-            '<div class="row" style="gap:10px;padding:8px 0;' + (idx ? 'border-top:1px solid var(--border)' : '') + '">' +
-              ui.avatar(m, 32) +
-              '<div class="grow" style="min-width:0">' +
-                '<button class="link-name" onclick="SH.app.go(\'#/user/' + e(m.id) + '\')">' + e(m.name) + '</button>' +
-                '<div class="small muted">' + e(m.id === t.leadId ? 'Автор команды' : (m.grade || 'Участник')) + '</div>' +
-              '</div>' +
+        /* v1.75: участники появляются только по ссылке-приглашению — показываем их, когда они есть */
+        (members.length > 1
+          ? '<div class="section-head"><span class="h2">Уже в команде · ' + members.length + '</span></div>' +
+            '<div class="card" style="padding:8px 14px">' +
+              members.map((m, idx) =>
+                '<div class="row" style="gap:10px;padding:8px 0;' + (idx ? 'border-top:1px solid var(--border)' : '') + '">' +
+                  ui.avatar(m, 32) +
+                  '<div class="grow" style="min-width:0">' +
+                    '<button class="link-name" onclick="SH.app.go(\'#/user/' + e(m.id) + '\')">' + e(m.name) + '</button>' +
+                    '<div class="small muted">' + e(m.id === t.leadId ? 'Автор' : (m.grade || 'Участник')) + '</div>' +
+                  '</div>' +
+                '</div>'
+              ).join('') +
             '</div>'
-          ).join('') +
-        '</div>' +
+          : '') +
 
         (isMember
           ? '<div class="ai-note mt-16">' + icon('link', 18) +
@@ -13860,7 +13899,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
   function html() {
     // «Найти команду» — только открытые наборы: частные группы из друзей и команды без мест сюда не попадают
-    const teams = store.teams().filter((t) => (t.visibility || 'public') !== 'private' && (t.spotsOpen || 0) > 0);
+    const allTeams = store.teams().filter((t) => (t.visibility || 'public') !== 'private' && (t.spotsOpen || 0) > 0);
+    const teams = filterTeams(allTeams);
     const posts = store.posts();
     const fadeCls = tabAnim ? ' pane-fade' : '';
     tabAnim = false;
@@ -13887,9 +13927,19 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           (tab === 'team'
             ? '<button class="btn btn--brand btn--block" onclick="SH.views.community.newTeam()">' +
                 icon('plus') + 'Собрать команду</button>' +
+              '<div class="row mt-16" style="gap:8px">' +
+                '<div class="search grow">' + icon('search') +
+                  '<input id="team-search" placeholder="Название, идея, навык" value="' + e(tq) + '">' +
+                '</div>' +
+                '<button class="ex-filter-btn" onclick="SH.views.community.teamFilters()"' + (tfCount() ? ' aria-pressed="true"' : '') + '>' +
+                  icon('tune', 16) + '<span>Фильтры' + (tfCount() ? ' · ' + tfCount() : '') + '</span></button>' +
+              '</div>' +
+              teamChips() +
               '<div class="list mt-16">' +
                 (teams.length ? teams.map(teamCard).join('') :
-                  ui.empty('users', 'Пока нет открытых команд', 'Создай первую — ребята напишут тебе в личку.')) +
+                  (allTeams.length && (tfCount() || tq.trim())
+                    ? ui.empty('search', 'Под фильтры ничего нет', 'Попробуй убрать часть фильтров.', '<button class="btn btn--soft" onclick="SH.views.community.teamReset()">Сбросить</button>')
+                    : ui.empty('users', 'Пока нет открытых команд', 'Создай первую — ребята напишут тебе в личку.'))) +
               '</div>'
             : composerTrigger() +
               '<div class="th-feed mt-8">' +
@@ -14201,25 +14251,31 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
     newTeam() {
       if (!store.isAuthed) { SH.app.go('#/auth'); return; }
+      const myCity = store.cityOf((store.currentUser || {}).city);
       ui.sheet({
         title: 'Новая заявка на команду',
         subtitle: 'Опишите проект и кого ищете — кандидаты напишут вам в личку',
         body:
           ui.field('team-title', 'Название', { placeholder: 'Например: Команда на хакатон «AI для школы»' }) +
-          ui.field('team-desc', 'Полное описание', { textarea: true, placeholder: 'Расскажите об идее, задачах и кого не хватает в команде', style: 'margin-top:12px' }) +
           '<div class="form-grid" style="margin-top:12px">' +
-            ui.select('team-type', 'Формат', [
-              { value: 'Хакатон', label: 'Хакатон' },
-              { value: 'Конкурс', label: 'Конкурс' },
-              { value: 'Фестиваль', label: 'Фестиваль' },
-              { value: 'Проект', label: 'Проект' },
-              { value: 'Олимпиада', label: 'Олимпиада' }
-            ]) +
-            ui.field('team-spots', 'Свободных мест', { type: 'number', value: '2' }) +
+            ui.select('team-type', 'Для чего', TEAM_TYPES.map((x) => ({ value: x, label: x }))) +
+            ui.field('team-spots', 'Сколько людей ищете', { type: 'number', value: '2' }) +
           '</div>' +
-          ui.field('team-tags', 'Теги через запятую', { placeholder: 'ИИ, дизайн, Python', style: 'margin-top:12px' }) +
+          '<div class="field-label" style="margin-top:14px">Кого ищете</div>' +
+          '<div class="wrap" id="team-roles">' +
+            TEAM_ROLES.map((r) => '<button type="button" class="pill" aria-pressed="false" data-role="' + e(r) + '">' + e(r) + '</button>').join('') +
+          '</div>' +
+          '<div class="form-grid" style="margin-top:12px">' +
+            ui.select('team-city', 'Где', [{ value: 'Онлайн', label: 'Онлайн' }].concat(store.KZ_CITIES.map((c) => ({ value: c, label: c }))), myCity || 'Онлайн') +
+            ui.select('team-event', 'Мероприятие (если есть)', [{ value: '', label: 'Не привязано' }].concat(
+              store.events().filter((x) => !/^\d{4}-\d{2}-\d{2}$/.test(x.deadlineDate || '') || x.deadlineDate >= new Date().toISOString().slice(0, 10))
+                .map((x) => ({ value: x.id, label: String(x.title).slice(0, 60) }))), '') +
+          '</div>' +
+          ui.field('team-desc', 'Описание', { textarea: true, placeholder: 'Идея, что уже готово, чем будет заниматься новый человек', style: 'margin-top:12px' }) +
           '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.community.createTeam()">Опубликовать заявку</button>',
         onMount(el) {
+          el.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () =>
+            b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'))));
           setTimeout(() => { const t = el.querySelector('#team-title'); if (t) t.focus(); }, 120);
         }
       });
@@ -14234,13 +14290,59 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         description: val('team-desc').trim() || 'Без описания',
         type: val('team-type'),
         spotsOpen: Math.max(1, parseInt(val('team-spots'), 10) || 1),
-        tags: val('team-tags').split(',').map((s) => s.trim()).filter(Boolean)
+        roles: [...document.querySelectorAll('#team-roles [data-role][aria-pressed="true"]')].map((b) => b.dataset.role),
+        city: val('team-city'),
+        eventId: val('team-event'),
+        tags: []
       });
       ui.closeSheet();
       ui.toast('Заявка опубликована');
       tab = 'team';
       if (res && res.team && res.team.id) SH.app.go('#/team/' + res.team.id);
       else SH.app.render();
+    },
+
+    teamFilters() {
+      const d = { types: tf.types.slice(), roles: tf.roles.slice(), where: tf.where };
+      const myCity = store.cityOf((store.currentUser || {}).city);
+      const pills = (items, kind, on) => items.map((v) =>
+        '<button class="pill" data-kind="' + kind + '" data-v="' + e(v) + '" aria-pressed="' + on(v) + '">' + e(v) + '</button>').join('');
+      const count = () => 'Показать · ' + filterTeams(store.teams().filter((t) => (t.visibility || 'public') !== 'private' && (t.spotsOpen || 0) > 0), d).length;
+      ui.sheet({
+        title: 'Фильтры команд',
+        body:
+          '<div class="field-label">Для чего</div><div class="wrap" style="margin-bottom:14px">' + pills(TEAM_TYPES, 'types', (v) => d.types.includes(v)) + '</div>' +
+          '<div class="field-label">Кого ищут</div><div class="wrap" style="margin-bottom:14px">' + pills(TEAM_ROLES, 'roles', (v) => d.roles.includes(v)) + '</div>' +
+          '<div class="field-label">Где</div><div class="wrap" style="margin-bottom:14px">' +
+            pills(['Онлайн'].concat([...new Set([myCity].concat(store.teams().map((t) => t.city)).filter((c) => c && c !== 'Онлайн'))]), 'where', (v) => d.where === v) + '</div>' +
+          '<div class="row mt-16" style="gap:8px">' +
+            '<button class="btn btn--soft" id="tf-reset">Сбросить</button>' +
+            '<button class="btn btn--brand grow" id="tf-apply">' + count() + '</button>' +
+          '</div>',
+        onMount(el) {
+          const apply = el.querySelector('#tf-apply');
+          const sync = () => {
+            el.querySelectorAll('[data-kind]').forEach((b) => {
+              const k = b.dataset.kind, v = b.dataset.v;
+              b.setAttribute('aria-pressed', String(k === 'where' ? d.where === v : d[k].includes(v)));
+            });
+            apply.textContent = count();
+          };
+          el.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
+            const k = b.dataset.kind, v = b.dataset.v;
+            if (k === 'where') d.where = d.where === v ? '' : v;
+            else d[k] = d[k].includes(v) ? d[k].filter((x) => x !== v) : d[k].concat(v);
+            sync();
+          }));
+          el.querySelector('#tf-reset').addEventListener('click', () => { d.types = []; d.roles = []; d.where = ''; sync(); });
+          apply.addEventListener('click', () => { tf = d; ui.closeSheet(); SH.app.render(); });
+        }
+      });
+    },
+    teamReset() { tf = { types: [], roles: [], where: '' }; tq = ''; SH.app.render(); },
+    teamDrop(kind, v) {
+      if (kind === 'where') tf.where = ''; else tf[kind] = tf[kind].filter((x) => x !== v);
+      SH.app.render();
     },
 
     info() {
@@ -14385,7 +14487,20 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   }
 
   SH.views = SH.views || {};
-  SH.views.community = Object.assign({ html, teamDetail, teamInvite, mountInvite, postDetail, mountPostDetail, syncPostDetail }, actions);
+  /* поиск команд: перерисовываем список, фокус остаётся в поле */
+  function mount(root) {
+    const input = root.querySelector('#team-search');
+    if (!input) return;
+    input.addEventListener('input', ui.debounce((ev) => {
+      tq = ev.target.value;
+      const pos = ev.target.selectionStart;
+      SH.app.render();
+      const again = document.querySelector('#team-search');
+      if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    }, 260));
+  }
+
+  SH.views.community = Object.assign({ html, mount, teamDetail, teamInvite, mountInvite, postDetail, mountPostDetail, syncPostDetail }, actions);
   SH.views.community.getTab = () => tab;
 })(window.SH = window.SH || {});
 
@@ -27849,7 +27964,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       case 'explore': return { html: SH.views.explore.html(), mount: SH.views.explore.mount };
       case 'event': return { html: SH.views.explore.detail(p1), mount: (root) => SH.views.explore.mountDetail(root, p1) };
       case 'all': return { html: SH.views.explore.all(p1) };
-      case 'community': return { html: SH.views.community.html() };
+      case 'community': return { html: SH.views.community.html(), mount: SH.views.community.mount };
       case 'team': return { html: SH.views.community.teamDetail(p1) };
       case 'team-invite': return {
         html: SH.views.community.teamInvite(p1, p2),
