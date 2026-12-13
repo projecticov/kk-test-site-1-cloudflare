@@ -9550,6 +9550,15 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 .ev-row__img .cover { height: 64px !important; border-radius: 14px; }
 .ev-row__title { font-weight: 700; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
+/* v1.77: на телефоне при открытой клавиатуре нижнее меню прячем —
+   иначе оно встаёт прямо над клавиатурой и закрывает поле ответа */
+@media (max-width: 899px) {
+  html.kb-open .app > .tabbar,
+  html.kb-open.pwa-standalone .app > .tabbar,
+  html.kb-focus .app > .tabbar,
+  html.kb-focus.pwa-standalone .app > .tabbar { display: none !important; }
+}
+
 </style>
 </head>
 <body>
@@ -11062,6 +11071,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         status: 'open', inviteCode: localInvite
       }, draft);
       if (Array.isArray(draft.members)) team.members = [u.id].concat(draft.members.filter((x) => x !== u.id));
+      if (!draft.private) { team.listing = true; team.members = []; }
       if (SH.api && SH.api.enabled()) {
         try {
           const res = await SH.api.request('POST', '/api/teams', team);
@@ -11074,7 +11084,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         }
       }
       state.teams.unshift(team);
-      if (!state.chats.some((c) => c.id === 'chat_' + team.id)) {
+      if (!team.listing && !state.chats.some((c) => c.id === 'chat_' + team.id)) {
         state.chats.unshift({
           id: 'chat_' + team.id, title: team.title, kind: 'team',
           memberIds: team.members.slice(), messages: [], unread: 0, lastAt: iso(now())
@@ -11082,6 +11092,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       }
       emit('teams');
       return { ok: true, team };
+    },
+    async closeTeam(id) {
+      const team = state.teams.find((t) => t.id === id);
+      if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/teams/' + encodeURIComponent(id) + '/close', {});
+      if (team) team.status = 'closed';
+      emit('teams');
+      return { ok: true };
     },
     async joinTeam(id, code) {
       const u = store.currentUser;
@@ -13572,7 +13589,19 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
         /* v1.76: кто уже в команде — не показываем */
 
-        (isMember
+        (t.listing && isLead
+          ? '<div class="ai-note mt-16">' + icon('info', 18) +
+              '<div><b>Как взять человека:</b> кандидаты напишут тебе в личку. Если подходит — открой переписку, нажми на имя сверху и выбери «Добавить в группу».</div>' +
+            '</div>' +
+            '<button class="btn btn--outline btn--block mt-16" onclick="SH.views.community.closeTeam(\'' + e(t.id) + '\')">Закрыть набор</button>'
+          : t.listing
+          ? '<div class="ai-note mt-16">' + icon('info', 18) +
+              '<div><b>Как попасть в команду:</b> напиши автору в личку. Если всё сойдётся, автор добавит тебя в свою группу.</div>' +
+            '</div>' +
+            '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.openWith(\'' + e(t.leadId) + '\')">' +
+              icon('message', 18) + 'Написать автору' +
+            '</button>'
+          : isMember
           ? '<div class="ai-note mt-16">' + icon('link', 18) +
               '<div><b>Приглашение по ссылке:</b> когда пообщаетесь с кандидатом в личке, отправьте ему ссылку на вступление — по ней он попадёт в команду и общий чат.</div>' +
             '</div>' +
@@ -14235,7 +14264,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const myCity = store.cityOf((store.currentUser || {}).city);
       ui.sheet({
         title: 'Новая заявка на команду',
-        subtitle: 'Опишите проект и кого ищете — кандидаты напишут вам в личку',
+        subtitle: 'Это просто пост: кандидаты напишут тебе в личку, а подходящих ты добавишь в свою группу',
         body:
           ui.field('team-title', 'Название', { placeholder: 'Например: Команда на хакатон «AI для школы»' }) +
           '<div class="form-grid" style="margin-top:12px">' +
@@ -14320,6 +14349,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         }
       });
     },
+    async closeTeam(id) {
+      if (!confirm('Закрыть набор? Заявка пропадёт из «Найти команду».')) return;
+      try { await store.closeTeam(id); } catch (err) { ui.toast('Не получилось: ' + err.message); return; }
+      ui.toast('Набор закрыт');
+      tab = 'team';
+      SH.app.go('#/community');
+    },
     teamReset() { tf = { types: [], roles: [], where: '' }; tq = ''; SH.app.render(); },
     teamDrop(kind, v) {
       if (kind === 'where') tf.where = ''; else tf[kind] = tf[kind].filter((x) => x !== v);
@@ -14333,7 +14369,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           '<div class="steps">' +
           '<div class="step"><span class="step__num">1</span><div class="step__body"><b>Узнать подробнее</b> — откройте карточку команды и прочитайте полное описание.</div></div>' +
           '<div class="step"><span class="step__num">2</span><div class="step__body"><b>Личный чат с автором</b> — спишитесь с автором поста один на один, без автодобавления в группу.</div></div>' +
-          '<div class="step"><span class="step__num">3</span><div class="step__body"><b>Ссылка-приглашение</b> — если нашли общий вайб, автор скидывает ссылку на вступление в команду и общий роадмап.</div></div>' +
+          '<div class="step"><span class="step__num">3</span><div class="step__body"><b>Добавление в группу</b> — если нашли общий вайб, автор добавляет тебя в свою группу прямо из личного чата.</div></div>' +
           '</div>'
       });
     }
@@ -17361,6 +17397,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             }).join('') +
           '</div>'
         : '<div class="tg-icard">' +
+            (other ? row('plus', 'Добавить в группу', "SH.views.chats.addToGroup('" + e(other.id) + "')", 'is-accent') : '') +
+          '</div>' +
+          '<div class="tg-icard">' +
             (other && other.username ? '<div class="tg-ifield"><b>@' + e(other.username) + '</b><span>юзернейм</span></div>' : '') +
             (other && (other.school || other.city) ? '<div class="tg-ifield"><b>' + e([other.school, other.city].filter(Boolean).join(', ')) + '</b><span>школа</span></div>' : '') +
           '</div>') +
@@ -17690,6 +17729,42 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   }
 
   const actions = {
+    /* v1.77: из личного чата — добавить собеседника в одну из своих групп */
+    addToGroup(userId) {
+      const u = store.userById(userId);
+      const groups = store.chats().filter((c) => c.kind !== 'direct' && myRole(c).perms.invite);
+      const body = groups.length
+        ? '<div class="tg-icard" style="margin:0">' + groups.map((c) => {
+            const inside = (c.memberIds || []).includes(userId);
+            const n = (c.memberIds || []).length;
+            return '<button type="button" class="tg-row tg-person" data-gid="' + e(c.id) + '"' + (inside ? ' disabled style="opacity:.5"' : '') + '>' +
+              groupAvatar(c, 42) +
+              '<span class="tg-person__body"><b>' + e(c.title) + '</b><span class="tg-person__sub">' +
+                (inside ? 'уже в группе' : n + ' ' + ui.plural(n, 'участник', 'участника', 'участников')) + '</span></span>' +
+            '</button>';
+          }).join('') + '</div>'
+        : '<p class="small muted" style="margin:0 0 12px">У тебя пока нет групп, куда можно добавлять людей. Создай группу — и сразу добавь туда ' + e((u.name || '').split(' ')[0]) + '.</p>' +
+          '<button class="btn btn--brand btn--block" id="atg-new">Создать группу</button>';
+      ui.sheet({
+        title: 'Добавить в группу',
+        subtitle: u.name || '',
+        body,
+        onMount(el) {
+          const nb = el.querySelector('#atg-new');
+          if (nb) nb.addEventListener('click', () => { ui.closeSheet(); SH.app.go('#/newgroup'); });
+          el.querySelectorAll('[data-gid]').forEach((b) => b.addEventListener('click', async () => {
+            if (b.disabled) return;
+            const c = store.chat(b.dataset.gid);
+            b.disabled = true;
+            try {
+              if (SH.api && SH.api.enabled()) await SH.api.request('POST', '/api/chats/' + encodeURIComponent(c.id) + '/members', { userIds: [userId] });
+              if (!c.memberIds.includes(userId)) c.memberIds.push(userId);
+              ui.closeSheet(); ui.toast((u.name || '').split(' ')[0] + ' в группе «' + c.title + '»'); SH.app.render();
+            } catch (err) { b.disabled = false; ui.toast('Не получилось: ' + err.message); }
+          }));
+        }
+      });
+    },
     send(id) {
       if (rec) { SH.views.chats.stopVoice(); return; } // идёт запись — «Отправить» отправляет голосовое
       const input = document.getElementById('msg-input');

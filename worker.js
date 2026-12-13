@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 16:44 · f10f0ac0
+   Сборка: 2026-12-13 16:55 · 17d59c30
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 16:44 · f10f0ac0';
+const BUILD = '2026-12-13 16:55 · 17d59c30';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -554,6 +554,7 @@ const COLUMNS = [
   ['teams', 'roles', "text default '[]'"],
   ['teams', 'city', 'text'],
   ['teams', 'event_id', 'text'],
+  ['teams', 'listing', 'integer default 0'],
   /* непрочитанные — у каждого участника свои (раньше один счётчик на чат, всегда 0) */
   ['chat_members', 'last_read_at', 'text'],
   ['chat_members', 'muted', 'integer default 0'],
@@ -3151,7 +3152,7 @@ async function bootstrap(env, origin, me) {
       return {
         id: t.id, title: t.title, description: t.description, type: t.type,
         spotsOpen: t.spots_open, leadId: t.lead_id, tags: P(t.tags, []),
-        roles: P(t.roles, []), city: t.city || '', eventId: t.event_id || '',
+        roles: P(t.roles, []), city: t.city || '', eventId: t.event_id || '', listing: !!t.listing,
         status: t.status, createdAt: t.created_at, members: tMembers, visibility: t.visibility || 'public',
         inviteCode: canInvite ? (t.invite_code || '') : ''
       };
@@ -4082,12 +4083,15 @@ async function api(request, env, url, origin, ctx) {
       if (!valid) return json({ ok: false, error: 'Добавьте хотя бы одного участника' }, 400, origin);
     }
     await db.prepare(
-      "insert into teams (id,title,description,type,spots_open,lead_id,tags,status,invite_code,created_at,visibility,roles,city,event_id) values (?,?,?,?,?,?,?,'open',?,?,?,?,?,?)"
+      "insert into teams (id,title,description,type,spots_open,lead_id,tags,status,invite_code,created_at,visibility,roles,city,event_id,listing) values (?,?,?,?,?,?,?,'open',?,?,?,?,?,?,?)"
     ).bind(id, title, str(body.description, 2000), str(body.type, 60) || (isPrivate ? 'Проект' : ''),
       isPrivate ? 0 : (Number(body.spotsOpen) || 1), me.id, K(body.tags || []), inviteCode, at,
       isPrivate ? 'private' : 'public',
       K((Array.isArray(body.roles) ? body.roles : []).map((r) => str(r, 40)).filter(Boolean).slice(0, 8)),
-      str(body.city, 60), str(body.eventId, 60)).run();
+      str(body.city, 60), str(body.eventId, 60), isPrivate ? 0 : 1).run();
+    /* v1.77: заявка «ищу команду» — просто пост. Группа не создаётся: кандидаты пишут
+       автору в личку, а он добавляет их в свою группу из личного чата. */
+    if (!isPrivate) return json({ ok: true, id, inviteCode: '', chatId: '', members: [], listing: true }, 201, origin);
     await db.prepare('insert or ignore into team_members (team_id,user_id,created_at) values (?,?,?)')
       .bind(id, me.id, at).run();
     await db.prepare("insert or ignore into chats (id,title,kind,unread,last_at) values (?,?,'team',0,?)")
@@ -4110,6 +4114,17 @@ async function api(request, env, url, origin, ctx) {
       for (const uidM of added) await pushToUser(env, uidM, { title: 'Новая команда', body: me.name + ' добавил(а) тебя в «' + title + '»', url: '#/chat/chat_' + id }).catch(() => {});
     }
     return json({ ok: true, id, inviteCode, chatId: 'chat_' + id, members: [me.id].concat(added) }, 201, origin);
+  }
+
+  /* автор закрывает набор по заявке */
+  m = path.match(/^\/teams\/([^/]+)\/close$/);
+  if (m && method === 'POST') {
+    if (!me) return notAuth();
+    const team = await db.prepare('select lead_id from teams where id=?').bind(m[1]).first();
+    if (!team) return json({ ok: false, error: 'Заявка не найдена' }, 404, origin);
+    if (team.lead_id !== me.id) return json({ ok: false, error: 'Закрыть может только автор' }, 403, origin);
+    await db.prepare("update teams set status='closed' where id=?").bind(m[1]).run();
+    return json({ ok: true }, 200, origin);
   }
 
   /* проверка ссылки-приглашения в команду */
