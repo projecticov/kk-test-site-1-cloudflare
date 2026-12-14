@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-14 23:10 · 886b67f4
+   Сборка: 2026-12-14 23:40 · 7cf6f745
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-14 23:10 · 886b67f4';
+const BUILD = '2026-12-14 23:40 · 7cf6f745';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -809,7 +809,7 @@ async function planReminders(env, nowMs) {
     const kindWord = r.kind === 'milestone' ? 'Дедлайн' : (r.kind === 'track' ? 'Марафон начинается' : 'Скоро');
     const payload = {
       title: kindWord + ': ' + String(r.title || '').slice(0, 80),
-      body: (r.importance === 'high' ? 'Важно · ' : '') + when,
+      body: (r.importance === 'high' ? 'Knock knock, это важно · ' : '') + when,
       url: r.chat_id ? './#/roadmap/team/' + encodeURIComponent(r.chat_id) : './#/roadmap'
     };
     let users = [r.user_id];
@@ -2033,7 +2033,7 @@ async function pushDigest(env, opts) {
     if (!soon.length) continue;
     const first = soon[0];
     const payload = JSON.stringify({
-      title: soon.length === 1 ? 'Скоро: ' + first.title : soon.length + ' ' + (soon.length < 5 ? 'события' : 'событий') + ' в ближайшие 2 дня',
+      title: 'Knock knock · ' + (soon.length === 1 ? 'скоро: ' + first.title : soon.length + ' ' + (soon.length < 5 ? 'события' : 'событий') + ' в ближайшие 2 дня'),
       body: soon.length === 1
         ? 'Срок — ' + String(first.date).slice(0, 10).split('-').reverse().join('.') + (first.importance === 'high' ? ' · важное' : '')
         : 'Ближайшее: ' + first.title + ' · ' + first.date,
@@ -5697,7 +5697,7 @@ async function api(request, env, url, origin, ctx) {
   /* v1.78: «Проверить» — настоящий пробный пуш, а не сводка (её могло не быть) */
   if (path === '/push/test' && method === 'POST') {
     const subs = await db.prepare('select * from push_subs where user_id=?').bind(me.id).all();
-    const payload = JSON.stringify({ title: 'Уведомления работают', body: 'Так будут приходить напоминания и сообщения', url: './#/profile', tag: 'kk-test' });
+    const payload = JSON.stringify({ title: 'Knock knock — уведомления работают', body: 'Так будут стучаться напоминания и сообщения', url: './#/profile', tag: 'kk-test' });
     let sent = 0; const errors = [];
     for (const s of (subs.results || [])) {
       const r = await sendPush(env, s, payload);
