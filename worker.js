@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-13 18:02 · 5f0c2f16
+   Сборка: 2026-12-14 23:10 · 886b67f4
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-13 18:02 · 5f0c2f16';
+const BUILD = '2026-12-14 23:10 · 886b67f4';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -3492,7 +3492,7 @@ async function api(request, env, url, origin, ctx) {
     let deliveredByEmail = false;
     const htmlMail =
       '<div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:440px;margin:0 auto;padding:28px;background:#faf8f5;border-radius:18px">' +
-        '<div style="font-size:13px;font-weight:700;letter-spacing:.04em;color:#6E59F7;margin-bottom:8px">STUDENT HUB</div>' +
+        '<div style="font-size:13px;font-weight:700;letter-spacing:.04em;color:#6E59F7;margin-bottom:8px">kk.</div>' +
         '<h2 style="margin:0 0 10px;font-size:20px;color:#14151a">Код подтверждения смены пароля</h2>' +
         '<p style="margin:0 0 18px;font-size:14px;color:#525866;line-height:1.5">Введите этот 6-значный код в приложении, чтобы установить новый пароль. Код действует 10 минут.</p>' +
         '<div style="font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;padding:16px;background:#fff;border-radius:14px;color:#14151a;border:1px solid #e6e8ee">' + code + '</div>' +

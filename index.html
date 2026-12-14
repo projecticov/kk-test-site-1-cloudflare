@@ -631,6 +631,8 @@ html[data-theme='dark'] .pill[aria-pressed='true'] { background: #fff; color: #1
   padding: 2px 20px 4px;
   margin: 0 -20px;
   scroll-snap-type: x mandatory;
+  /* v1.82: без этого при открытии лента сама уезжает на 20px и первая карточка липнет к краю */
+  scroll-padding-inline: 20px;
   scrollbar-width: none;
 }
 /* внутри экрана без отступов (карточка события) лента не вылезает за край */
