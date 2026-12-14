@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-14 23:40 · 7cf6f745
+   Сборка: 2026-12-15 01:24 · 099ff957
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-14 23:40 · 7cf6f745';
+const BUILD = '2026-12-15 01:24 · 099ff957';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -3672,6 +3672,52 @@ async function api(request, env, url, origin, ctx) {
     const rows = await db.prepare("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc limit 300").all();
     return new Response(JSON.stringify({ ok: true, events: await feTrend(env, (rows.results || []).map(feToEvent)) }),
       { status: 200, headers: Object.assign({}, CORS(origin), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=120' }) });
+  }
+
+  /* v1.84: гость видит сообщество (только чтение): опубликованные треды с ответами и открытые
+     объявления о поиске команды. Приватные группы, участники и контакты не отдаются.
+     У авторов — только имя и аватар, профили гостю не открываются. */
+  if (path === '/public/community' && method === 'GET') {
+    const [pRows, tRows] = await Promise.all([
+      db.prepare("select * from posts where status='published' order by created_at desc limit 100").all(),
+      db.prepare("select * from teams where coalesce(visibility,'public')<>'private' and coalesce(status,'open')='open' order by created_at desc limit 60").all()
+    ]);
+    const posts = pRows.results || [];
+    const ids = posts.map((p) => p.id);
+    const byPost = {}; const likesBy = {};
+    if (ids.length) {
+      const qs = ids.map(() => '?').join(',');
+      const [cRows, lRows] = await Promise.all([
+        db.prepare('select * from post_comments where post_id in (' + qs + ') order by created_at').bind(...ids).all(),
+        db.prepare('select post_id, count(*) as n from post_likes where post_id in (' + qs + ') group by post_id').bind(...ids).all()
+      ]);
+      (cRows.results || []).forEach((c) => (byPost[c.post_id] = byPost[c.post_id] || []).push({
+        id: c.id, postId: c.post_id, authorId: c.author_id, text: c.text, createdAt: c.created_at, editedAt: c.edited_at || null }));
+      (lRows.results || []).forEach((l) => { likesBy[l.post_id] = l.n; });
+    }
+    const teams = tRows.results || [];
+    const authorIds = new Set();
+    posts.forEach((p) => authorIds.add(p.author_id));
+    Object.values(byPost).forEach((list) => list.forEach((c) => authorIds.add(c.authorId)));
+    teams.forEach((t) => { if (t.lead_id) authorIds.add(t.lead_id); });
+    let authors = [];
+    const aIds = [...authorIds].filter(Boolean).slice(0, 400);
+    if (aIds.length) {
+      const r = await db.prepare('select id, name, color, avatar from users where id in (' + aIds.map(() => '?').join(',') + ')').bind(...aIds).all();
+      authors = (r.results || []).map((u) => ({ id: u.id, name: u.name, color: u.color, avatar: u.avatar || null, role: 'student', hidden: true, skills: [], interests: [] }));
+    }
+    const body = {
+      ok: true,
+      users: authors,
+      posts: posts.map((p) => Object.assign(toPost(p), { comments: byPost[p.id] || [], likedBy: likesBy[p.id] || 0 })),
+      teams: teams.map((t) => ({
+        id: t.id, title: t.title, description: t.description, type: t.type, spotsOpen: t.spots_open, leadId: t.lead_id,
+        tags: P(t.tags, []), roles: P(t.roles, []), city: t.city || '', eventId: t.event_id || '', listing: !!t.listing,
+        status: t.status, createdAt: t.created_at, members: [], visibility: t.visibility || 'public', inviteCode: ''
+      }))
+    };
+    return new Response(JSON.stringify(body),
+      { status: 200, headers: Object.assign({}, CORS(origin), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' }) });
   }
 
   /* ── дальше только со входом: ни одна ручка не отвечает без токена ── */

@@ -9561,6 +9561,94 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   html.kb-focus.pwa-standalone .app > .tabbar { display: none !important; }
 }
 
+/* v1.84 (прототип): роадмап — год под заголовком, слои команд */
+.rm-year { position: relative; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 13.5px; font-weight: 650; color: var(--muted, #8A8F9C); cursor: pointer; }
+.rm-year select { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; font-size: 16px; }
+.rm-year__chev { font-size: 11px; }
+.rm-layers { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin: 12px -20px 4px; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
+.rm-layers::-webkit-scrollbar { display: none; }
+.rm-layers__k { flex: 0 0 auto; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #8A8F9C); margin-right: 2px; }
+.rm-layer { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(20,22,31,.12); background: #fff; color: #8A8F9C; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; max-width: 200px; white-space: nowrap; flex: 0 0 auto; }
+.rm-layer b { overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+.rm-layer i { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; opacity: .35; }
+.rm-layer.is-on { color: #14161F; border-color: #14161F; }
+.rm-layer.is-on i { opacity: 1; }
+.rm-target { margin: 0 0 14px; }
+.rm-target__k { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #8A8F9C); margin-bottom: 6px; }
+.rm-target__row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* v1.84: гость в сообществе — вместо поля ответа кнопка регистрации */
+.th-guest-reply { display: block; width: 100%; border: 1.5px dashed rgba(20,22,31,.18); background: transparent; color: #14161F; font: inherit; font-size: 13.5px; font-weight: 650; border-radius: 14px; padding: 11px 14px; cursor: pointer; text-align: center; }
+.th-guest-reply--inline { margin: 8px 0 2px; }
+.th-guest-reply--bar { flex: 1; }
+
+/* v1.84: подсказки на экранах */
+.kk-hint { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; padding: 12px 12px 12px 14px; border-radius: 18px; background: #FFF6D6; color: #14161F; font-size: 13px; line-height: 1.45; }
+.kk-hint__i { flex: 0 0 auto; margin-top: 1px; color: #B58900; }
+.kk-hint a { color: inherit; font-weight: 750; text-decoration: underline; }
+.kk-hint button { flex: 0 0 auto; border: 0; background: rgba(20,22,31,.06); color: #14161F; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+
+/* v1.84: установка — крупная карточка в Explore */
+.inst-banner { position: relative; display: flex; gap: 14px; align-items: center; margin: 0 0 18px; padding: 16px 16px 16px 16px; border-radius: 24px; background: linear-gradient(135deg, #14161F 0%, #2B2F45 100%); color: #fff; box-shadow: 0 10px 30px rgba(20,22,31,.18); }
+.inst-banner__pic { flex: 0 0 auto; padding: 6px; border-radius: 20px; background: rgba(255,255,255,.12); }
+.inst-banner__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-right: 18px; }
+.inst-banner__body b { font-size: 15.5px; letter-spacing: -.2px; }
+.inst-banner__body span { font-size: 12.5px; opacity: .8; line-height: 1.4; }
+.inst-banner__go { align-self: flex-start; margin-top: 8px; border: 0; border-radius: 999px; background: #fff; color: #14161F; font: inherit; font-size: 13px; font-weight: 750; padding: 9px 14px; cursor: pointer; }
+.inst-banner__x { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; cursor: pointer; }
+
+/* v1.84: установка — экран по шагам */
+.inst-hero { text-align: center; margin: 4px 0 18px; }
+.inst-hero h1 { font-size: 25px; letter-spacing: -.8px; margin: 12px 0 8px; }
+.inst-hero p { margin: 0 auto; max-width: 330px; font-size: 14px; line-height: 1.55; color: var(--muted, #6B7080); }
+.inst-effort { display: inline-block; margin-top: 12px; padding: 6px 12px; border-radius: 999px; background: #E9F7E4; color: #2F7A3A; font-size: 12.5px; font-weight: 750; }
+.inst-card { background: #fff; border-radius: 26px; padding: 18px; box-shadow: 0 6px 24px rgba(20,22,31,.06); }
+.inst-dots { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+.inst-dots i { width: 22px; height: 5px; border-radius: 3px; background: rgba(20,22,31,.1); }
+.inst-dots i.on { background: #14161F; }
+.inst-dots i.past { background: rgba(20,22,31,.35); }
+.inst-dots span { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--muted, #8A8F9C); }
+.inst-step__t { font-size: 18px; font-weight: 800; letter-spacing: -.3px; margin: 16px 0 4px; }
+.inst-step__s { font-size: 13.5px; line-height: 1.5; color: var(--muted, #6B7080); }
+.inst-nav { display: flex; gap: 8px; margin-top: 16px; }
+.inst-nav .grow { flex: 1; }
+.inst-plus { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.inst-plus__i { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; }
+.inst-plus__i span { width: 30px; height: 30px; border-radius: 10px; background: #F1EFFA; color: #6E59F7; display: grid; place-items: center; }
+
+/* мини-телефон с нужной кнопкой */
+.iv-phone { position: relative; height: 170px; border-radius: 22px; background: #F3F3F6; overflow: hidden; display: flex; flex-direction: column; }
+.iv-phone--bottom { justify-content: flex-end; }
+.iv-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid rgba(20,22,31,.06); }
+.iv-url { flex: 1; min-width: 0; font-size: 12px; color: #6B7080; background: #F3F3F6; border-radius: 10px; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-page { flex: 1; display: grid; place-items: center; }
+.iv-bar { display: flex; justify-content: space-around; align-items: center; padding: 10px 6px 14px; background: #fff; border-top: 1px solid rgba(20,22,31,.06); font-size: 18px; color: #8A8F9C; }
+.iv-hit { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; color: #0A84FF; background: #E3F0FF; box-shadow: 0 0 0 3px #0A84FF; animation: ivPulse 1.6s ease-in-out infinite; }
+.iv-menu { margin: auto 12px 12px; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 6px 20px rgba(20,22,31,.1); }
+.iv-row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; font-size: 14px; color: #8A8F9C; border-bottom: 1px solid rgba(20,22,31,.05); }
+.iv-row:last-child { border-bottom: 0; }
+.iv-row--hit { color: #14161F; font-weight: 700; background: #E3F0FF; box-shadow: inset 0 0 0 2px #0A84FF; }
+.iv-phone--home { background: linear-gradient(160deg, #DCD3F7, #CFE3FB); justify-content: center; }
+.iv-apps { display: grid; grid-template-columns: repeat(4, 46px); gap: 14px 18px; justify-content: center; align-items: start; }
+.iv-apps i { width: 46px; height: 46px; border-radius: 13px; background: rgba(255,255,255,.55); }
+.iv-app { display: flex; flex-direction: column; align-items: center; gap: 4px; animation: ivPop .6s ease-out both; }
+.iv-app b { font-size: 10.5px; font-weight: 700; }
+@keyframes ivPulse { 0%, 100% { box-shadow: 0 0 0 3px #0A84FF; } 50% { box-shadow: 0 0 0 7px rgba(10,132,255,.25); } }
+@keyframes ivPop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .iv-hit, .iv-app { animation: none; } }
+
+/* v1.84: знакомство */
+.onb { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: flex-end; justify-content: center; background: rgba(20,22,31,.45); padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 12px); }
+.onb__card { position: relative; width: min(440px, calc(100% - 24px)); background: #fff; border-radius: 30px; padding: 26px 22px 20px; text-align: center; box-shadow: 0 20px 60px rgba(20,22,31,.25); animation: ivPop .35s ease-out both; }
+.onb__skip { position: absolute; top: 14px; right: 14px; border: 0; background: none; color: #8A8F9C; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; padding: 6px; }
+.onb__pic { width: 96px; height: 96px; border-radius: 30px; margin: 8px auto 16px; display: grid; place-items: center; color: #14161F; }
+.onb__t { font-size: 22px; letter-spacing: -.6px; margin: 0 0 8px; }
+.onb__s { margin: 0 auto 16px; max-width: 340px; font-size: 14.5px; line-height: 1.55; color: #555A6A; }
+.onb__dots { display: flex; justify-content: center; gap: 6px; margin-bottom: 16px; }
+.onb__dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(20,22,31,.15); }
+.onb__dots i.on { width: 22px; border-radius: 4px; background: #14161F; }
+@media (min-width: 900px) { .onb { align-items: center; } }
+
 </style>
 </head>
 <body>
@@ -10257,6 +10345,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     orgTagGroupSet(id, tags) { return this.request('PATCH', '/api/org/tag-groups/' + encodeURIComponent(id), { tags: tags }); },
     feedEvents() { return this.request('GET', '/api/feed-events'); },
     publicFeed() { return this.request('GET', '/api/public/feed'); },
+    publicCommunity() { return this.request('GET', '/api/public/community'); },
 
     /* ── v1.29: ИИ в чатах ── */
     chatAi(chatId, payload) {
@@ -10653,6 +10742,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       state.session.guest = true;
       emit('auth');
       await store.loadGuestFeed();
+      store.loadGuestCommunity();
     },
     async loadGuestFeed() {
       if (!SH.api || !SH.api.enabled()) return false;
@@ -10661,6 +10751,20 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         if (r && Array.isArray(r.events)) { state.events = r.events; emit('guest-feed'); return true; }
       } catch (e) { /* офлайн — покажем, что было */ }
       return false;
+    },
+    /* v1.84: гость читает сообщество */
+    async loadGuestCommunity() {
+      if (!SH.api || !SH.api.enabled() || !SH.api.publicCommunity) return false;
+      try {
+        const r = await SH.api.publicCommunity();
+        if (!r || !Array.isArray(r.posts)) return false;
+        const have = new Set((state.users || []).map((u) => u.id));
+        (r.users || []).forEach((u) => { if (!have.has(u.id)) state.users.push(u); });
+        state.posts = r.posts;
+        state.teams = r.teams || [];
+        emit('guest-community');
+        return true;
+      } catch (e) { return false; }
     },
     setGuestCity(c) { state.session.guestCity = c; emit('guest-city'); },
     get isAdmin() {
@@ -11424,6 +11528,11 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     setTheme(theme) {
       state.settings.theme = theme;
       applyTheme(theme);
+      emit('settings');
+    },
+    /* v1.84: «Не сейчас» прячет приглашение установить на неделю, а не навсегда */
+    snoozeInstall(days) {
+      state.settings.installDismissedUntil = Date.now() + (days || 7) * 864e5;
       emit('settings');
     },
     dismissInstall() {
@@ -12880,6 +12989,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   }
 
   function installBanner() {
+    /* v1.84: крупная карточка с причиной и числом касаний — в views-install */
+    if (SH.views.install && SH.views.install.banner) return SH.views.install.banner();
     if (SH.install.isStandalone() || store.state.settings.installDismissed) return '';
     return (
       '<div class="install-banner" style="margin-bottom:18px">' +
@@ -13741,14 +13852,14 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             '</button>'
           : '') +
         shown.map((c) => ladderRow(p.id, c)).join('') +
-        '<div class="th-ladder__reply">' +
+        (store.isGuest ? guestReply('th-guest-reply--inline') : '<div class="th-ladder__reply">' +
           '<span class="th-ladder__ava">' + ui.avatar(me, 26) + '</span>' +
           '<div id="cm-inline-' + e(p.id) + '" class="th-ladder__inp tg-ce" contenteditable="true" role="textbox" enterkeyhint="send" ' +
             'data-placeholder="Ответить ' + e((store.userById(p.authorId).name || '').split(' ')[0]) + '…" ' +
             'onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();SH.views.community.sendInlineComment(\'' + e(p.id) + '\')}"></div>' +
           '<button type="button" class="th-ladder__send" onpointerdown="event.preventDefault()" ' +
             'onclick="SH.views.community.sendInlineComment(\'' + e(p.id) + '\')" aria-label="Отправить">' + icon('send', 15) + '</button>' +
-        '</div>' +
+        '</div>') +
       '</div>'
     );
   }
@@ -13849,7 +13960,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             '</div>'
           : '') +
 
-        '<div class="th-reply-bar">' +
+        (store.isGuest ? '<div class="th-reply-bar">' + guestReply('th-guest-reply--bar') + '</div>' : '<div class="th-reply-bar">' +
           ui.avatar(me, 32) +
           '<div id="cm-detail-' + e(p.id) + '" class="th-reply-inp tg-ce" contenteditable="true" role="textbox" aria-multiline="false" enterkeyhint="send" spellcheck="true" data-placeholder="' +
             (ctx ? 'Измените комментарий…' : 'Написать комментарий…') + '">' +
@@ -13860,7 +13971,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             'onclick="SH.views.community.sendDetailComment(\'' + e(p.id) + '\')" aria-label="' + (ctx ? 'Сохранить' : 'Отправить') + '">' +
             icon(ctx ? 'check' : 'send', 17) +
           '</button>' +
-        '</div>' +
+        '</div>') +
       '</div>'
     );
   }
@@ -13951,7 +14062,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
                     ? ui.empty('search', 'Под фильтры ничего нет', 'Попробуй убрать часть фильтров.', '<button class="btn btn--soft" onclick="SH.views.community.teamReset()">Сбросить</button>')
                     : ui.empty('users', 'Пока нет открытых команд', 'Создай первую — ребята напишут тебе в личку.'))) +
               '</div>'
-            : composerTrigger() +
+            : (store.isGuest
+                ? '<div class="kk-hint"><span class="kk-hint__i">' + icon('info', 16) + '</span><span class="grow">Читать можно без регистрации. Чтобы задать вопрос, ответить или найти команду — <a href="#/auth/register">зарегистрируйся</a>, это минута.</span></div>'
+                : (SH.hint ? SH.hint('community', 'Здесь задают вопросы и ищут команду на хакатон. Нашёл подходящую команду — напиши автору в личку, он добавит тебя в группу.') : '') + composerTrigger()) +
               '<div class="th-feed mt-8">' +
                 (posts.length ? posts.map(threadRow).join('') :
                   ui.empty('message', 'Пока тихо', 'Опубликуйте первый тред — поделитесь вопросом или идеей.')) +
@@ -14375,6 +14488,19 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     }
   };
 
+  /* v1.84: гость читает сообщество, а любое действие — приглашение зарегистрироваться */
+  const GUEST_ASK = {"openNewPost": "Писать в сообщество", "publishFromSheet": "Писать в сообщество", "like": "Ставить лайки", "sendInlineComment": "Отвечать", "sendDetailComment": "Отвечать", "openCommentMenu": "", "editComment": "", "saveComment": "", "newTeam": "Искать команду", "createTeam": "Искать команду", "closeTeam": "", "openTeamChat": "Писать автору", "copyInvite": "", "shareInvite": "", "sendInviteToChat": "", "acceptInvite": "Вступать в команду"};
+  Object.keys(GUEST_ASK).forEach((k) => {
+    const fn = actions[k];
+    if (typeof fn !== 'function') return;
+    actions[k] = function () {
+      if (store.isGuest) { SH.app.guestPrompt(GUEST_ASK[k] || 'Это'); return; }
+      return fn.apply(this, arguments);
+    };
+  });
+  const guestReply = (cls) => '<button type="button" class="th-guest-reply ' + (cls || '') + '" onclick="SH.app.guestPrompt(\'Отвечать\')">' +
+    'Зарегистрируйся, чтобы ответить</button>';
+
   async function mountInvite(root, teamId, code) {
     if (!(SH.api && SH.api.enabled())) return;
     try {
@@ -14572,7 +14698,46 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     ? p.importance : (p && p.kind === 'milestone' ? 'high' : 'middle');
 
   let activeChatId = '';
-  const currentPlan = () => store.plan(activeChatId || '');
+  /* v1.84 (прототип): один роадмап. На вкладке «Роадмап» — мои события и события моих команд
+     (и ментора, если он есть) на одном круге. Команда = слой своего цвета; чипы под кругом —
+     легенда и фильтр. Общий роадмап команды из чата остаётся как был. */
+  const LAYER_HEX = ['#8B8DF0', '#3CC9B5', '#FF9F43', '#5AA9F2', '#FF7AA8'];
+  let hiddenLayers = (() => { try { return JSON.parse(localStorage.getItem('kk_rm_hidden') || '[]'); } catch (_) { return []; } })();
+  let addTarget = '';
+  function teamLayers() {
+    const withPlan = {};
+    (store.allRelevantPlan ? store.allRelevantPlan() : []).forEach((p) => { if (p.chatId) withPlan[p.chatId] = 1; });
+    return (store.chats ? store.chats() : []).filter((c) => withPlan[c.id])
+      .map((c, i) => ({ id: c.id, name: c.title || 'Команда', color: LAYER_HEX[i % LAYER_HEX.length] }));
+  }
+  const layerOf = (p) => (p.chatId ? p.chatId : (isMentorItem(p) ? 'mentor' : ''));
+  function currentPlan() {
+    if (activeChatId) return store.plan(activeChatId);
+    const teams = teamLayers();
+    const byId = {}; teams.forEach((x) => { byId[x.id] = x; });
+    return (store.allRelevantPlan ? store.allRelevantPlan() : store.plan(''))
+      .filter((p) => hiddenLayers.indexOf(layerOf(p)) === -1)
+      .map((p) => (p.chatId && byId[p.chatId]
+        ? Object.assign({}, p, { color: byId[p.chatId].color, layerName: byId[p.chatId].name })
+        : p));
+  }
+  /* чипы-слои: только если кроме «Моё» что-то есть */
+  function layerChips() {
+    if (activeChatId) return '';
+    const teams = teamLayers();
+    const hasMentor = store.plan('').some((p) => isMentorItem(p));
+    if (!teams.length && !hasMentor) return '';
+    const chip = (id, name, color) => {
+      const on = hiddenLayers.indexOf(id) === -1;
+      return '<button class="rm-layer' + (on ? ' is-on' : '') + '" onclick="SH.views.roadmap.toggleLayer(\'' + e(id) + '\')">' +
+        '<i style="background:' + color + '"></i><b>' + e(name) + '</b></button>';
+    };
+    return '<div class="rm-layers"><span class="rm-layers__k">Показать</span>' +
+      chip('', 'Моё', '#14161F') +
+      (hasMentor ? chip('mentor', 'Ментор', '#FF8F80') : '') +
+      teams.map((x) => chip(x.id, x.name, x.color)).join('') +
+    '</div>';
+  }
   const baseRoute = () => activeChatId ? '#/roadmap/team/' + encodeURIComponent(activeChatId) : '#/roadmap';
   function teamBanner() {
     if (!activeChatId) {
@@ -14679,6 +14844,14 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     '</div>';
   }
 
+  /* шапка «Роадмап» с годом под заголовком и плюсом справа */
+  function headYear(yearHtml) {
+    return '<div class="screen-head">' +
+      '<div class="grow"><h1 class="screen-title">Роадмап</h1>' + yearHtml + '</div>' +
+      iconButton('plus', 'Добавить в роадмап', 'SH.views.roadmap.addItem()') +
+    '</div>';
+  }
+
   function modeSwitch(active, g) {
     const gg = [9, 10, 11, 12].indexOf(g) >= 0 ? '/' + g : '';
     const br = baseRoute();
@@ -14779,6 +14952,17 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       return '<option value="' + gg + '"' + (gg === current ? ' selected' : '') + '>' +
         prefix + label + '</option>';
     }).join('');
+    if (!activeChatId) {
+      /* v1.84: год — маленькой надписью «2026–27 ▾», его меняют редко */
+      const ys = (g) => yearLabel(schoolYearStart(today()) + (g - myGrade()));
+      return '<label class="rm-year">' +
+        '<select aria-label="Учебный год" onchange="SH.views.roadmap.pickGrade(this.value, \'' + route + '\')">' +
+          [9, 10, 11, 12].map((gg) => '<option value="' + gg + '"' + (gg === current ? ' selected' : '') + '>' +
+            ys(gg) + ' · ' + gg + ' класс</option>').join('') +
+        '</select>' +
+        '<span class="rm-year__v">' + ys(current) + ' · ' + current + ' кл.</span><span class="rm-year__chev">▾</span>' +
+      '</label>';
+    }
     return '<div class="rm-pick">' +
       '<select aria-label="Класс и учебный год" onchange="SH.views.roadmap.pickGrade(this.value, \'' + route + '\')">' +
         opts + '</select>' +
@@ -14901,7 +15085,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         '<i class="rcy-row__bar" style="background:' + (colors[p.id] || trackColor(p.color)) + '"></i>' +
         '<span class="rcy-row__title">' + e(p.title) + '</span>' +
         '<span class="rcy-row__meta">' +
-          e(rangeLabel(new Date(p.startAt), new Date(p.endAt)) + ' · ' + meta) + '</span>' +
+          e(rangeLabel(new Date(p.startAt), new Date(p.endAt)) + ' · ' + meta + (p.layerName ? ' · ' + p.layerName : '')) + '</span>' +
       '</button>';
     }).concat(stones.map((ms) =>
       '<button class="rcy-row' + (ms.done ? ' is-done' : '') + '" ' +
@@ -14909,7 +15093,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         '<i class="ycr-row__dot" style="background:' + stoneBg(ms.color) + '"></i>' +
         '<span class="rcy-row__title">' + e(ms.title) + '</span>' +
         '<span class="rcy-row__meta">' + e(dayLabel(new Date(ms.startAt)) + ' · ' +
-          (ms.done ? 'закрыто' : countdown(ms.startAt))) + '</span>' +
+          (ms.done ? 'закрыто' : countdown(ms.startAt)) + (ms.layerName ? ' · ' + ms.layerName : '')) + '</span>' +
       '</button>')).join('');
     return { svg, rows };
   }
@@ -14926,11 +15110,16 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
     return '<div class="screen">' +
       teamBanner() +
-      head(activeChatId ? 'Роадмап команды' : 'Роадмап', activeChatId ? 'Общий круг года' : 'Круг учебного года',
-        iconButton('plus', 'Добавить в роадмап', 'SH.views.roadmap.addItem()')) +
-      gradePicker(g, 'class', 'c') +
+      (activeChatId
+        ? head('Роадмап команды', 'Общий круг года', iconButton('plus', 'Добавить в роадмап', 'SH.views.roadmap.addItem()')) +
+          gradePicker(g, 'class', 'c')
+        : headYear(gradePicker(g, 'class', 'c'))) +
       modeSwitch('circle', g) +
+      (!activeChatId && SH.hint ? SH.hint('roadmap',
+        'Это твой учебный год. Нажми на месяц — откроется календарь месяца, на «+» — добавишь событие. ' +
+        'События твоих команд появляются здесь своим цветом.') : '') +
       '<div class="rcy-wrap">' + svg + '</div>' +
+      layerChips() +
       body +
       '<div class="ycal-legend">' +
         '<span><i class="ycal-key ycal-key--arc"></i>марафон</span>' +
@@ -14974,12 +15163,14 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
     return '<div class="screen">' +
       teamBanner() +
-      head(activeChatId ? 'Роадмап команды' : 'Роадмап', 'Календарь года',
-        iconButton('plus', 'Добавить в роадмап', 'SH.views.roadmap.addItem()')) +
-      gradePicker(st.g, 'year', 'cal') +
+      (activeChatId
+        ? head('Роадмап команды', 'Календарь года', iconButton('plus', 'Добавить в роадмап', 'SH.views.roadmap.addItem()')) +
+          gradePicker(st.g, 'year', 'cal')
+        : headYear(gradePicker(st.g, 'year', 'cal'))) +
       modeSwitch('calendar', st.g) +
       '<div class="ycal-wd">' + WD.map((w) => '<span>' + w[0] + '</span>').join('') + '</div>' +
       '<div class="rcal ycal ycal--grid">' + cards + '</div>' +
+      layerChips() +
       '<div class="ycal-legend">' +
         '<span><i class="ycal-key ycal-key--band"></i>марафон</span>' +
         '<span><i class="ycal-key ycal-key--multi"></i>⭐ важное</span>' +
@@ -15257,11 +15448,25 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
   /* ─────────────────────────── шиты ─────────────────────────── */
 
+  /* «Куда»: Моё или одна из команд — только если команды есть */
+  function targetRow() {
+    addTarget = '';
+    if (activeChatId) return '';
+    const chats = (store.chats ? store.chats() : []).filter((c) => c.kind !== 'dm' && c.kind !== 'direct');
+    if (!chats.length) return '';
+    const layers = teamLayers(); const col = {}; layers.forEach((x) => { col[x.id] = x.color; });
+    return '<div class="rm-target"><div class="rm-target__k">Куда</div><div class="rm-target__row">' +
+      '<button class="rm-layer is-on" data-t="" onclick="SH.views.roadmap.pickTarget(this)"><i style="background:#14161F"></i>Моё</button>' +
+      chats.map((c, i) => '<button class="rm-layer" data-t="' + e(c.id) + '" onclick="SH.views.roadmap.pickTarget(this)">' +
+        '<i style="background:' + (col[c.id] || LAYER_HEX[(layers.length + i) % LAYER_HEX.length]) + '"></i>' + e(c.title || 'Команда') + '</button>').join('') +
+    '</div></div>';
+  }
+
   function addItemSheet(presetKey) {
     const date = presetKey && /^\d{4}-\d{2}-\d{2}$/.test(presetKey) ? presetKey : keyOf(today());
     ui.sheet({
       title: activeChatId ? 'Добавить в роадмап команды' : 'Добавить в роадмап',
-      body:
+      body: targetRow() +
         '<div class="rm-pick">' +
           option('task', 'calendar', 'Событие', 'Один день: хакатон, экзамен, подача заявки, созвон', date) +
           option('track', 'refresh', 'Марафон', 'Период: курс, подготовка, стажировка', date) +
@@ -15604,6 +15809,16 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
     /* создание и правка */
     addItem(presetKey) { addItemSheet(presetKey); },
+    toggleLayer(id) {
+      const i = hiddenLayers.indexOf(id);
+      if (i >= 0) hiddenLayers.splice(i, 1); else hiddenLayers.push(id);
+      try { localStorage.setItem('kk_rm_hidden', JSON.stringify(hiddenLayers)); } catch (_) {}
+      refresh();
+    },
+    pickTarget(btn) {
+      addTarget = btn.getAttribute('data-t') || '';
+      btn.parentNode.querySelectorAll('.rm-layer').forEach((b) => b.classList.toggle('is-on', b === btn));
+    },
     formItem,
     editItem(id) { const it = store.planItem(id); if (isMentorItem(it)) return mentorItemSheet(it); if (it) formItem(it.kind, null, id); },
 
@@ -15652,7 +15867,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         color,
         importance,
         notify,
-        chatId: activeChatId || ''
+        chatId: id ? ((store.planItem(id) || {}).chatId || '') : (activeChatId || addTarget || '')
       };
       if (kind === 'track') {
         /* расписание занятий: дни недели 1..7 и время; ничего не выбрано — расписания нет */
@@ -15671,7 +15886,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       else store.addPlanItem(patch);
 
       ui.closeSheet();
-      ui.toast(id ? 'Сохранено' : (activeChatId ? 'Добавлено в роадмап команды' : 'Добавлено в роадмап'));
+      ui.toast(id ? 'Сохранено' : ((activeChatId || patch.chatId) ? 'Добавлено в роадмап команды' : 'Добавлено в роадмап'));
       refresh();
       /* напоминание включено, а пуши на этом устройстве ещё нет — предлагаем включить один раз */
       if (notify && SH.push && SH.push.supported && SH.push.supported()) {
@@ -18727,6 +18942,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     },
 
     async openWith(userId) {
+      if (store.isGuest) { SH.app.guestPrompt('Писать автору'); return; }
       if (!store.isAuthed) { SH.app.go('#/auth'); return; }
       const me = store.currentUser;
       if (userId === me.id) { ui.toast('Это ваш профиль'); return; }
@@ -27610,7 +27826,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   SH.views.orgposts = Object.assign({ publicPage, postsPage, loadPublic, loadCabinet }, actions);
 })(window.SH = window.SH || {});
 
-/* Установка PWA — та самая «инструкция в 3 шага» */
+/* Установка PWA и знакомство с продуктом.
+   v1.84: шаги установки показываются по одному, с картинкой нужной кнопки; если браузер
+   умеет ставить сам — одна кнопка. Знакомство — три экрана после входа, один раз. */
 (function (SH) {
   'use strict';
   const { ui, store, icon } = SH;
@@ -27622,105 +27840,240 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     if (/Android/.test(ua)) return 'android';
     return 'desktop';
   }
+  /* на iPhone ставить можно только из Safari: внутри Telegram/Instagram и в Chrome — сначала открыть в Safari */
+  function iosNeedsSafari() {
+    const ua = navigator.userAgent;
+    return /CriOS|FxiOS|EdgiOS|YaBrowser|OPiOS|FBAN|FBAV|Instagram|Telegram|Line\/|TikTok|musical_ly/i.test(ua);
+  }
 
-  function stepsHtml() {
+  /* ── мини-картинки нужной кнопки ── */
+  const SHARE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M12 3v12"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+  const ADD_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">' +
+    '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>';
+  const DOTS_V = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  const DOTS_H = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
+  const vis = {
+    safari: '<div class="iv-phone"><div class="iv-top"><span class="iv-url">kk. · projecticov.github.io</span><span class="iv-hit">' + DOTS_H + '</span></div>' +
+      '<div class="iv-menu"><div class="iv-row iv-row--hit">' + icon('arrowRight', 18) + 'Открыть в Safari</div><div class="iv-row">Копировать ссылку</div></div></div>',
+    share: '<div class="iv-phone iv-phone--bottom"><div class="iv-page">' + SH.logoMark(44) + '</div>' +
+      '<div class="iv-bar"><span>‹</span><span>›</span><span class="iv-hit">' + SHARE_SVG + '</span><span>▢</span><span>⧉</span></div></div>',
+    home: '<div class="iv-phone"><div class="iv-menu">' +
+      '<div class="iv-row">Копировать</div><div class="iv-row">Добавить в «Избранное»</div>' +
+      '<div class="iv-row iv-row--hit">' + ADD_SVG + 'На экран «Домой»</div></div></div>',
+    androidMenu: '<div class="iv-phone"><div class="iv-top"><span class="iv-url">projecticov.github.io</span><span class="iv-hit">' + DOTS_V + '</span></div>' +
+      '<div class="iv-page">' + SH.logoMark(44) + '</div></div>',
+    androidInstall: '<div class="iv-phone"><div class="iv-menu">' +
+      '<div class="iv-row">Новая вкладка</div><div class="iv-row">История</div>' +
+      '<div class="iv-row iv-row--hit">' + ADD_SVG + 'Установить приложение</div></div></div>',
+    desktop: '<div class="iv-phone iv-phone--wide"><div class="iv-top"><span class="iv-url">projecticov.github.io/kk</span>' +
+      '<span class="iv-hit">' + icon('install', 18) + '</span></div><div class="iv-page">' + SH.logoMark(44) + '</div></div>',
+    done: '<div class="iv-phone iv-phone--home">' +
+      '<div class="iv-apps"><i></i><i></i><i></i><span class="iv-app">' + SH.logoMark(46) + '<b>kk.</b></span><i></i><i></i><i></i><i></i></div></div>'
+  };
+
+  function steps() {
     const p = platform();
     if (p === 'ios') {
-      return [
-        ['Открой сайт в <b>Safari</b>', 'Chrome на iPhone установку не поддерживает — нужен именно Safari.'],
-        ['Нажми кнопку <b>«Поделиться»</b>', 'Квадрат со стрелкой вверх внизу экрана.'],
-        ['Выбери <b>«На экран Домой»</b>', 'Иконка появится рядом с остальными приложениями.']
-      ];
+      const list = [];
+      if (iosNeedsSafari()) list.push({ t: 'Открой kk. в Safari', s: 'Нажми ⋯ или «Поделиться» и выбери «Открыть в Safari». Поставить на экран можно только из Safari.', v: vis.safari });
+      list.push({ t: 'Нажми «Поделиться»', s: 'Квадрат со стрелкой — внизу экрана Safari.', v: vis.share });
+      list.push({ t: 'Выбери «На экран «Домой»»', s: 'Прокрути список чуть вниз, если не видно сразу. Потом «Добавить».', v: vis.home });
+      return list;
     }
     if (p === 'android') {
       return [
-        ['Открой сайт в <b>Chrome</b>', 'Подойдёт любой современный браузер на Android.'],
-        ['Нажми <b>«Установить приложение»</b>', 'Кнопка в шапке сайта или пункт в меню «⋮».'],
-        ['Готово — иконка на главном экране', 'Открывается без адресной строки, как обычное приложение.']
+        { t: 'Открой меню ⋮', s: 'Три точки справа вверху в Chrome.', v: vis.androidMenu },
+        { t: 'Нажми «Установить приложение»', s: 'Или «Добавить на главный экран» — зависит от телефона.', v: vis.androidInstall }
       ];
     }
-    return [
-      ['Открой сайт в <b>Chrome или Edge</b>', 'Подойдёт любой браузер на Chromium.'],
-      ['Нажми <b>иконку установки</b> в адресной строке', 'Или меню «⋮» → «Установить kk.».'],
-      ['Готово — приложение в системе', 'Запускается в отдельном окне, без вкладок.']
-    ];
+    return [{ t: 'Нажми значок установки', s: 'Справа в адресной строке Chrome или Edge. Или меню ⋮ → «Установить kk.».', v: vis.desktop }];
   }
+  const whyText = () => (platform() === 'ios'
+    ? 'На iPhone напоминания о дедлайнах приходят, только если kk. стоит на главном экране — так устроены уведомления у Apple.'
+    : 'kk. откроется в одно касание, как обычное приложение, и будет присылать напоминания о дедлайнах.');
+  const effortText = () => {
+    const n = steps().length;
+    return n + ' ' + ui.plural(n, 'касание', 'касания', 'касаний') + ' · 10 секунд';
+  };
+
+  let stepIdx = 0;
 
   function html() {
     const installed = SH.install.isStandalone();
     const canPrompt = !!SH.install.promptEvent;
+    const list = steps();
+    if (stepIdx > list.length) stepIdx = 0;
+    const finished = stepIdx >= list.length;
+    const st = list[Math.min(stepIdx, list.length - 1)];
 
-    return (
-      '<div class="screen" style="padding-top:calc(var(--safe-t) + 26px)">' +
-        '<div class="screen-head" style="margin-bottom:22px">' +
-          '<button class="icon-btn icon-btn--plain" onclick="SH.app.back()" aria-label="Назад">' + icon('arrowLeft', 21) + '</button>' +
-        '</div>' +
+    const head =
+      '<div class="screen-head" style="margin-bottom:8px">' +
+        '<button class="icon-btn icon-btn--plain" onclick="SH.app.back()" aria-label="Назад">' + icon('arrowLeft', 21) + '</button>' +
+      '</div>';
 
-        '<div style="text-align:center;margin-bottom:24px">' +
-          '<div style="display:inline-block;padding:10px;border-radius:26px;background:var(--surface);box-shadow:var(--shadow-md)">' +
-            SH.logoMark(76) +
-          '</div>' +
-          '<h1 style="font-size:25px;letter-spacing:-0.8px;margin:16px 0 8px">' +
-            (installed ? 'Уже установлено' : 'Добавь на главный экран') + '</h1>' +
-          '<p class="muted" style="margin:0 auto;max-width:310px;font-size:14px;line-height:1.55">' +
-            (installed
-              ? 'kk. открывается как обычное приложение — без браузера и вкладок.'
-              : 'Одно нажатие — и kk. будет рядом с остальными приложениями. Без магазина и скачивания.') +
-          '</p>' +
-        '</div>' +
+    if (installed) {
+      return '<div class="screen" style="padding-top:calc(var(--safe-t) + 26px)">' + head +
+        '<div class="inst-hero">' + SH.logoMark(72) + '<h1>Уже на главном экране</h1>' +
+          '<p>kk. открывается как обычное приложение, напоминания работают.</p></div>' +
+      '</div>';
+    }
 
-        (installed
-          ? '<div class="card" style="text-align:center;padding:22px">' +
-              '<div style="color:var(--success);display:flex;justify-content:center;margin-bottom:10px">' + icon('checkCircle', 34) + '</div>' +
-              '<b>Приложение установлено</b>' +
-              '<p class="small muted" style="margin:6px 0 0">Уведомления и офлайн-режим работают.</p>' +
-            '</div>'
-          : canPrompt
-            ? '<button class="btn btn--brand btn--block" style="height:56px;font-size:16px" onclick="SH.install.prompt()">' +
-                icon('install', 20) + 'Установить приложение</button>' +
-              '<p class="center small muted mt-12">Одна кнопка — без инструкций</p>'
-            : '') +
+    return '<div class="screen inst" style="padding-top:calc(var(--safe-t) + 26px)">' + head +
+      '<div class="inst-hero">' +
+        '<h1>Поставь kk. на главный экран</h1>' +
+        '<p>' + e(whyText()) + '</p>' +
+        '<span class="inst-effort">' + e(canPrompt ? '1 касание · 5 секунд' : effortText()) + '</span>' +
+      '</div>' +
 
-        (!installed ? '<div class="card mt-20">' +
-          '<div class="row" style="margin-bottom:14px">' +
-            '<b style="font-size:14px">Как это сделать</b>' +
-            '<span class="spacer"></span>' +
-            '<span class="tag">' + (platform() === 'ios' ? 'iPhone / iPad' : platform() === 'android' ? 'Android' : 'Компьютер') + '</span>' +
-          '</div>' +
-          '<div class="steps">' +
-            stepsHtml().map((s, i) =>
-              '<div class="step"><span class="step__num">' + (i + 1) + '</span>' +
-              '<div class="step__body"><b>' + s[0] + '</b><div class="muted" style="margin-top:2px">' + s[1] + '</div></div></div>'
-            ).join('') +
-          '</div>' +
-        '</div>' : '') +
+      (canPrompt
+        ? '<div class="inst-card">' + vis.done +
+            '<button class="btn btn--brand btn--block" style="height:56px;font-size:16px;margin-top:16px" onclick="SH.install.prompt()">' +
+              icon('install', 20) + 'Установить kk.</button>' +
+            '<p class="center small muted mt-12">Без магазина и скачивания — пара мегабайт</p>' +
+          '</div>'
+        : '<div class="inst-card">' +
+            (finished
+              ? vis.done +
+                '<div class="inst-step__t">Готово!</div>' +
+                '<div class="inst-step__s">Значок kk. появится рядом с другими приложениями. Открывай kk. теперь с него.</div>' +
+                '<button class="btn btn--soft btn--block mt-12" onclick="SH.views.install.step(0)">Показать ещё раз</button>'
+              : '<div class="inst-dots">' + list.map((_, i) => '<i class="' + (i === stepIdx ? 'on' : (i < stepIdx ? 'past' : '')) + '"></i>').join('') +
+                  '<span>Шаг ' + (stepIdx + 1) + ' из ' + list.length + '</span></div>' +
+                st.v +
+                '<div class="inst-step__t">' + e(st.t) + '</div>' +
+                '<div class="inst-step__s">' + e(st.s) + '</div>' +
+                '<div class="inst-nav">' +
+                  (stepIdx > 0 ? '<button class="btn btn--soft" onclick="SH.views.install.step(' + (stepIdx - 1) + ')">Назад</button>' : '') +
+                  '<button class="btn btn--brand grow" onclick="SH.views.install.step(' + (stepIdx + 1) + ')">' +
+                    (stepIdx + 1 < list.length ? 'Дальше' : 'Сделал(а)') + '</button>' +
+                '</div>') +
+          '</div>') +
 
-        '<div class="section-head"><span class="h2">Что даёт установка</span></div>' +
-        '<div class="list">' +
-          benefit('bolt', 'Открывается мгновенно', 'Иконка на главном экране, без ввода адреса') +
-          benefit('wifiOff', 'Работает без интернета', 'Кэш хранит приложение и данные') +
-          benefit('bell', 'Уведомления о дедлайнах', 'Не пропустишь последний день') +
-          benefit('install', 'Не занимает память', 'Пара мегабайт вместо сотни') +
-        '</div>' +
-
-        (!installed ? '<button class="btn btn--ghost btn--block mt-20" onclick="SH.views.install.dismiss()">Не сейчас</button>' : '') +
-        '<div style="height:10px"></div>' +
-      '</div>'
-    );
+      '<div class="inst-plus">' +
+        plus('bell', 'Напоминания о дедлайнах') +
+        plus('bolt', 'Открывается в одно касание') +
+        plus('wifiOff', 'Работает и без интернета') +
+      '</div>' +
+      '<button class="btn btn--ghost btn--block mt-20" onclick="SH.views.install.dismiss()">Не сейчас</button>' +
+      '<div style="height:10px"></div>' +
+    '</div>';
   }
 
-  function benefit(ico, title, sub) {
-    return '<div class="item">' +
-      '<span class="empty__icon" style="width:38px;height:38px;border-radius:12px;background:var(--primary-soft);color:var(--primary);margin:0">' +
-        icon(ico, 18) + '</span>' +
-      '<div class="grow"><div style="font-weight:650;font-size:13.5px">' + e(title) + '</div>' +
-      '<div class="small muted">' + e(sub) + '</div></div></div>';
+  function plus(ico, text) {
+    return '<div class="inst-plus__i"><span>' + icon(ico, 16) + '</span>' + e(text) + '</div>';
   }
+
+  /* ── крупная карточка-приглашение в Explore ── */
+  function banner() {
+    if (SH.install.isStandalone()) return '';
+    const until = Number(store.state.settings.installDismissedUntil || 0);
+    if (until > Date.now()) return '';
+    return '<div class="inst-banner">' +
+      '<button class="inst-banner__x" aria-label="Скрыть на неделю" onclick="SH.views.install.snooze()">' + icon('close', 16) + '</button>' +
+      '<div class="inst-banner__pic">' + SH.logoMark(52) + '</div>' +
+      '<div class="inst-banner__body">' +
+        '<b>Knock knock! Поставь kk. на телефон</b>' +
+        '<span>' + e(platform() === 'ios'
+          ? 'Без этого iPhone не пришлёт напоминание о дедлайне.'
+          : 'Открывается в одно касание и напоминает о дедлайнах.') + '</span>' +
+        '<button class="inst-banner__go" onclick="SH.views.install.open()">Как поставить · ' +
+          e(SH.install.promptEvent ? '1 касание' : effortText()) + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ───────────────────────── знакомство ───────────────────────── */
+
+  const ONB_KEY = 'kk_onboard_v1';
+  const SLIDES = [
+    { ico: 'search', bg: '#FFE58F', t: 'Knock knock — это kk.',
+      s: 'В Explore к тебе стучатся возможности: олимпиады, хакатоны, курсы. Понравилось — «Добавить в роадмап».' },
+    { ico: 'map', bg: '#D9CCF5', t: 'Весь год на одном круге',
+      s: 'Роадмап — это твой учебный год. ⭐ Важное и марафоны видно на круге, остальное — в календаре. События твоих команд тоже здесь, своим цветом.' },
+    { ico: 'users', bg: '#CFEFD9', t: 'Команда и вопросы',
+      s: 'В Сообществе ищут команду на хакатон и спрашивают совета. У каждой команды в чате — свой общий роадмап.' }
+  ];
+  let onbIdx = 0;
+
+  function onboardHtml() {
+    const s = SLIDES[onbIdx];
+    const last = onbIdx === SLIDES.length - 1;
+    const canInstall = !SH.install.isStandalone();
+    return '<div class="onb__card">' +
+      '<button class="onb__skip" onclick="SH.onboard.close()">Пропустить</button>' +
+      '<div class="onb__pic" style="background:' + s.bg + '">' + icon(s.ico, 44) + '</div>' +
+      '<h2 class="onb__t">' + e(s.t) + '</h2>' +
+      '<p class="onb__s">' + e(s.s) + '</p>' +
+      '<div class="onb__dots">' + SLIDES.map((_, i) => '<i class="' + (i === onbIdx ? 'on' : '') + '"></i>').join('') + '</div>' +
+      (last
+        ? (canInstall
+            ? '<button class="btn btn--brand btn--block" onclick="SH.onboard.close();SH.views.install.open()">Поставить kk. на телефон</button>' +
+              '<button class="btn btn--soft btn--block mt-12" onclick="SH.onboard.close()">Позже, начнём</button>'
+            : '<button class="btn btn--brand btn--block" onclick="SH.onboard.close()">Начнём</button>')
+        : '<button class="btn btn--brand btn--block" onclick="SH.onboard.next()">Дальше</button>') +
+    '</div>';
+  }
+
+  SH.onboard = {
+    /* показываем один раз — школьнику после входа */
+    maybeShow() {
+      const u = store.currentUser;
+      if (!u || store.isGuest || u.role === 'org' || u.role === 'admin' || u.role === 'root' || u.orgRole === 'mentor') return;
+      try { if (localStorage.getItem(ONB_KEY)) return; } catch (_) { return; }
+      if (document.querySelector('.onb')) return;
+      onbIdx = 0;
+      const el = document.createElement('div');
+      el.className = 'onb';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-label', 'Знакомство с kk.');
+      el.innerHTML = onboardHtml();
+      document.body.appendChild(el);
+    },
+    next() {
+      onbIdx = Math.min(SLIDES.length - 1, onbIdx + 1);
+      const el = document.querySelector('.onb');
+      if (el) el.innerHTML = onboardHtml();
+    },
+    close() {
+      try { localStorage.setItem(ONB_KEY, '1'); } catch (_) { /* ignore */ }
+      const el = document.querySelector('.onb');
+      if (el) el.remove();
+    },
+    reset() { try { localStorage.removeItem(ONB_KEY); } catch (_) { /* ignore */ } }
+  };
+
+  /* одноразовые подсказки на экранах: показать, пока не закрыли крестиком */
+  SH.hint = function (key, text) {
+    try { if (localStorage.getItem('kk_hint_' + key)) return ''; } catch (_) { return ''; }
+    return '<div class="kk-hint" data-hint="' + e(key) + '">' +
+      '<span class="kk-hint__i">' + icon('info', 16) + '</span><span class="grow">' + text + '</span>' +
+      '<button aria-label="Понятно" onclick="SH.hintClose(\'' + e(key) + '\')">' + icon('close', 15) + '</button>' +
+    '</div>';
+  };
+  SH.hintClose = function (key) {
+    try { localStorage.setItem('kk_hint_' + key, '1'); } catch (_) { /* ignore */ }
+    document.querySelectorAll('[data-hint="' + key + '"]').forEach((n) => n.remove());
+  };
 
   SH.views = SH.views || {};
   SH.views.install = {
     html,
-    dismiss() { store.dismissInstall(); ui.toast('Можно вернуться позже'); SH.app.back(); }
+    banner,
+    open() { stepIdx = 0; SH.app.go('#/install'); },
+    step(i) { stepIdx = Math.max(0, i); SH.app.render(); },
+    snooze() {
+      store.snoozeInstall(7);
+      const b = document.querySelector('.inst-banner');
+      if (b) b.remove();
+      ui.toast('Напомним через неделю');
+    },
+    dismiss() {
+      store.snoozeInstall(7);
+      ui.toast('Напомним через неделю');
+      SH.app.back();
+    }
   };
 })(window.SH = window.SH || {});
 
@@ -28127,6 +28480,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       community: ['users', 'Сообщество — после регистрации', 'Команды для хакатонов, вопросы и обсуждения с другими школьниками.'],
       roadmap: ['map', 'Твой роадмап — после регистрации', 'Собери год: олимпиады, курсы, дедлайны — всё на одном круге.'],
       chats: ['message', 'Чаты — после регистрации', 'Переписка с командой и ментором.'],
+      user: ['user', 'Профили — после регистрации', 'Зарегистрируйся, чтобы видеть профили ребят и писать им в личку.'],
       profile: ['user', 'Профиль — после регистрации', 'Сохраняй мероприятия и получай подборку по своим интересам.']
     }[tab] || ['user', 'Нужна регистрация', ''];
     return '<div class="screen" style="padding-top:60px">' +
@@ -28157,8 +28511,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     /* v1.69: гость — лента и карточки; остальные вкладки — приглашение зарегистрироваться */
     let guestWall = '';
     if (store.isGuest && PUBLIC.indexOf(route.name) === -1) {
-      if (['explore', 'event', 'all'].indexOf(route.name) === -1) {
-        if (['community', 'roadmap', 'chats', 'profile'].indexOf(route.name) !== -1) guestWall = route.name;
+      /* v1.84: сообщество гостю открыто для чтения; писать — после регистрации */
+      if (['explore', 'event', 'all', 'community', 'post', 'team'].indexOf(route.name) === -1) {
+        if (['roadmap', 'chats', 'profile', 'user'].indexOf(route.name) !== -1) guestWall = route.name;
         else { setHash('#/explore'); route = { name: 'explore', params: [] }; }
       }
     }
@@ -28250,6 +28605,11 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     }
 
     if (ui.afterRender) ui.afterRender(root);
+
+    /* v1.84: знакомство — один раз, школьнику после входа */
+    if (SH.onboard && store.isAuthed && PUBLIC.indexOf(route.name) === -1) {
+      setTimeout(() => { if (SH.onboard) SH.onboard.maybeShow(); }, 400);
+    }
 
     if (routeChanged) {
       if (ui.closePopMenu) ui.closePopMenu();
@@ -28782,7 +29142,10 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         if (restored) render();
         // без сессии данные не запрашиваем: база закрыта токеном; гостю — открытая лента
         if (!store.isAuthed) {
-          if (store.isGuest) store.loadGuestFeed().then((ok) => { if (ok) render(); });
+          if (store.isGuest) {
+            store.loadGuestFeed().then((ok) => { if (ok) render(); });
+            store.loadGuestCommunity().then((ok) => { if (ok) render(); });
+          }
           return null;
         }
         return SH.api.bootstrap();
