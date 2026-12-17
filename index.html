@@ -13034,8 +13034,30 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     const more = home ? fresh.filter((x) => !usedIds.has(x.ev.id)).slice(0, 6) : [];
     const rest = home ? [] : fresh;
     const page = rest.slice(0, shown);
-    /* в «Моём городе» — подпись, где начинаются другие города */
-    const splitAt = filter === 'nearby' ? page.findIndex((x) => !store.eventNear(x.ev, user)) : -1;
+    /* v1.87: «Мой город» — три части с подписями: свой город → онлайн → другие города.
+       Если в городе ничего нет, говорим об этом прямо, а не молча показываем онлайн. */
+    const nearby = filter === 'nearby' && !!myCity;
+    const zone = (ev) => (store.eventInCity(ev, user) ? 'city' : store.isOnlineEvent(ev) ? 'online' : 'other');
+    const zoneN = { city: 0, online: 0, other: 0 };
+    if (nearby) fresh.forEach((x) => { zoneN[zone(x.ev)]++; });
+    const evWord = (n) => n + ' ' + ui.plural(n, 'событие', 'события', 'событий');
+    const zoneHead = (z) => {
+      const head = (title, n, sub) => '<div class="section-head" style="grid-column:1/-1"><span class="h2 grow">' + title + '</span>' +
+        '<span class="small muted">' + n + '</span></div>' +
+        (sub ? '<p class="small muted" style="grid-column:1/-1;margin:-6px 0 4px">' + sub + '</p>' : '');
+      if (z === 'city') return head('В городе ' + e(myCity), zoneN.city, '');
+      if (z === 'online') return head('Онлайн', zoneN.online, 'Участвовать можно из любого города');
+      return head('В других городах', zoneN.other, 'Может пригодиться друзьям оттуда — или если готов поехать');
+    };
+    const nearbySummary = !nearby ? '' :
+      '<div class="card" style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;margin:0 0 12px">' +
+        icon('pin', 18) + '<div class="grow small">' +
+        (zoneN.city
+          ? '<b>В городе ' + e(myCity) + ' — ' + evWord(zoneN.city) + '.</b>' +
+            (zoneN.online ? ' Ниже ещё ' + evWord(zoneN.online) + ' онлайн: в них можно участвовать из дома.' : '')
+          : '<b>В городе ' + e(myCity) + ' пока ничего нет.</b> ' +
+            (zoneN.online ? 'Зато есть ' + evWord(zoneN.online) + ' онлайн: участвовать можно откуда угодно. Как только в городе что-то появится, покажем первым.' : 'Как только появится, покажем первым.')) +
+        '</div></div>';
     const fadeCls = filterAnim ? 'pane-fade' : '';
     filterAnim = false;
 
@@ -13107,15 +13129,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             (more.length ? '<div class="section-head"><span class="h2 grow">Ещё возможности</span></div>' +
               '<div class="card" style="padding:4px 14px">' + more.map(rowCard).join('') + '</div>' : '') +
 
-            (home ? '' : '<div class="section-head"><span class="h2 grow">Нашлось</span>' +
+            (home || nearby ? '' : '<div class="section-head"><span class="h2 grow">Нашлось</span>' +
               '<span class="small muted">' + fresh.length + '</span></div>') +
+            nearbySummary +
             (filter === 'trending' && !fresh.some((x) => trendOf(x.ev) > 0)
               ? '<p class="small muted" style="margin:-6px 0 10px">За эту неделю пока никто ничего не открывал — показываем по тому, насколько подходит тебе</p>' : '') +
             (home ? '' : '<div class="list list--grid">' +
-              page.map((x, i) => (i === splitAt
-                ? '<div class="section-head" style="grid-column:1/-1"><span class="h2 grow">В других городах</span></div>' +
-                  '<p class="small muted" style="grid-column:1/-1;margin:-6px 0 4px">Может пригодиться друзьям оттуда — или если готов поехать</p>'
-                : '') + heroCard(x)).join('') +
+              page.map((x, i) => (nearby && (i === 0 || zone(page[i - 1].ev) !== zone(x.ev)) ? zoneHead(zone(x.ev)) : '') + heroCard(x)).join('') +
             '</div>') +
             (home ? '<button class="btn btn--soft btn--block mt-16" onclick="SH.app.go(\'#/all/all\')">Все возможности · ' + fresh.length + '</button>' : '') +
             (rest.length > shown
