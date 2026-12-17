@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-15 01:24 · 099ff957
+   Сборка: 2026-12-17 13:57 · 1005339d
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-15 01:24 · 099ff957';
+const BUILD = '2026-12-17 13:57 · 1005339d';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -941,7 +941,16 @@ function tgUsername(v) {
   return m[1];
 }
 
+/* v1.85: официальный канал Astana Hub — анонсы программ, школ и хакатонов (события хабов с сайта берёт hubImport) */
+const TG_ADDED_V185 = ['astana_hub'];
 async function tgSeedSources(env) {
+  const added = await env.DB.prepare("select value from meta where key='tg_seeded_v185'").first();
+  if (!added) {
+    for (const u of TG_ADDED_V185) {
+      await env.DB.prepare('insert or ignore into tg_sources (username, enabled, last_post_id, added_at) values (?,1,0,?)').bind(u, nowISO()).run();
+    }
+    await env.DB.prepare("insert or replace into meta (key, value) values ('tg_seeded_v185', ?)").bind(nowISO()).run();
+  }
   const done = await env.DB.prepare("select value from meta where key='tg_seeded'").first();
   if (done) return;
   const now = nowISO();
@@ -1360,7 +1369,7 @@ function tgPrompt(post, channel, today, pages, single) {
     single
       ? 'Ниже карточка возможности и текст её официальной страницы. Перепиши карточку подробно и точно по странице (страница важнее карточки). Верни ровно один элемент в items.'
       : 'Ниже пост из Telegram-канала @' + channel + ' и, если есть, текст страниц по ссылкам из поста. Определи, есть ли в посте КОНКРЕТНЫЕ возможности, куда школьник может подать заявку или записаться: олимпиады, хакатоны, конкурсы, летние/зимние школы, курсы и стипендии на обучение, волонтёрство, стажировки, конференции/форумы/MUN.',
-    single ? '' : 'НЕ возможность (пропусти): реклама других каналов и подборок, «подпишись», розыгрыши, новости и итоги без набора, мотивационные посты, вакансии для взрослых, программы только для студентов вузов или взрослых, курсы-реклама без конкретной программы, прошедший дедлайн.',
+    single ? '' : 'НЕ возможность (пропусти): реклама других каналов и подборок, «подпишись», розыгрыши, новости и итоги без набора, мотивационные посты, вакансии для взрослых, программы только для студентов вузов или взрослых, акселераторы и инкубаторы, питчи перед инвесторами, демо-дни, митапы, нетворкинг и лекции для специалистов и предпринимателей, курсы-реклама без конкретной программы, прошедший дедлайн.',
     single ? '' : 'Если в посте подборка — верни каждую возможность отдельно (не больше 5).',
     'Пиши ВСЁ на русском: переводи с английского, казахского, узбекского; названия программ и организаций оставляй как есть.',
     'Факты (даты, требования, призы, стоимость) бери из страницы организатора, если она есть; ничего не выдумывай — если факта нет, оставь поле пустым.',
@@ -1832,7 +1841,8 @@ async function webCheck(env, opts) {
    Чтобы не тратить ИИ на бизнес-митапы, сначала отбираем по адресу (хакатон, олимпиада,
    школьники, буткемп…), затем ИИ решает, подходит ли событие школьникам. */
 const HUB_SITEMAP = 'https://astanahub.com/sitemap-core_event.xml';
-const HUB_KW = /hack|khakaton|datathon|ideathon|game-?jam|olimp|olymp|shkol|oqush|konkurs|contest|chempionat|turnir|kubok|cup-|kids|deti|detsk|student|junior|teen|camp|lager|kurs|intensiv|bootcamp|challenge|competition|letn|zimn|robot|stem|molodezh|jas-|jasup|ucheni|nis-/i;
+const HUB_RULES_SINCE = '2026-12-17T00:00:00';
+const HUB_KW = /hack|khakaton|datathon|ideathon|game-?jam|olimp|olymp|shkol|oqush|konkurs|contest|chempionat|turnir|kubok|cup-|kids|deti|detsk|student|junior|teen|camp|lager|kurs|intensiv|bootcamp|challenge|competition|letn|zimn|robot|stem|molodezh|jas-|jasup|ucheni|nis-|champion|chempion|coding|robot|debat|jam|sprint|ideathon|cyber|kiber|akadem|academ|shkola|school|maraf|master-klass|praktikum|kruzhok|klub|club/i;
 
 async function hubCandidates(env, n) {
   const res = await fetch(HUB_SITEMAP, { headers: { 'user-agent': TG_UA }, signal: tgTimeout(15000) });
@@ -1854,7 +1864,8 @@ async function hubCandidates(env, n) {
   const out = [];
   for (const c of all) {
     if (out.length >= n) break;
-    const seen = await env.DB.prepare('select 1 from hub_seen where url=?').bind(c.url).first();
+    /* v1.85: отсеянное по старым правилам (до HUB_RULES_SINCE) один раз проверяем заново */
+    const seen = await env.DB.prepare("select 1 from hub_seen where url=? and not (verdict='skip' and created_at < ?)").bind(c.url, HUB_RULES_SINCE).first();
     if (!seen) out.push(c);
   }
   return { list: out, total: all.length };
@@ -1872,7 +1883,10 @@ async function hubHandle(env, c, today, autopublish) {
   const prompt = tgPrompt({ text, date: c.mod }, 'astanahub', today, [], false)
     .replace(/Ниже пост из Telegram-канала @astanahub и, если есть, текст страниц по ссылкам из поста\./,
       'Ниже страница события с сайта Astana Hub (там публикуют события Astana Hub и региональные IT-хабы Казахстана).')
-    + '\nДля этой страницы: подходит, только если участвовать могут школьники (одни или вместе со студентами); события только для взрослых, предпринимателей, компаний или педагогов — пропусти.'
+    /* v1.85: раньше брали, только если школьники названы прямо, и почти все хакатоны хабов отсеивались.
+       Теперь берём всё, где участвуют сами (хакатон, конкурс, олимпиада, турнир, буткемп, интенсив), если школьникам
+       не закрыт вход; лекции и митапы для бизнеса по-прежнему пропускаем. */
+    + '\nДля этой страницы: подходит, если школьникам 14–18 лет участвовать не запрещено (открыто для всех, для молодёжи, для школьников, школьников и студентов, или возраст не указан) и это то, где участник сам что-то делает или учится: хакатон, конкурс, олимпиада, чемпионат, турнир, буткемп, курс, интенсив, школа, академия, марафон, кружок, лагерь, мастер-класс с практикой. Пропусти всё для взрослых: акселераторы и инкубаторы, питчи перед инвесторами, демо-дни, нетворкинг, бизнес-завтраки, митапы, лекции, вебинары и конференции для специалистов, предпринимателей, компаний, госорганов или педагогов, а также события только 18+ или только для студентов вузов и сотрудников. Если школьники прямо не названы, в eligibility_notes напиши ограничения по возрасту так, как они указаны на странице.'
     + '\nЕсли отдельного дедлайна регистрации нет — deadline = дата начала события. location — «Казахстан, <город из поля Регион>», для онлайн — «Онлайн».';
   const r = await tgAi(env, prompt);
   const parsed = tgParseJson(r.text);
@@ -4152,7 +4166,8 @@ async function api(request, env, url, origin, ctx) {
     if (!me) return notAuth();
     const cur = await db.prepare('select * from post_comments where id=?').bind(m[1]).first();
     if (!cur) return json({ error: 'not found' }, 404, origin);
-    if (cur.author_id !== me.id && me.role === 'student') {
+    /* v1.84.1: править чужой комментарий не может никто, даже ментор или модератор */
+    if (cur.author_id !== me.id) {
       return json({ ok: false, error: 'Можно менять только свой комментарий' }, 403, origin);
     }
     await db.prepare('update post_comments set text=?, edited_at=? where id=?')
@@ -4164,7 +4179,8 @@ async function api(request, env, url, origin, ctx) {
     if (!me) return notAuth();
     const cur = await db.prepare('select * from post_comments where id=?').bind(m[1]).first();
     if (!cur) return json({ ok: true }, 200, origin);
-    if (cur.author_id !== me.id && me.role === 'student') {
+    /* v1.84.1: удалить чужой — только модерация платформы (раньше мог любой ментор) */
+    if (cur.author_id !== me.id && !['admin', 'root'].includes(me.role)) {
       return json({ ok: false, error: 'Можно удалять только свой комментарий' }, 403, origin);
     }
     await db.prepare('delete from post_comments where id=?').bind(m[1]).run();
@@ -7781,7 +7797,11 @@ async function api(request, env, url, origin, ctx) {
   }
   if (m && method === 'PATCH') {
     if (!me) return notAuth();
-    if (me.id !== m[1] && me.role === 'student') {
+    /* v1.84.1: раньше чужой профиль запрещали менять только ученикам — ментор или сотрудник
+       любой организации мог переписать профиль кого угодно. Теперь только сам человек или админ
+       платформы. Приложение этот адрес не использует (свой профиль — /auth/profile, админка —
+       /admin/users, карточка ученика в дашборде — /org/student). */
+    if (me.id !== m[1] && !['admin', 'root'].includes(me.role)) {
       return json({ ok: false, error: 'Можно менять только свой профиль' }, 403, origin);
     }
     const cur = await db.prepare('select * from users where id=?').bind(m[1]).first();

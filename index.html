@@ -9649,6 +9649,25 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 .onb__dots i.on { width: 22px; border-radius: 4px; background: #14161F; }
 @media (min-width: 900px) { .onb { align-items: center; } }
 
+/* v1.85: большая карточка мероприятия — картинка сверху 4:3 с ровной обрезкой, текст ниже на белом.
+   Раньше текст лежал поверх афиши: на постерах со своим текстом получалась каша, а светлые обложки
+   съедали белый заголовок. */
+.eh-card--split { flex-direction: column; background: #fff; color: #14151a; border: 1px solid rgba(20, 21, 26, 0.07);
+  box-shadow: 0 6px 18px rgba(12, 16, 28, 0.07); min-height: 0; }
+.eh-card--split .eh-media { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #0d1526; flex: 0 0 auto; }
+.eh-card--split .eh-art, .eh-card--split .eh-photo { position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center top; }
+.eh-card--split .eh-top { position: absolute; z-index: 2; top: 12px; left: 12px; right: 12px; }
+.eh-card--split .eh-pill--glass { background: rgba(255, 255, 255, 0.94); color: #14151a; border: 0;
+  backdrop-filter: none; -webkit-backdrop-filter: none; }
+.eh-card--split .eh-inner { gap: 0; padding: 13px 15px 15px; }
+.eh-card--split .eh-bottom { align-items: flex-end; }
+.eh-card--split .eh-org { color: #6b7080; }
+.eh-card--split .eh-title { color: #14151a; font-size: 17px; }
+.eh-card--split .eh-pitch { color: #4a4f5c; font-weight: 500; }
+.eh-card--split .eh-meta { color: #6b7080; }
+.eh-card--split .eh-cta { background: #14151a; color: #fff; box-shadow: none; }
+
 </style>
 </head>
 <body>
@@ -12341,8 +12360,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   function fitCover(img) {
     if (!img || !img.naturalWidth) return;
     const r = img.naturalWidth / img.naturalHeight;
-    /* постер (узкий) и полоска-баннер (очень широкий) — целиком, на размытом фоне */
-    if (r >= 1.3 && r <= 2.6) return;
+    /* v1.85: обычные и квадратные картинки и афиши обрезаются ровно (по верху — там обычно название).
+       Целиком на размытом фоне — только очень широкая полоска-баннер, её обрезка съедает всё. */
+    if (r <= 2.6) { if (r < 1) img.style.objectPosition = 'center top'; return; }
     const box = img.parentElement;
     if (!box || box.classList.contains('cover--fit')) return;
     box.classList.add('cover--fit');
@@ -12704,6 +12724,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     return { 1: 'Международный', 2: 'Республиканский', 3: 'Региональный' }[n] || String(t);
   }
 
+  const QUICK_CAT = { hackathons: 'hackathon', olympiads: 'olympiad', competitions: 'competition' };
   function filteredEvents() {
     const user = store.currentUser;
     let list = store.events();
@@ -12714,7 +12735,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const rank = (ev) => (store.eventInCity(ev, user) ? 2 : store.isOnlineEvent(ev) ? 1 : 0);
       list.sort((a, b) => (rank(b.ev) - rank(a.ev)) || (b.match - a.match));
     } else if (filter === 'trending') list.sort((a, b) => (trendOf(b.ev) - trendOf(a.ev)) || (b.match - a.match));
-    else if (filter === 'competitions') list = list.filter((x) => ['competition', 'olympiad', 'hackathon'].includes(x.ev.category));
+    /* v1.85: раньше «Конкурсы» показывали ещё хакатоны и олимпиады — теперь у каждого вида своя кнопка */
+    else if (QUICK_CAT[filter]) list = list.filter((x) => x.ev.category === QUICK_CAT[filter]);
     else list.sort((a, b) => b.match - a.match);
 
     if (cats.length) list = list.filter(({ ev }) => cats.includes(ev.category || 'event'));
@@ -12893,13 +12915,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     }[ev.category] || 'sky';
 
     return (
-      '<article class="eh-card card--tap" onclick="SH.app.go(\'#/event/' + e(ev.id) + '\')">' +
+      /* v1.85: картинка отдельно сверху (4:3, ровная обрезка), текст ниже на белом — не поверх афиши */
+      '<article class="eh-card eh-card--split card--tap" onclick="SH.app.go(\'#/event/' + e(ev.id) + '\')">' +
+        '<div class="eh-media">' +
         heroSceneSvg(ev) +
         (ev.image
-          ? '<img class="eh-photo" src="' + e(ev.image) + '" alt="" loading="lazy" onload="SH.ui.fitCover(this)" onerror="this.style.display=&quot;none&quot;">'
+          ? '<img class="eh-photo" src="' + e(ev.image) + '" alt="" loading="lazy" onerror="this.style.display=&quot;none&quot;">'
           : '') +
-        '<div class="eh-scrim"></div>' +
-        '<div class="eh-inner">' +
           '<div class="eh-top">' +
             '<span class="eh-pill eh-pill--' + pillTone + '">' + e(cat.label) + '</span>' +
             '<span class="eh-pill eh-pill--glass">' + (ev.isFree !== false ? 'Бесплатно' : 'Платно') + '</span>' +
@@ -12908,6 +12930,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
               ? '<span class="eh-match">' + icon('sparkles', 11) + ' ' + e(ai.matchReason(ev, store.currentUser)) + '</span>'
               : '') +
           '</div>' +
+        '</div>' +
+        '<div class="eh-inner">' +
           '<div class="eh-bottom">' +
             '<div class="eh-info">' +
               '<div class="eh-org">' + e(ev.organizer || '') + '</div>' +
@@ -13056,7 +13080,9 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         '<div class="pill-row" style="margin-bottom:6px">' +
           pill('forYou', 'sparkles', 'Для тебя') +
           pill('trending', 'fire', 'В тренде') +
-          pill('competitions', 'trophy', 'Конкурсы') +
+          pill('hackathons', 'bolt', 'Хакатоны') +
+          pill('olympiads', 'trophy', 'Олимпиады') +
+          pill('competitions', 'star', 'Конкурсы') +
           '<button class="pill" aria-pressed="' + (filter === 'nearby') + '" onclick="SH.views.explore.nearby()">' +
             icon('pin') + e(myCity || 'Мой город') + '</button>' +
         '</div>' +
