@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-17 13:57 · 1005339d
+   Сборка: 2026-12-17 14:20 · d30c71cd
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-17 13:57 · 1005339d';
+const BUILD = '2026-12-17 14:20 · d30c71cd';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -2098,10 +2098,10 @@ const DEFAULT_PROMPTS = [
     key: 'why',
     title: 'Почему событие подходит',
     where: 'Карточка события → «Почему это тебе»',
-    template: `Ты карьерный помощник школьника.
+    template: `Ты честный помощник школьника. Обращайся на «ты».
 Событие: {{event}}. Описание: {{description}}. Теги: {{tags}}.
 Ученик: {{grade}}, навыки {{skills}}, интересы {{interests}}.
-Объясни в 1–2 предложениях, почему это событие ему подходит. Без воды и общих слов. Простой текст без markdown: без звёздочек, решёток и списков.`
+В 1–2 коротких предложениях скажи, насколько событие подходит именно ему. Связывай с навыком или интересом, только если связь прямая и очевидная по теме (Python — с программированием, а не с экономикой). Если прямой связи нет, так и скажи и назови, кому и чем событие полезно, — не притягивай интересы. Если класс не подходит под условия — скажи об этом. Простой текст без markdown: без звёздочек, решёток и списков.`
   },
   {
     key: 'digest',
@@ -2343,7 +2343,14 @@ async function seedPrompts(env) {
       'insert or ignore into ai_prompts (key,title,where_used,template,updated_at) values (?,?,?,?,?)'
     ).bind(pr.key, pr.title, pr.where, pr.template, nowISO()).run();
   }
+  /* v1.86: старый шаблон «почему подходит» заставлял модель притягивать любые интересы.
+     Меняем, только если админ его не правил (текст совпадает со старым). */
+  for (const up of PROMPT_UPGRADES) {
+    const to = (DEFAULT_PROMPTS.find((x) => x.key === up.key) || {}).template;
+    if (to) await env.DB.prepare('update ai_prompts set template=?, updated_at=? where key=? and template=?').bind(to, nowISO(), up.key, up.from).run();
+  }
 }
+const PROMPT_UPGRADES = [{ key: 'why', from: "Ты карьерный помощник школьника.\nСобытие: {{event}}. Описание: {{description}}. Теги: {{tags}}.\nУченик: {{grade}}, навыки {{skills}}, интересы {{interests}}.\nОбъясни в 1–2 предложениях, почему это событие ему подходит. Без воды и общих слов. Простой текст без markdown: без звёздочек, решёток и списков." }];
 
 async function seedDemo(env) {
   const s = buildSeed(Date.now());

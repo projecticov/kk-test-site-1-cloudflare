@@ -12422,14 +12422,35 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     },
 
     /* ── семантические кластеры направлений для умного сопоставления ── */
+    /* v1.86: ключи сверяются с началом целых слов (короткие, до 3 букв, — только целым словом).
+       Раньше искались кусочки: «ит» находилось и в «Питончик», и в «Университет», и экономика
+       оказывалась «про IT». Убраны слишком общие ключи: «олимпиад», «хакатон», «международ». */
     _topicClusters: [
-      { keys: ['ии', 'ai', 'ml', 'нейросет', 'data', 'данн', 'машинн', 'deep', 'gpt', 'llm'], cats: ['hackathon', 'course', 'internship'] },
-      { keys: ['python', 'программ', 'код', 'разработ', 'веб', 'web', 'js', 'javascript', 'фронтенд', 'бэкенд', 'it', 'ит', 'алгоритм', 'информат', 'хакатон', 'мобильн'], cats: ['hackathon', 'course', 'internship', 'olympiad'] },
-      { keys: ['математ', 'физик', 'хим', 'биолог', 'эколог', 'наук', 'исслед', 'олимпиад', 'инженер', 'робот', 'космос', 'stem'], cats: ['olympiad', 'competition', 'event'] },
-      { keys: ['дизайн', 'design', 'figma', 'ux', 'ui', 'медиа', 'видео', 'арт', 'творч', 'иллюстр'], cats: ['competition', 'course', 'hackathon'] },
-      { keys: ['стартап', 'бизнес', 'предприним', 'продукт', 'маркетинг', 'эконом', 'финанс', 'менеджм', 'кейс'], cats: ['competition', 'fellowship', 'internship'] },
-      { keys: ['англ', 'english', 'ielts', 'toefl', 'sat', 'сша', 'зарубеж', 'международ', 'грант', 'стипенд', 'fellowship', 'вуз', 'поступ'], cats: ['fellowship', 'event', 'course'] }
+      { keys: ['ии', 'ai', 'ml', 'нейросет', 'data', 'датасет', 'машинн', 'deep', 'gpt', 'llm', 'искусствен'], cats: ['hackathon', 'course', 'internship'] },
+      { keys: ['python', 'питон', 'программир', 'программист', 'код', 'кодинг', 'coding', 'разработчик', 'programming', 'веб', 'web', 'js', 'javascript', 'фронтенд', 'бэкенд', 'ит', 'алгоритм', 'информат', 'мобильн', 'java', 'c++', 'computer', 'software'], cats: ['hackathon', 'course', 'internship', 'olympiad'] },
+      { keys: ['математ', 'физик', 'хими', 'биолог', 'эколог', 'наук', 'исследов', 'инженер', 'робот', 'космос', 'stem', 'math', 'physics', 'chemistry', 'biology', 'science'], cats: ['olympiad', 'competition', 'event'] },
+      { keys: ['дизайн', 'design', 'figma', 'ux', 'ui', 'медиа', 'видео', 'арт', 'творч', 'иллюстр', 'рисов', 'фото', 'art'], cats: ['competition', 'course', 'hackathon'] },
+      { keys: ['стартап', 'startup', 'бизнес', 'business', 'предприним', 'маркетинг', 'эконом', 'econom', 'финанс', 'financ', 'менеджм', 'кейс'], cats: ['competition', 'fellowship', 'internship'] },
+      { keys: ['англ', 'english', 'ielts', 'toefl', 'sat', 'сша', 'зарубеж', 'стипенд', 'fellowship', 'поступлен'], cats: ['fellowship', 'event', 'course'] }
     ],
+    _words(text) {
+      return String(text || '').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-яәіңғүұқөһ0-9+#]+/).filter(Boolean);
+    },
+    _keyHit(k, word) { return k.length <= 3 ? word === k : word.startsWith(k); },
+    /* тег профиля прямо есть в событии: каждое слово тега (или его основа) — начало слова события */
+    _directHit(tag, words) {
+      const tw = ai._words(tag).filter((w) => w.length >= 2);
+      if (!tw.length) return false;
+      return tw.every((w) => {
+        const stem = w.length >= 6 ? w.slice(0, w.length - 2) : w;
+        return words.some((x) => (w.length <= 3 ? x === w : x.startsWith(stem)));
+      });
+    },
+    _tagCluster(tag) {
+      const tw = ai._words(tag);
+      return ai._topicClusters.find((cl) => cl.keys.some((k) => tw.some((w) => ai._keyHit(k, w)))) || null;
+    },
+    _inCluster(cl, words) { return cl.keys.some((k) => words.some((x) => ai._keyHit(k, x))); },
 
     _gradeFit(event, user) {
       if (!user || !user.grade || !event || !event.eligibility) return 0;
@@ -12461,34 +12482,18 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         return Math.max(35, Math.min(82, base));
       }
 
-      const hay = (event.tags || [])
-        .concat([event.title, event.description, event.organizer, event.category])
-        .join(' ').toLowerCase();
+      const words = ai._words((event.tags || []).concat([event.title, event.description, event.organizer]).join(' '));
 
       let score = 34;
       let matchedCount = 0;
 
       tags.forEach((rawTag) => {
-        const t = rawTag.toLowerCase();
-        const stem = t.length >= 5 ? t.slice(0, Math.max(4, t.length - 2)) : t;
-        if (hay.includes(t) || (stem.length >= 4 && hay.includes(stem))) {
-          score += 16;
-          matchedCount++;
-          return;
-        }
-        // проверяем тематический кластер (например, «Python» → хакатон / IT / курс)
-        for (const cl of ai._topicClusters) {
-          const userInCluster = cl.keys.some((k) => t.includes(k) || k.includes(t));
-          if (!userInCluster) continue;
-          const evInCluster = cl.keys.some((k) => hay.includes(k));
-          if (evInCluster) {
-            score += 11;
-            matchedCount++;
-          } else if (cl.cats.includes(event.category)) {
-            score += 6;
-          }
-          break;
-        }
+        if (ai._directHit(rawTag, words)) { score += 16; matchedCount++; return; }
+        // тематический кластер (например, «Python» → хакатон / IT / курс)
+        const cl = ai._tagCluster(rawTag);
+        if (!cl) return;
+        if (ai._inCluster(cl, words)) { score += 11; matchedCount++; }
+        else if (cl.cats.includes(event.category)) score += 3;
       });
 
       score += ai._gradeFit(event, user);
@@ -12509,16 +12514,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     matchReason(event, user) {
       const tags = ai.profileTags(user);
       if (!user || !tags.length) return null;
-      const hay = (event.tags || [])
-        .concat([event.title, event.description, event.organizer, event.category])
-        .join(' ').toLowerCase();
+      const words = ai._words((event.tags || []).concat([event.title, event.description, event.organizer]).join(' '));
       const direct = [];
       let near = false;
       tags.forEach((rawTag) => {
-        const t = rawTag.toLowerCase();
-        const stem = t.length >= 5 ? t.slice(0, Math.max(4, t.length - 2)) : t;
-        if (hay.includes(t) || (stem.length >= 4 && hay.includes(stem))) { direct.push(rawTag); return; }
-        if (ai._topicClusters.some((cl) => cl.keys.some((k) => t.includes(k) || k.includes(t)) && cl.keys.some((k) => hay.includes(k)))) near = true;
+        if (ai._directHit(rawTag, words)) { direct.push(rawTag); return; }
+        const cl = ai._tagCluster(rawTag);
+        if (cl && ai._inCluster(cl, words)) near = true;
       });
       if (direct.length) return direct.slice(0, 2).join(', ');
       if (near) return 'По твоим интересам';
@@ -12531,30 +12533,18 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const tags = ai.profileTags(user);
       if (!tags.length) return 'Добавьте навыки и интересы в профиле — и лента «Для тебя» станет персональной.';
 
-      const hay = (event.tags || [])
-        .concat([event.title, event.description, event.organizer])
-        .join(' ').toLowerCase();
-
+      const words = ai._words((event.tags || []).concat([event.title, event.description, event.organizer]).join(' '));
       const directHits = [];
       const clusterHits = [];
       tags.forEach((rawTag) => {
-        const t = rawTag.toLowerCase();
-        const stem = t.length >= 5 ? t.slice(0, Math.max(4, t.length - 2)) : t;
-        if (hay.includes(t) || (stem.length >= 4 && hay.includes(stem))) {
-          directHits.push(rawTag);
-          return;
-        }
-        for (const cl of ai._topicClusters) {
-          if (cl.keys.some((k) => t.includes(k) || k.includes(t)) && cl.keys.some((k) => hay.includes(k))) {
-            clusterHits.push(rawTag);
-            break;
-          }
-        }
+        if (ai._directHit(rawTag, words)) { directHits.push(rawTag); return; }
+        const cl = ai._tagCluster(rawTag);
+        if (cl && ai._inCluster(cl, words)) clusterHits.push(rawTag);
       });
 
       const chunks = [];
       if (directHits.length) chunks.push('совпадает с профилем: ' + directHits.slice(0, 3).join(', '));
-      else if (clusterHits.length) chunks.push('близко к вашим направлениям: ' + clusterHits.slice(0, 2).join(', '));
+      else if (clusterHits.length) chunks.push('близко к твоим интересам: ' + clusterHits.slice(0, 2).join(', '));
 
       const gFit = ai._gradeFit(event, user);
       if (gFit > 0 && user.grade) chunks.push('подходит для ' + String(user.grade).replace(/\s*класс.*/i, '') + ' класса');
@@ -12566,7 +12556,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         const s = chunks.join('; ');
         return s.charAt(0).toUpperCase() + s.slice(1) + '.';
       }
-      return 'Прямых совпадений с профилем нет — это направление расширит портфолио смежным опытом.';
+      return 'С интересами в профиле это не пересекается. Посмотри, если хочешь попробовать новое направление.';
     },
 
     /* ── рекомендация топ-событий ── */
@@ -13414,6 +13404,21 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         return;
       }
       const me = store.currentUser || {};
+      /* v1.86: ответ запоминаем на 14 дней для этого события и этого профиля — второй раз без ожидания */
+      const prof = [me.grade || ''].concat(ai.profileTags ? ai.profileTags(me) : []).join('|');
+      const cacheKey = 'kk_why_' + id + '_' + (ai.hash ? ai.hash(prof) : prof.length);
+      const put = (txt) => {
+        const box = document.querySelector('[data-explain="' + id + '"] [data-explain-text]');
+        const s = document.querySelector('[data-explain="' + id + '"] [data-explain-src]');
+        if (box) box.innerHTML = ui.aiText(txt.trim().slice(0, 400));
+        if (s) s.textContent = 'Ответ ИИ';
+      };
+      try {
+        const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (c && c.t && Date.now() - c.at < 14 * 864e5) { put(c.t); return; }
+      } catch (e) { /* приватный режим */ }
+      const pending = document.querySelector('[data-explain="' + id + '"] [data-explain-src]');
+      if (pending) pending.textContent = 'ИИ уточняет…';
       const text = await ai.complete({
         promptKey: 'why',
         vars: {
@@ -13427,12 +13432,12 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       });
       const src = document.querySelector('[data-explain="' + id + '"] [data-explain-src]');
       if (!text) {
-        if (src) src.textContent = 'ИИ сейчас не ответил — это подсказка по шаблону, а не ответ модели';
+        /* ИИ не ответил — остаётся подсказка по совпадениям в профиле, без лишних слов */
+        if (src) src.textContent = '';
         return;
       }
-      const box = document.querySelector('[data-explain="' + id + '"] [data-explain-text]');
-      if (box) box.innerHTML = ui.aiText(text.trim().slice(0, 400));
-      if (src) src.textContent = 'Ответ ИИ';
+      try { localStorage.setItem(cacheKey, JSON.stringify({ t: text, at: Date.now() })); } catch (e) { /* место кончилось */ }
+      put(text);
     },
     addToRoadmap(id) {
       if (store.isGuest) return SH.app.guestPrompt('Добавлять в роадмап можно');
