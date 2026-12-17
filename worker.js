@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-18 02:46 · 2f2073ab
+   Сборка: 2026-12-18 03:35 · 0a620010
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-18 02:46 · 2f2073ab';
+const BUILD = '2026-12-18 03:35 · 0a620010';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -1736,7 +1736,48 @@ const WEB_DEFAULT_SOURCES = [
   ['https://www.stonybrook.edu/garcia/', 'Garcia Summer Scholar Program, Stony Brook University']
 ];
 
+/* v1.89: курсы (IELTS, SAT, программирование), программы для школьников из Центральной Азии,
+   олимпиады CPFED. Добавляются один раз; если админ удалит источник, он не вернётся. */
+const WEB_ADDED_V189 = [
+  ['https://mastereducation.kz/', 'Курс с постоянным набором, а не ежегодная программа: если на странице не сказано, что набор закрыт, ставь cycle open, deadline Rolling, category Course. Master Education — онлайн-подготовка к SAT и IELTS (Казахстан), платно'],
+  ['https://www.toptier.kz/', 'Курс с постоянным набором, а не ежегодная программа: если на странице не сказано, что набор закрыт, ставь cycle open, deadline Rolling, category Course. Top Tier — онлайн-школа подготовки к IELTS (Алматы), платно'],
+  ['https://www.manhattanreview.com/almaty-sat-prep-courses', 'Курс с постоянным набором, а не ежегодная программа: если на странице не сказано, что набор закрыт, ставь cycle open, deadline Rolling, category Course. Manhattan Review — курсы подготовки к SAT в Алматы, платно'],
+  ['https://knewit.kz/', 'Курс с постоянным набором, а не ежегодная программа: если на странице не сказано, что набор закрыт, ставь cycle open, deadline Rolling, category Course. KnewIT — школа программирования для детей и подростков (Алматы, онлайн)'],
+  ['https://technovationchallenge.org/submission-guidelines/', 'Technovation Girls — конкурс мобильных приложений и ИИ для девушек 8–18 лет, открыт для Казахстана; дедлайн подачи проекта на этой странице'],
+  ['https://techgirlsglobal.org/apply/eligibility-and-application-2/', 'TechGirls — летняя программа Госдепа США в STEM для девушек 15–17 лет; страны Центральной Азии участвуют; набор обычно ноябрь–январь'],
+  ['https://kazakhstan.americancouncils.org/flex-en', 'FLEX — год учёбы в американской школе для школьников Казахстана, бесплатно (American Councils)'],
+  ['https://camp.nu.edu.kz/international', 'NU Summer Camp — летний лагерь Назарбаев Университета для 14–18 лет'],
+  ['https://issai.nu.edu.kz/?p=63402', 'ISSAI Summer Research Program — летняя исследовательская программа по ИИ в Назарбаев Университете для 9–12 классов'],
+  ['https://www.tellurideassociation.org/our-programs/high-school-students/', 'Telluride Association Summer Seminars (TASP) — бесплатные летние семинары для старшеклассников; уточни, принимают ли иностранцев'],
+  ['https://cpfed.kz/projects/tournaments/codegirls', 'CPFED CodeGirls — республиканская олимпиада по спортивному программированию для школьниц (Федерация спортивного программирования Казахстана), бесплатно; страница на казахском'],
+  ['https://cpfed.kz/projects/tournaments/ioai', 'IOAI — Международная олимпиада по искусственному интеллекту для школьников; CPFED проводит национальный отбор в сборную Казахстана; страница на казахском'],
+  ['https://cpfed.kz/projects/training/camps', 'Учебно-тренировочные сборы CPFED по спортивному программированию для школьников; страница на казахском']
+];
+/* v1.90: ещё школы подготовки к SAT, IELTS и ЕНТ */
+const WEB_ADDED_V190 = [
+  ['https://weglobal.kz/', 'Курс с постоянным набором, а не ежегодная программа: если на странице не сказано, что набор закрыт, ставь cycle open, deadline Rolling, category Course. WeGlobal — онлайн-подготовка к SAT и IELTS (Казахстан), платно'],
+  ['https://smartestprep.com/', 'Курс с постоянным набором, а не ежегодная программа: если на странице не сказано, что набор закрыт, ставь cycle open, deadline Rolling, category Course. Smartestprep (STP Pass) — онлайн-подготовка к NUET, SAT и IELTS, есть бесплатный ИИ-тренажёр SAT; Казахстан'],
+  ['https://ielts.smart-school.kz/', 'Курс с постоянным набором, а не ежегодная программа: если на странице не сказано, что набор закрыт, ставь cycle open, deadline Rolling, category Course. Embassy — центр подготовки к IELTS в Алматы (партнёр British Council), платно'],
+  ['https://onstudy.kz/', 'Курс с постоянным набором, а не ежегодная программа: если на странице не сказано, что набор закрыт, ставь cycle open, deadline Rolling, category Course. OnStudy — онлайн-курсы подготовки к ЕНТ для 10–11 классов (Казахстан), платно']
+];
 async function webSeedSources(env) {
+  if (!(await env.DB.prepare("select value from meta where key='web_seeded_v190'").first())) {
+    const now = nowISO();
+    for (const [url, hint] of WEB_ADDED_V190) {
+      await env.DB.prepare('insert or ignore into web_sources (url, hint, enabled, added_at) values (?,?,1,?)').bind(url, hint, now).run();
+    }
+    await env.DB.prepare("insert or replace into meta (key, value) values ('web_seeded_v190', ?)").bind(now).run();
+  }
+  const added = await env.DB.prepare("select value from meta where key='web_seeded_v189'").first();
+  if (!added) {
+    const now = nowISO();
+    for (const [url, hint] of WEB_ADDED_V189) {
+      await env.DB.prepare('insert or ignore into web_sources (url, hint, enabled, added_at) values (?,?,1,?)').bind(url, hint, now).run();
+    }
+    /* на главной Technovation нет дат — карточка зависала в черновиках; теперь читаем страницу с дедлайном */
+    await env.DB.prepare("update web_sources set enabled=0 where url='https://technovationchallenge.org/'").run();
+    await env.DB.prepare("insert or replace into meta (key, value) values ('web_seeded_v189', ?)").bind(now).run();
+  }
   const done = await env.DB.prepare("select value from meta where key='web_seeded_v1'").first();
   if (done) return;
   const now = nowISO();
