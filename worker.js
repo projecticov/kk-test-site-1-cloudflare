@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-18 02:14 · 6664399d
+   Сборка: 2026-12-18 02:46 · 2f2073ab
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-18 02:14 · 6664399d';
+const BUILD = '2026-12-18 02:46 · 2f2073ab';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -1242,9 +1242,32 @@ function feSameTitle(a, b) {
   const ka = feTitleKey(a), kb = feTitleKey(b);
   if (ka.length < 5 || kb.length < 5) return false;
   if (ka === kb) return true;
+  /* v1.89: в названиях разные города — разные мероприятия (NASA Space Apps Кызылорда ≠ Алматы) */
+  const ca = feCities(a), cb = feCities(b);
+  if (ca.length && cb.length && !ca.some((c) => cb.includes(c))) return false;
   const ma = feMainKey(a), mb = feMainKey(b);
-  return (ma.length >= 8 && ma === kb) || (mb.length >= 8 && mb === ka);
+  if ((ma.length >= 8 && ma === kb) || (mb.length >= 8 && mb === ka)) return true;
+  /* v1.89: у обоих свой подзаголовок, а основное название одно («TUMO Astana — центр…» и
+     «TUMO Astana: бесплатное обучение…»). Только если в основном названии есть имя, а не одни
+     общие слова: «Олимпиада: математика» и «Олимпиада: физика» — разные. */
+  return ma.length >= 6 && ma === mb && feCoreKey(a).length >= 4;
 }
+const FE_GENERIC = ['олимпиад', 'хакатон', 'конкурс', 'курс', 'школ', 'летн', 'зимн', 'весенн', 'осенн', 'международн', 'республиканск', 'городск', 'областн', 'онлайн', 'программ', 'лагер', 'марафон', 'интенсив', 'буткемп', 'чемпионат', 'турнир', 'фестивал', 'форум', 'конференц', 'акселератор', 'olympiad', 'hackathon', 'contest', 'competition', 'course', 'school', 'summer', 'winter', 'spring', 'autumn', 'international', 'online', 'program', 'camp', 'bootcamp', 'challenge', 'championship', 'festival', 'forum', 'conference', 'the', 'of', 'for', 'and', 'и', 'по', 'для', 'на', 'в'];
+/* общее слово: длинные основы — по началу слова («летняя», «школы»), короткие — целиком */
+function feGenericWord(w) { return FE_GENERIC.some((g) => (g.length >= 4 ? w.startsWith(g) : w === g)); }
+/* основное название без общих слов: «TUMO Astana» → «tumoastana», «Летняя школа» → «» */
+function feCoreKey(t) {
+  const s = String(t || '');
+  const main = s.split(/\s*[:|(]\s*|\s+[—–-]\s+/)[0];
+  return main.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-яәіңғүұқөһ0-9]+/)
+    .filter((w) => w && !/^(19|20)\d{2}$/.test(w) && !feGenericWord(w)).join('');
+}
+const FE_CITY = [['astana', /астан|astana|нур-султан|nur-?sultan/], ['almaty', /алмат|almaty/], ['shymkent', /шымкент|shymkent/],
+  ['karaganda', /караганд|қарағанд|karaganda|qaraghandy/], ['aktobe', /актоб|ақтөбе|aktobe|aqtobe/], ['kyzylorda', /кызылорд|қызылорд|kyzylorda|qyzylorda/],
+  ['atyrau', /атырау|atyrau/], ['pavlodar', /павлодар|pavlodar/], ['kostanay', /костана|қостанай|kostanay|qostanai/], ['semey', /семей|semey/],
+  ['oskemen', /усть-каменогорск|өскемен|оскемен|oskemen/], ['taraz', /тараз|taraz/], ['oral', /уральск|орал|oral\b|uralsk/], ['aktau', /актау|ақтау|aktau|aqtau/],
+  ['turkistan', /туркестан|түркістан|turkistan/], ['petropavl', /петропавл|petropavl/], ['kokshetau', /кокшета|көкшета|kokshetau/], ['taldykorgan', /талдыкорган|taldykorgan/]];
+function feCities(t) { const s = String(t || '').toLowerCase(); return FE_CITY.filter(([, re]) => re.test(s)).map(([k]) => k); }
 function feTitleKey(t) {
   return String(t || '').toLowerCase().replace(/ё/g, 'е')
     .replace(/(19|20)\d{2}(\s*[-–—\/]\s*((19|20)?\d{2}))?/g, ' ')

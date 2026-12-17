@@ -13265,7 +13265,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           '<div class="section-head"><span class="h2">Похожие</span></div>' +
         '</div>' +
 
-        '<div style="padding:0 20px">' +
+        /* v1.89: у .hscroll на этом экране свой отступ 20px — второй от обёртки сдвигал «Похожие» вправо */
+        '<div>' +
           '<div class="hscroll">' +
             store.events().filter((x) => x.id !== ev.id && x.category === ev.category).slice(0, 4)
               .map((x) => miniCard({ ev: x })).join('') +
