@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-<title>kk. — возможности, команды и план для школьников</title>
+<title>kk. Knock Knock — возможности, команды и план для школьников</title>
 <meta name="description" content="kk. — приложение для школьников: олимпиады, курсы, стажировки, поиск команды и личный роадмап. Устанавливается на главный экран без магазина приложений.">
 
 <!-- PWA -->
@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-title" content="kk.">
 
 <!-- соцсети -->
-<meta property="og:title" content="kk.">
+<meta property="og:title" content="kk. Knock Knock">
 <meta property="og:description" content="Knock knock — к тебе стучится возможность. Олимпиады, команды и личный план — в одном приложении для школы.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="./icons/icon-512.png">
@@ -1212,7 +1212,7 @@ html[data-theme='dark'] .toast { background: #f2f2f5; color: #14151a; }
   }
 
   .app > .tabbar::before {
-    content: 'kk.';
+    content: 'kk. Knock Knock';  /* v1.88: название целиком, а не только «kk.» */
     font-size: 15px;
     font-weight: 800;
     letter-spacing: -0.3px;
@@ -9668,6 +9668,11 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 .eh-card--split .eh-meta { color: #6b7080; }
 .eh-card--split .eh-cta { background: #14151a; color: #fff; box-shadow: none; }
 
+/* v1.88: название «kk. Knock Knock» над заголовком Explore на телефоне (на компьютере оно в боковом меню) */
+.kk-eyebrow { font-size: 12.5px; font-weight: 650; color: var(--muted); letter-spacing: -0.1px; margin: 0 0 2px; }
+.kk-eyebrow b { color: var(--text); font-weight: 800; margin-right: 3px; }
+@media (min-width: 900px) { .kk-eyebrow { display: none; } }
+
 </style>
 </head>
 <body>
@@ -10445,12 +10450,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     },
     orgCancelCallBooking(id, orgId) {
       return this.request('POST', '/api/org/call-slots/' + encodeURIComponent(id) + '/cancel' + (orgId ? '?org=' + encodeURIComponent(orgId) : ''), {});
-    },
-    orgChats(orgId) {
-      return this.request('GET', '/api/org/chats' + (orgId ? '?org=' + encodeURIComponent(orgId) : ''));
-    },
-    orgChat(id, orgId) {
-      return this.request('GET', '/api/org/chats/' + encodeURIComponent(id) + (orgId ? '?org=' + encodeURIComponent(orgId) : ''));
     },
     orgDeleteCallSlot(id, orgId) {
       return this.request('DELETE', '/api/org/call-slots/' + encodeURIComponent(id) + (orgId ? '?org=' + encodeURIComponent(orgId) : ''));
@@ -13065,6 +13064,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       '<div class="screen">' +
         '<div class="screen-head">' +
           '<div class="grow">' +
+            '<div class="kk-eyebrow"><b>kk.</b>Knock Knock</div>' +
             '<h1 class="screen-title">Explore</h1>' +
             '<p class="screen-sub">' + (user && user.role !== 'guest' ? 'Привет, ' + e(user.role === 'root' ? user.name : user.name.split(' ')[0]) + ' 👋' : 'Возможности для школьников') + '</p>' +
           '</div>' +
@@ -20787,8 +20787,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       '<div class="screen auth-screen">' +
         '<div class="auth-hero">' +
           SH.logoMark(66) +
-          '<h1 style="font-size:26px;letter-spacing:-0.8px;margin:16px 0 2px">kk.</h1>' +
-          '<div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">knock knock</div>' +
+          '<h1 style="font-size:26px;letter-spacing:-0.8px;margin:16px 0 0">kk. Knock Knock</h1>' +
+          '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">читается «Нок-Нок»</div>' +
           '<p class="muted" style="margin:0;font-size:14px;max-width:310px;line-height:1.5">' +
             'К тебе стучится возможность. Олимпиады, команды и личный план — в одном приложении для школы.</p>' +
         '</div>' +
@@ -21070,7 +21070,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     return (
       '<aside class="admin-nav">' +
         '<div class="admin__brand">' + SH.logoMark(30) +
-          '<div><b style="font-size:14px">kk.</b>' +
+          '<div><b style="font-size:14px">kk. Knock Knock</b>' +
           '<div class="small muted" style="font-size:11px">' +
             (isRoot() ? 'Владелец' : 'Администратор') + '</div></div>' +
         '</div>' +
@@ -23852,10 +23852,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
   let calMentorFilter = '';   // для админа организации: фильтр по ментору
 
   // Аудит 2.1: переписки «ментор ↔ ученик» для главного админа (только чтение)
-  let orgChats = null;        // { forOrg, list } | null
-  let orgChatsLoading = false;
-  let orgChatOpen = null;     // { id, chat, members, messages } | null
-  let orgChatLoadingId = '';
 
   /* ─────────────────────────── маршрут ─────────────────────────── */
 
@@ -24227,7 +24223,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     const orgName = (data && data.org && data.org.name) ? data.org.name : 'для организаций';
 
     // Ментор — «Мои ученики», «Календарь», «Чаты» (свои переписки, как у ученика);
-    // главный админ — плюс «Чаты»: переписки менторов с учениками, только чтение
+    // главный админ: чатов учеников не видит (v1.88), только роадмапы и карточки
     const navItems = mentor
       ? [
           ['overview', 'person', 'Мои ученики', pref + '/overview'],
@@ -24240,7 +24236,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           ['students', 'person', 'Ученики', pref + '/students'],
           ['templates', 'layers', 'Шаблоны', pref + '/templates'],
           ['calendar', 'calendar', 'Календарь', pref + '/calendar'],
-          ['chats', 'chat', 'Чаты', pref + '/chats'],
           ['tags', 'filter', 'Теги', pref + '/tags']
         ].concat(orgHasPosts() ? [['posts', 'send', 'Посты и реклама', pref + '/posts']] : []);
 
@@ -24254,7 +24249,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     return (
       '<aside class="kk-side">' +
         '<div class="kk-lg0 hf">kk.</div>' +
-        '<div class="kk-org-sub">' + e(data && data.org && data.org.name ? 'для организаций · ' + orgName : 'для организаций') + '</div>' +
+        '<div class="kk-org-sub">Knock Knock · ' + e(data && data.org && data.org.name ? 'для организаций · ' + orgName : 'для организаций') + '</div>' +
 
         '<nav class="kk-sidenav" aria-label="Разделы кабинета">' +
           navItems.map(([id, ico, label, href]) =>
@@ -25988,83 +25983,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     return plan !== 'agency';
   }
 
-  function chatRoleLabel(r) { return r === 'mentor' ? 'ментор' : (r === 'student' ? 'ученик' : ''); }
-
-  function loadOrgChats() {
-    const orgId = orgIdArg();
-    if (orgChatsLoading || (orgChats && orgChats.forOrg === orgId)) return;
-    orgChatsLoading = true;
-    SH.api.orgChats(viewOrg || null)
-      .then((res) => { orgChats = { forOrg: orgId, list: (res && res.chats) || [] }; })
-      .catch((err) => { orgChats = { forOrg: orgId, list: [], error: err.message }; })
-      .then(() => { orgChatsLoading = false; SH.app.render(); });
-  }
-
-  function orgChatsView() {
-    loadOrgChats();
-    const head = '<div class="kk-hd"><h1 class="hf">Чаты</h1><div class="kk-mu">Переписки менторов с учениками вашей организации · только просмотр</div></div>';
-    if (!orgChats) return head + '<div class="kk-card">' + ui.skeletonList(4) + '</div>';
-    if (orgChats.error) return head + '<div class="kk-card">' + ui.empty('alert', 'Не удалось загрузить', orgChats.error) + '</div>';
-    if (!orgChats.list.length) {
-      return head + '<div class="kk-card">' + ui.empty('chat', 'Переписок пока нет', 'Здесь появятся чаты, где есть ментор и ученик вашей организации.') + '</div>';
-    }
-    const pref = orgPrefix();
-    return head + '<div class="kk-card" style="padding:6px 0">' +
-      orgChats.list.map((c) => {
-        const people = (c.members || []).map((m) => e(m.name) + (chatRoleLabel(m.role) ? ' <span class="kk-mu">· ' + chatRoleLabel(m.role) + '</span>' : '')).join(', ');
-        return '<button class="kk-row-btn" style="display:flex;width:100%;gap:12px;align-items:center;padding:12px 18px;border:0;background:none;text-align:left;cursor:pointer" ' +
-            'onclick="SH.app.go(\'' + pref + '/chats/' + e(c.id) + '\')">' +
-            icon('chat', 20) +
-            '<span style="flex:1;min-width:0">' +
-              '<b style="display:block" class="ellipsis">' + e(c.title || 'Личные сообщения') + '</b>' +
-              '<span class="kk-mu ellipsis" style="display:block;font-size:12.5px">' + people + '</span>' +
-              (c.lastText ? '<span class="kk-mu ellipsis" style="display:block;font-size:12.5px">' + e(c.lastText) + '</span>' : '') +
-            '</span>' +
-            '<span class="kk-mu" style="font-size:12px;white-space:nowrap">' + e(String(c.total)) + ' сообщ.' +
-              (c.lastAt ? '<br>' + e(ui.fullDateTime(c.lastAt)) : '') + '</span>' +
-          '</button>';
-      }).join('') +
-    '</div>';
-  }
-
-  function orgChatReadView(id) {
-    const pref = orgPrefix();
-    const back = '<button class="kk-btn kk-btn--g kk-btn--sm" onclick="SH.app.go(\'' + pref + '/chats\')">← Все чаты</button>';
-    if (!orgChatOpen || orgChatOpen.id !== id) {
-      if (orgChatLoadingId !== id) {
-        orgChatLoadingId = id;
-        SH.api.orgChat(id, viewOrg || null)
-          .then((res) => { orgChatOpen = Object.assign({ id }, res); })
-          .catch((err) => { orgChatOpen = { id, error: err.message }; })
-          .then(() => { orgChatLoadingId = ''; SH.app.render(); });
-      }
-      return '<div class="kk-hd">' + back + '</div><div class="kk-card">' + ui.skeletonList(5) + '</div>';
-    }
-    if (orgChatOpen.error) return '<div class="kk-hd">' + back + '</div><div class="kk-card">' + ui.empty('alert', 'Не удалось открыть', orgChatOpen.error) + '</div>';
-    const byId = {};
-    (orgChatOpen.members || []).forEach((m) => { byId[m.id] = m; });
-    const msgs = orgChatOpen.messages || [];
-    return (
-      '<div class="kk-hd">' + back +
-        '<h1 class="hf" style="margin-top:10px">' + e((orgChatOpen.chat && orgChatOpen.chat.title) || 'Переписка') + '</h1>' +
-        '<div class="kk-mu">' + (orgChatOpen.members || []).map((m) => e(m.name) + (chatRoleLabel(m.role) ? ' · ' + chatRoleLabel(m.role) : '')).join(', ') +
-          ' · только просмотр, отправка сообщений отсюда недоступна</div>' +
-      '</div>' +
-      '<div class="kk-card" style="display:flex;flex-direction:column;gap:10px">' +
-        (msgs.length ? msgs.map((x) => {
-          const a = byId[x.authorId] || { name: 'Участник' };
-          return '<div style="display:flex;gap:10px;align-items:flex-start">' + av(a, 32) +
-            '<div style="min-width:0">' +
-              '<div style="font-size:12.5px"><b>' + e(a.name) + '</b> <span class="kk-mu">' + e(ui.fullDateTime(x.at)) + '</span></div>' +
-              (x.text ? '<div style="white-space:pre-wrap;word-break:break-word">' + e(x.text) + '</div>' : '') +
-              (x.attachment ? '<div class="kk-mu" style="font-size:12.5px">' + icon('file', 13) + ' ' + e(x.attachment.name || 'вложение') + '</div>' : '') +
-            '</div></div>';
-        }).join('') : ui.empty('chat', 'Сообщений нет', '')) +
-      '</div>'
-    );
-  }
-
-  /* ─────────────────────────── СБОРКА ЭКРАНА ─────────────────────────── */
 
   function noOrgBlock() {
     const me = store.currentUser || {};
@@ -26098,7 +26016,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     if (p === 'report') return reportView(arg(1));
     if (p === 'calendar') return calendarView();
     if (p === 'tags') return tagsView();
-    if (p === 'chats') return arg(1) ? orgChatReadView(arg(1)) : orgChatsView();
     if (p === 'posts') return orgHasPosts() ? SH.views.orgposts.postsPage() : overviewView();
     return overviewView();
   }
@@ -26111,7 +26028,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     } else {
       if (p === 'mentor') activeNav = 'mentors';
       else if (p === 'student' || p === 'report') activeNav = 'students';
-      else if (p === 'chats') activeNav = 'chats';
     }
 
     return (
@@ -26130,8 +26046,6 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
   function reload() { return load(true); }
   function resetState() {
-    orgChats = null;
-    orgChatOpen = null;
     data = null;
     loadedFor = '';
     card = null;

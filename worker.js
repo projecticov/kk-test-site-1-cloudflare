@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-17 14:47 · d30c71cd
+   Сборка: 2026-12-18 02:14 · 6664399d
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-17 14:47 · d30c71cd';
+const BUILD = '2026-12-18 02:14 · 6664399d';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -5301,76 +5301,10 @@ async function api(request, env, url, origin, ctx) {
     return json({ ok: true, orgId: inv.org_id, orgName: inv.org_name, mentorName: inv.mentor_name || '' }, 200, origin);
   }
 
-  /* аудит 2.1: главный админ организации читает переписки «ментор ↔ ученик» своей организации.
-     Только чтение; ленты сообщества и чаты без ментора организации сюда не попадают. */
-  const ORG_MENTOR_STUDENT_CHAT = `
-    exists (select 1 from chat_members a join users ua on ua.id=a.user_id
-             where a.chat_id=c.id and ua.org_id=? and ua.org_role='mentor')
-    and exists (select 1 from chat_members b join users ub on ub.id=b.user_id
-             where b.chat_id=c.id and ub.org_id=? and ub.role='student' and coalesce(ub.org_role,'')!='mentor')`;
-  if (path === '/org/chats' && method === 'GET') {
-    if (!isOrgAdmin()) return json({ ok: false, error: 'Доступно главному админу организации' }, 403, origin);
-    const org = await myOrgRow();
-    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
-    const rows = await db.prepare(
-      `select c.id, c.title, c.kind, c.last_at,
-              (select count(*) from messages m where m.chat_id=c.id) as total,
-              (select m.text from messages m where m.chat_id=c.id order by m.created_at desc limit 1) as last_text
-         from chats c where ${ORG_MENTOR_STUDENT_CHAT}
-        order by c.last_at desc limit 200`
-    ).bind(org.id, org.id).all();
-    const list = rows.results || [];
-    const members = list.length
-      ? await db.prepare(
-          `select cm.chat_id, u.id, u.name, u.role, u.org_role, u.color, u.avatar from chat_members cm
-             join users u on u.id=cm.user_id
-            where cm.chat_id in (${list.map(() => '?').join(',')})`
-        ).bind(...list.map((c) => c.id)).all()
-      : { results: [] };
-    const byChat = {};
-    (members.results || []).forEach((r) => {
-      (byChat[r.chat_id] = byChat[r.chat_id] || []).push({
-        id: r.id, name: r.name, color: r.color, avatar: r.avatar || null,
-        role: r.org_role === 'mentor' ? 'mentor' : (r.role === 'student' ? 'student' : 'other')
-      });
-    });
-    return json({
-      ok: true,
-      chats: list.map((c) => ({
-        id: c.id, title: c.title, kind: c.kind || 'group', lastAt: c.last_at, total: c.total || 0,
-        lastText: String(c.last_text || '').slice(0, 140), members: byChat[c.id] || []
-      }))
-    }, 200, origin);
-  }
-  m = path.match(/^\/org\/chats\/([^/]+)$/);
-  if (m && method === 'GET') {
-    if (!isOrgAdmin()) return json({ ok: false, error: 'Доступно главному админу организации' }, 403, origin);
-    const org = await myOrgRow();
-    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
-    const chat = await db.prepare(`select c.id, c.title, c.kind, c.last_at from chats c where c.id=? and ${ORG_MENTOR_STUDENT_CHAT}`)
-      .bind(m[1], org.id, org.id).first();
-    if (!chat) return json({ ok: false, error: 'Переписка не найдена в вашей организации' }, 404, origin);
-    const [msgs, mem] = await Promise.all([
-      db.prepare('select id, author_id, text, attachment, created_at from messages where chat_id=? order by created_at desc limit 300').bind(chat.id).all(),
-      db.prepare('select u.id, u.name, u.role, u.org_role, u.color, u.avatar from chat_members cm join users u on u.id=cm.user_id where cm.chat_id=?').bind(chat.id).all()
-    ]);
-    await audit(env, me.id, 'org.chat.view', chat.id, chat.title || '');
-    return json({
-      ok: true,
-      chat: { id: chat.id, title: chat.title, kind: chat.kind || 'group', lastAt: chat.last_at },
-      members: (mem.results || []).map((r) => ({
-        id: r.id, name: r.name, color: r.color, avatar: r.avatar || null,
-        role: r.org_role === 'mentor' ? 'mentor' : (r.role === 'student' ? 'student' : 'other')
-      })),
-      messages: (msgs.results || []).reverse().map((x) => {
-        const att = P(x.attachment, null);
-        return {
-          id: x.id, authorId: x.author_id, text: x.text || '', at: x.created_at,
-          // вложения не отдаём целиком (base64), только тип и имя
-          attachment: att ? { kind: att.kind || att.type || 'file', name: att.name || '' } : null
-        };
-      })
-    }, 200, origin);
+  /* v1.88: админ организации больше НЕ читает переписки «ментор ↔ ученик» (было с аудита 2.1).
+     Агентство видит роадмапы и карточки учеников, но не их чаты. */
+  if (/^\/org\/chats(\/[^/]+)?$/.test(path) && method === 'GET') {
+    return json({ ok: false, error: 'Организация не видит переписки учеников' }, 410, origin);
   }
 
   /* управление доступом (просмотр логина, сброс пароля, одноразовый код) внутри организации — строго для админа организации */
