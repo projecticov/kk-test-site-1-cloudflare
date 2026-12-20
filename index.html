@@ -9673,6 +9673,15 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 .kk-eyebrow b { color: var(--text); font-weight: 800; margin-right: 3px; }
 @media (min-width: 900px) { .kk-eyebrow { display: none; } }
 
+/* v1.91: согласие на обработку данных (регистрация, экран согласия, конфиденциальность) */
+.kk-cs { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.kk-cs__ck { align-items: flex-start; font-weight: 500; font-size: 14px; line-height: 1.4; }
+.kk-cs__ck input { flex: none; margin-top: 1px; }
+.kk-cs-more { background: #fff; border-radius: 16px; padding: 10px 14px; font-size: 14px; line-height: 1.45; }
+.kk-cs-more summary { cursor: pointer; font-weight: 600; }
+.kk-cs-more ul { margin: 8px 0 0; padding-left: 18px; }
+.kk-cs-more li { margin: 4px 0; }
+
 </style>
 </head>
 <body>
@@ -10832,15 +10841,15 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       return { ok: true, user, local: true };
     },
 
-    async register({ name, login, password, grade, school, city }) {
+    async register({ name, login, password, grade, school, city, consent }) {
       if (SH.api && SH.api.enabled()) {
         try {
-          const user = await SH.api.register({ name, login, password, grade, school, city });
+          const user = await SH.api.register({ name, login, password, grade, school, city, consent });
           await store.afterLogin(user);
           return { ok: true, user, cloud: true };
         } catch (e) {
           const msg = String(e.message || e);
-          if (/занят|Введите|Пароль|Логин/i.test(msg)) return { ok: false, error: msg };
+          if (/занят|Введите|Пароль|Логин|14 лет|согласи/i.test(msg)) return { ok: false, error: msg };
           return { ok: false, error: humanizeNet(msg) };
         }
       }
@@ -19869,7 +19878,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             '<div class="pf-sec-head"><h2 class="pf-sec-title">Приложение</h2></div>' +
             '<div class="pf-flat-list">' +
               row('install', 'Установить приложение', 'Иконка на главном экране', "SH.app.go('#/install')", '', 'sky') +
-              row('lock', 'Конфиденциальность', 'Кто видит профиль, находит и пишет вам', "SH.app.go('#/privacy')", '', 'lavender') +
+              row('lock', 'Конфиденциальность', 'Кто видит профиль, ИИ, удаление аккаунта', "SH.app.go('#/privacy')", '', 'lavender') +
               row('tune', 'Диагностика клавиатуры',
                 (typeof SH.diagOn === 'function' && SH.diagOn())
                   ? 'Панель включена постоянно — нажмите, чтобы скрыть'
@@ -20808,7 +20817,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
               ui.field('auth-pass', 'Пароль', { type: 'password', placeholder: 'Минимум 6 символов', style: 'margin-top:12px' }) +
               ui.field('auth-grade', 'Класс', { placeholder: '10 класс', style: 'margin-top:12px' }) +
               '<div style="margin-top:12px">' + ui.select('auth-city', 'Город', [{ value: '', label: 'Выбери город' }]
-                .concat(store.KZ_CITIES.map((c) => ({ value: c, label: c }))).concat([{ value: 'Другой', label: 'Другой город' }]), '') + '</div>') +
+                .concat(store.KZ_CITIES.map((c) => ({ value: c, label: c }))).concat([{ value: 'Другой', label: 'Другой город' }]), '') + '</div>' +
+              consentBlock('auth')) +
 
           ((store.state.meta && store.state.meta.authNotice)
             ? '<div class="alert alert--danger">' + e(store.state.meta.authNotice) + '</div>'
@@ -20864,8 +20874,11 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const name = v('auth-name').trim();
       if (!name) { setBusy(false); return authError('Введите имя'); }
       if (password.length < 6) { setBusy(false); return authError('Пароль минимум 6 символов'); }
+      const ck = (id) => !!(document.getElementById(id) || {}).checked;
+      if (!ck('auth-cs-pd')) { setBusy(false); return authError('Отметь, что тебе есть 14 лет и ты согласен(на) на обработку данных'); }
       const cityEl = document.getElementById('auth-city');
-      res = await store.register({ name, login, password, grade: v('auth-grade').trim(), city: cityEl && cityEl.value !== 'Другой' ? cityEl.value : '' });
+      res = await store.register({ name, login, password, grade: v('auth-grade').trim(), city: cityEl && cityEl.value !== 'Другой' ? cityEl.value : '',
+        consent: { pd: true, age14: true, ai: ck('auth-cs-ai') } });
     }
 
     setBusy(false);
@@ -20947,6 +20960,104 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     ['messages', 'Кто может мне написать', 'Контакты — те, с кем у вас уже есть общий чат или группа.',
       [['all', 'Все'], ['contacts', 'Мои контакты']]]
   ];
+  /* ── v1.91: согласия (правовое заключение 17.12.2026). Тексты — предварительные, до юриста ── */
+  const CONSENT_VERSION = '2026-12-draft';
+  function needsConsent() {
+    const u = store.currentUser;
+    if (!u || !(SH.api && SH.api.enabled())) return false;
+    if (u.role === 'root' || u.role === 'admin') return false;
+    return !(u.consent && u.consent.pd === CONSENT_VERSION);
+  }
+  function consentSummary() {
+    return '<details class="kk-cs-more"><summary>Что мы храним и зачем</summary>' +
+      '<ul>' +
+        '<li><b>Что храним:</b> имя, логин, класс, город, интересы, роадмап, сообщения и документы, которые ты загрузишь.</li>' +
+        '<li><b>Зачем:</b> чтобы подбирать возможности и чтобы работали роадмап, чаты и сообщество.</li>' +
+        '<li><b>Кто видит:</b> профиль — как ты выберешь в «Конфиденциальности». Если ты подключён к агентству, оно видит твой роадмап и карточку, но не переписки.</li>' +
+        '<li><b>ИИ:</b> только если ты разрешишь. Тогда текст, с которым ты просишь помочь, уходит в Google Gemini — это серверы за пределами Казахстана.</li>' +
+        '<li><b>Удалить:</b> аккаунт и данные можно удалить в любой момент: Настройки → Конфиденциальность.</li>' +
+      '</ul>' +
+      '<p class="small muted" style="margin:6px 0 0">Это короткая версия. Полный текст политики конфиденциальности готовят юристы — когда он будет, мы попросим подтвердить ещё раз.</p>' +
+    '</details>';
+  }
+  function consentBlock(prefix, aiOn) {
+    return '<div class="kk-cs">' + consentSummary() +
+      '<label class="kk-ck kk-cs__ck"><input type="checkbox" id="' + prefix + '-cs-pd">' +
+        '<span>Мне есть 14 лет, и я согласен(на) на сбор и обработку моих персональных данных для работы kk.</span></label>' +
+      '<label class="kk-ck kk-cs__ck"><input type="checkbox" id="' + prefix + '-cs-ai"' + (aiOn ? ' checked' : '') + '>' +
+        '<span>Разрешаю передавать в Google Gemini (за рубежом) текст, с которым прошу помочь ИИ. <span class="muted">Можно не отмечать — без этого ИИ-подсказки упрощённые.</span></span></label>' +
+    '</div>';
+  }
+  function consentPage() {
+    const u = store.currentUser || {};
+    const again = !!(u.consent && u.consent.pd);
+    return '<div class="screen"><div class="auth-card" style="max-width:520px;margin:24px auto">' +
+      '<h1 class="h2" style="margin:0 0 6px">Твои данные в kk.</h1>' +
+      '<p class="body muted" style="margin:0 0 14px">' + (again
+        ? 'Мы обновили условия обработки данных. Подтверди, пожалуйста, ещё раз.'
+        : 'Прежде чем продолжить, подтверди согласие на обработку данных.') + '</p>' +
+      consentBlock('cpage', !!(u.consent && u.consent.ai)) +
+      '<div id="cpage-error"></div>' +
+      '<button class="btn btn--brand btn--block mt-16" id="cpage-go" onclick="SH.views.profile.acceptConsent()">Продолжить</button>' +
+      '<button class="btn btn--soft btn--block mt-12" onclick="SH.views.profile.logout()">Выйти</button>' +
+    '</div></div>';
+  }
+  actions.acceptConsent = async function () {
+    const ck = (id) => !!(document.getElementById(id) || {}).checked;
+    const box = document.getElementById('cpage-error');
+    if (!ck('cpage-cs-pd')) {
+      if (box) box.innerHTML = '<p class="field-error">Без этого согласия пользоваться kk. нельзя. Если тебе меньше 14, вход с согласием родителя появится позже.</p>';
+      return;
+    }
+    const btn = document.getElementById('cpage-go'); if (btn) btn.disabled = true;
+    try {
+      const r = await SH.api.request('POST', '/api/auth/consent', { pd: true, age14: true, ai: ck('cpage-cs-ai') });
+      store.currentUser.consent = r.consent;
+      SH.app.go(location.hash === '#/consent' ? '#/explore' : location.hash); SH.app.render();
+    } catch (err) {
+      if (btn) btn.disabled = false;
+      if (box) box.innerHTML = '<p class="field-error">' + e(err.message) + '</p>';
+    }
+  };
+  actions.setAiConsent = async function (on) {
+    const u = store.currentUser; if (!u) return;
+    const prev = u.consent || {};
+    u.consent = Object.assign({}, prev, { ai: on }); SH.app.render();
+    try {
+      const r = await SH.api.request('POST', '/api/auth/consent', { ai: on });
+      u.consent = r.consent;
+    } catch (err) { u.consent = prev; SH.app.render(); ui.toast('Не сохранилось: ' + err.message); }
+  };
+  actions.deleteAccount = function () {
+    ui.sheet({
+      title: 'Удалить аккаунт?',
+      body:
+        '<p class="body muted" style="margin:0 0 12px">Удалятся профиль, роадмап, документы, сохранённые возможности, твои треды в сообществе и подписки. ' +
+        'Сообщения в чатах у собеседников останутся, но вместо имени будет «Удалённый пользователь». Вернуть аккаунт будет нельзя.</p>' +
+        ui.field('del-confirm', 'Чтобы подтвердить, напиши УДАЛИТЬ', { placeholder: 'УДАЛИТЬ' }) +
+        '<div id="del-error"></div>' +
+        '<div class="row" style="gap:10px;margin-top:16px">' +
+          '<button class="btn btn--soft grow" data-close>Отмена</button>' +
+          '<button class="btn btn--danger grow" id="del-yes">Удалить навсегда</button>' +
+        '</div>',
+      onMount(el, destroy) {
+        el.querySelector('#del-yes').addEventListener('click', async () => {
+          const val = String((el.querySelector('#del-confirm') || {}).value || '').trim().toUpperCase();
+          const box = el.querySelector('#del-error');
+          if (val !== 'УДАЛИТЬ') { box.innerHTML = '<p class="field-error">Напиши слово УДАЛИТЬ</p>'; return; }
+          try {
+            await SH.api.request('POST', '/api/auth/account/delete', { confirm: 'УДАЛИТЬ' });
+          } catch (err) { box.innerHTML = '<p class="field-error">' + e(err.message) + '</p>'; return; }
+          destroy();
+          try { SH.api.setToken(null); } catch (x) {}
+          await store.logout().catch(() => {});
+          ui.toast('Аккаунт удалён');
+          SH.app.go('#/auth');
+        });
+      }
+    });
+  };
+
   function privacyPage() {
     const u = store.currentUser;
     if (!u) { setTimeout(() => SH.app.go('#/auth'), 0); return '<div class="screen"></div>'; }
@@ -20964,6 +21075,21 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             (cur[key] === val ? '<span style="color:#2f6fdf">' + icon('check', 18) + '</span>' : '') +
           '</button>').join('') + '</div>' +
         '<p class="small muted" style="padding:0 20px;margin:6px 0 0">' + hint + '</p>').join('') +
+      ((SH.api && SH.api.enabled()) ? (
+        '<div class="tg-people__head" style="padding-top:18px">ИИ-подсказки через Google Gemini</div>' +
+        '<div class="tg-icard">' + [[true, 'Разрешаю'], [false, 'Не разрешаю']].map(([val, label]) =>
+          '<button class="tg-irow" onclick="SH.views.profile.setAiConsent(' + val + ')">' +
+            '<span class="tg-irow__t" style="flex:1">' + label + '</span>' +
+            (!!(u.consent && u.consent.ai) === val ? '<span style="color:#2f6fdf">' + icon('check', 18) + '</span>' : '') +
+          '</button>').join('') + '</div>' +
+        '<p class="small muted" style="padding:0 20px;margin:6px 0 0">Если разрешить, текст, с которым ты просишь помочь ИИ, уходит в Google Gemini — это серверы за пределами Казахстана. ' +
+          'ИИ в групповом чате работает, только если разрешили все участники.</p>' +
+        '<div style="padding:16px 20px 0">' + consentSummary() + '</div>' +
+        ((u.role !== 'admin' && u.role !== 'root' && !(u.role === 'org' && u.orgRole !== 'mentor'))
+          ? '<div style="padding:18px 20px 28px"><button class="btn btn--danger btn--block" onclick="SH.views.profile.deleteAccount()">Удалить аккаунт</button>' +
+            '<p class="small muted" style="margin:8px 0 0">Удалятся профиль, роадмап, документы и всё личное. Отменить нельзя.</p></div>'
+          : '')
+      ) : '') +
     '</div>';
   }
   actions.setPrivacy = async function (key, val) {
@@ -20980,7 +21106,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     }
   };
 
-  SH.views.profile = Object.assign({ html, settingsScreen, user, auth, submitAuth, portfolioOf, mentorRoadmapBanner, loadMentorCard, editPage, mountEditPage, privacyPage }, actions);
+  SH.views.profile = Object.assign({ html, settingsScreen, user, auth, submitAuth, portfolioOf, mentorRoadmapBanner, loadMentorCard, editPage, mountEditPage, privacyPage, consentPage, needsConsent }, actions);
 })(window.SH = window.SH || {});
 
 /* Админ-панель: два уровня доступа — root (владелец) и admin */
@@ -28416,6 +28542,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       case 'chatadmin': return { html: SH.views.chats.chatAdmin(p1, p2) };
       case 'chatsearch': return { html: SH.views.chats.chatSearch(p1), mount: (root) => SH.views.chats.mountChatSearch(root, p1) };
       case 'privacy': return { html: SH.views.profile.privacyPage() };
+      case 'consent': return { html: SH.views.profile.consentPage() };
       case 'editprofile': return { html: SH.views.profile.editPage(), mount: (root) => SH.views.profile.mountEditPage(root) };
       case 'profile': return { html: SH.views.profile.html() };
       case 'settings': return { html: SH.views.profile.settingsScreen() };
@@ -28499,8 +28626,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       route = { name: target.slice(2), params: [] };
     }
 
+    /* v1.91: без согласия на обработку данных (текущей версии) — сначала экран согласия */
+    if (store.isAuthed && route.name !== 'install' && SH.views.profile.needsConsent()) {
+      route = { name: 'consent', params: [] };
+    }
+
     // жёсткое разделение ролей: никакой «франкенштейн»-смеси интерфейса ученика и организации
-    if (store.isAuthed) {
+    if (store.isAuthed && route.name !== 'consent') {
       if (isOrgStaff()) {
         // аудит 2.1: сотрудникам доступны свои чаты (без ленты сообщества и Explore)
         const orgAllowed = ['org', 'orgview', 'install', 'chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch', 'chatedit', 'chatperms', 'chatadmins', 'chatadmin'];

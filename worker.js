@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-18 03:35 · 0a620010
+   Сборка: 2026-12-20 21:00 · 35995a74
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-18 03:35 · 0a620010';
+const BUILD = '2026-12-20 21:00 · 35995a74';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -489,7 +489,10 @@ const TABLES = [
   /* v1.32: уведомления (в т.ч. таргет по профилю) */
   `create table if not exists notifications (
     id text primary key, user_id text, kind text default 'event', title text,
-    body text, link text, read integer default 0, created_at text)`
+    body text, link text, read integer default 0, created_at text)`,
+  /* v1.91: журнал согласий (правовое заключение 17.12.2026): только добавление, не правится */
+  `create table if not exists consents (
+    id text primary key, user_id text, kind text, version text, value integer, ua text, created_at text)`
 ];
 
 const COLUMNS = [
@@ -561,6 +564,9 @@ const COLUMNS = [
   ['chat_members', 'muted', 'integer default 0'],
   /* конфиденциальность: {profile: all|contacts|nobody, search: all|nobody, messages: all|contacts} */
   ['users', 'privacy', 'text'],
+  /* v1.91: {pd: версия согласия на обработку данных, ai: передача в Google Gemini за рубеж, at} */
+  ['users', 'consent', 'text'],
+  ['users', 'deleted_at', 'text'],
   /* группы как в Telegram: администраторы с правами, аватарка и описание группы */
   ['chat_members', 'role', 'text'],
   ['chat_members', 'perms', 'text'],
@@ -598,6 +604,22 @@ async function chatRoleOf(db, chat, userId) {
   if (row.role === 'admin') return { role: 'admin', perms: adminPermsOf(row) };
   const mp = memberPermsOf(chat);
   return { role: 'member', perms: { info: mp.info, invite: mp.invite, pin: mp.pin, kick: false, admins: false } };
+}
+
+/* v1.91: версия текста согласия. Когда юрист пришлёт окончательные тексты — поднять,
+   и все ещё раз подтвердят согласие при входе. */
+const CONSENT_VERSION = '2026-12-draft';
+function consentOf(row) {
+  const c = P(row && row.consent, null) || {};
+  return { pd: c.pd || '', ai: !!c.ai, at: c.at || '' };
+}
+async function consentLog(env, userId, kind, value, ua) {
+  await env.DB.prepare('insert into consents (id, user_id, kind, version, value, ua, created_at) values (?,?,?,?,?,?,?)')
+    .bind(uid('cs'), userId, kind, CONSENT_VERSION, value ? 1 : 0, String(ua || '').slice(0, 200), nowISO()).run();
+}
+/* полное имя → только имя (для гостей) */
+function firstNameOnly(name) {
+  return String(name || '').trim().split(/\s+/)[0] || 'Участник';
 }
 
 const PRIVACY_DEFAULT = { profile: 'all', search: 'all', messages: 'all' };
@@ -2930,12 +2952,13 @@ const toUser = (r) => ({
   blocked: !!r.blocked, skills: P(r.skills, []), interests: P(r.interests, []),
   portfolio: P(r.portfolio, null),
   orgId: r.org_id || null, orgRole: r.org_role || null, createdAt: r.created_at,
-  username: r.username || '', privacy: r.privacy || null
+  username: r.username || '', privacy: r.privacy || null, consent: r.consent || null
 });
 
 const publicUser = (u, keepBlobs) => ({
   id: u.id, name: u.name, email: keepBlobs ? (u.email || '') : undefined, username: u.username || '',
   privacy: keepBlobs ? privacyOf(u) : undefined,
+  consent: keepBlobs ? consentOf(u) : undefined,
   role: u.role, grade: u.grade, school: u.school, city: u.city,
   color: u.color, position: u.position, rating: u.rating, avatar: u.avatar,
   skills: u.skills, interests: u.interests,
@@ -3143,6 +3166,39 @@ async function authLogin(request, env, origin, body) {
   }, 200, origin);
 }
 
+/* v1.91: стереть личные данные ученика. Сообщения в чужих чатах и комментарии остаются
+   без имени (у собеседников не рвётся переписка); свои треды, роадмап, документы, подписки — удаляются. */
+async function deleteOwnAccount(env, id) {
+  const db = env.DB;
+  const run = (sql, ...a) => db.prepare(sql).bind(...a).run().catch(() => {});
+  const myPosts = await db.prepare('select id from posts where author_id=?').bind(id).all().catch(() => ({ results: [] }));
+  for (const p of (myPosts.results || [])) {
+    await run('delete from post_comments where post_id=?', p.id);
+    await run('delete from post_likes where post_id=?', p.id);
+  }
+  await run('delete from posts where author_id=?', id);
+  /* команды, где он лидер: передать следующему участнику или удалить пустую */
+  const led = await db.prepare('select id from teams where lead_id=?').bind(id).all().catch(() => ({ results: [] }));
+  for (const tm of (led.results || [])) {
+    const next = await db.prepare('select user_id from team_members where team_id=? and user_id<>? limit 1').bind(tm.id, id).first().catch(() => null);
+    if (next) await run('update teams set lead_id=? where id=?', next.user_id, tm.id);
+    else await run('delete from teams where id=?', tm.id);
+  }
+  for (const tbl of ['sessions', 'user_logins', 'otp_codes', 'applications', 'feed_hits', 'saved_events', 'post_likes',
+    'team_members', 'goals', 'tasks', 'plan_items', 'push_subs', 'notifications', 'ai_usage', 'org_students',
+    'org_portfolio', 'org_sprints', 'org_reports']) {
+    await run('delete from ' + tbl + ' where user_id=?', id);
+  }
+  await run('update org_call_slots set student_id=null where student_id=?', id);
+  await run('update org_slots set student_id=null where student_id=?', id);
+  /* из групп выходит, из личных чатов — нет: собеседник видит «Удалённый пользователь» */
+  await run("delete from chat_members where user_id=? and chat_id in (select id from chats where coalesce(kind,'')<>'direct')", id);
+  await run(`update users set name='Удалённый пользователь', email=null, pass=null, pass_hash=null, salt=null,
+    grade=null, school=null, city=null, position=null, avatar=null, skills='[]', interests='[]', portfolio=null,
+    org_id=null, org_role=null, username=null, privacy=null, admin_note=null, admin_tags='[]', blocked=1,
+    deleted_at=? where id=?`, nowISO(), id);
+}
+
 async function authRegister(request, env, origin, body) {
   const name = str(body.name, 120);
   const login = str(body.login, 120).toLowerCase();
@@ -3153,6 +3209,10 @@ async function authRegister(request, env, origin, body) {
     return json({ ok: false, error: 'Логин: 3–40 символов, латиница, цифры, . _ - @' }, 400, origin);
   }
   if (password.length < 6) return json({ ok: false, error: 'Пароль минимум 6 символов' }, 400, origin);
+  /* v1.91: без согласия на обработку данных регистрации нет; младше 14 — только с родителем (пока недоступно) */
+  const cs = body.consent && typeof body.consent === 'object' ? body.consent : {};
+  if (!cs.age14) return json({ ok: false, error: 'Пока зарегистрироваться можно только с 14 лет. Регистрация с согласием родителя появится позже.' }, 400, origin);
+  if (!cs.pd) return json({ ok: false, error: 'Нужно согласие на обработку персональных данных' }, 400, origin);
   if (await resolveLogin(env, login)) return json({ ok: false, error: 'Такой логин уже занят' }, 409, origin);
 
   const id = uid('u');
@@ -3169,6 +3229,14 @@ async function authRegister(request, env, origin, body) {
 
   await env.DB.prepare('insert into user_logins (login,user_id,created_at) values (?,?,?)')
     .bind(login, id, nowISO()).run();
+  {
+    const ua = request.headers.get('user-agent');
+    await env.DB.prepare('update users set consent=? where id=?')
+      .bind(JSON.stringify({ pd: CONSENT_VERSION, ai: !!cs.ai, at: nowISO() }), id).run();
+    await consentLog(env, id, 'age14', true, ua);
+    await consentLog(env, id, 'pd', true, ua);
+    await consentLog(env, id, 'ai', !!cs.ai, ua);
+  }
   if (USERNAME_RE.test(login) && !USERNAME_RESERVED.has(login)) {
     await env.DB.prepare('update users set username=? where id=? and not exists (select 1 from users where username=?)')
       .bind(login, id, login).run().catch(() => {});
@@ -3541,6 +3609,45 @@ async function api(request, env, url, origin, ctx) {
     return json({ ok: true, token: session.token, expires: session.expires, user: publicUser(toUser(u), true) }, 200, origin);
   }
 
+  /* v1.91: согласия. pd — обработка данных (обязательно), ai — передача текста в Google Gemini (по желанию) */
+  if (path === '/auth/consent' && method === 'POST') {
+    if (!me) return notAuth();
+    const cur = consentOf(me);
+    const ua = request.headers.get('user-agent');
+    const next = Object.assign({}, cur);
+    if (body.pd === true) {
+      if (!body.age14) return json({ ok: false, error: 'Пока пользоваться kk. можно только с 14 лет. Вариант с согласием родителя появится позже.' }, 400, origin);
+      next.pd = CONSENT_VERSION;
+      await consentLog(env, me.id, 'age14', true, ua);
+      await consentLog(env, me.id, 'pd', true, ua);
+    }
+    if (typeof body.ai === 'boolean' && body.ai !== cur.ai) {
+      next.ai = body.ai;
+      await consentLog(env, me.id, 'ai', body.ai, ua);
+    }
+    next.at = nowISO();
+    await db.prepare('update users set consent=? where id=?').bind(JSON.stringify(next), me.id).run();
+    return json({ ok: true, consent: { pd: next.pd, ai: next.ai, at: next.at }, version: CONSENT_VERSION }, 200, origin);
+  }
+  if (path === '/auth/consent' && method === 'GET') {
+    if (!me) return notAuth();
+    const r = await db.prepare('select kind, version, value, created_at from consents where user_id=? order by created_at desc limit 100').bind(me.id).all();
+    return json({ ok: true, version: CONSENT_VERSION, consent: consentOf(me),
+      log: (r.results || []).map((x) => ({ kind: x.kind, version: x.version, value: !!x.value, at: x.created_at })) }, 200, origin);
+  }
+
+  /* v1.91: ученик сам удаляет аккаунт. Личные данные стираются; запись остаётся пустой
+     «Удалённый пользователь», чтобы у остальных не рвались чаты и обсуждения. */
+  if (path === '/auth/account/delete' && method === 'POST') {
+    if (!me) return notAuth();
+    if (str(body.confirm, 20) !== 'УДАЛИТЬ') return json({ ok: false, error: 'Для подтверждения введите УДАЛИТЬ' }, 400, origin);
+    if (me.role === 'root' || me.role === 'admin') return json({ ok: false, error: 'Аккаунт администратора удаляет владелец платформы' }, 403, origin);
+    if (me.role === 'org' && me.orgRole !== 'mentor') return json({ ok: false, error: 'Главный админ организации удаляется через поддержку kk., чтобы не потерять организацию' }, 403, origin);
+    await deleteOwnAccount(env, me.id);
+    await audit(env, me.id, 'user.self-delete', me.id, '');
+    return json({ ok: true }, 200, origin);
+  }
+
   if (path === '/auth/me') {
     if (!me) return json({ ok: false, error: 'Сессия истекла' }, 401, origin);
     const sess = await sessionRow(request, env).catch(() => null);
@@ -3761,7 +3868,7 @@ async function api(request, env, url, origin, ctx) {
 
   /* v1.84: гость видит сообщество (только чтение): опубликованные треды с ответами и открытые
      объявления о поиске команды. Приватные группы, участники и контакты не отдаются.
-     У авторов — только имя и аватар, профили гостю не открываются. */
+     У авторов — только имя (с v1.91 без фамилии и фото), профили гостю не открываются. */
   if (path === '/public/community' && method === 'GET') {
     const [pRows, tRows] = await Promise.all([
       db.prepare("select * from posts where status='published' order by created_at desc limit 100").all(),
@@ -3789,7 +3896,8 @@ async function api(request, env, url, origin, ctx) {
     const aIds = [...authorIds].filter(Boolean).slice(0, 400);
     if (aIds.length) {
       const r = await db.prepare('select id, name, color, avatar from users where id in (' + aIds.map(() => '?').join(',') + ')').bind(...aIds).all();
-      authors = (r.results || []).map((u) => ({ id: u.id, name: u.name, color: u.color, avatar: u.avatar || null, role: 'student', hidden: true, skills: [], interests: [] }));
+      /* v1.91: гостю — только имя, без фамилии и фото (правовое заключение, п. о публичности данных) */
+      authors = (r.results || []).map((u) => ({ id: u.id, name: firstNameOnly(u.name), color: u.color, avatar: null, role: 'student', hidden: true, skills: [], interests: [] }));
     }
     const body = {
       ok: true,
@@ -8017,6 +8125,16 @@ async function api(request, env, url, origin, ctx) {
     const member = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(m[1], me.id).first();
     if (!member) return json({ ok: false, error: 'Нет доступа к чату' }, 403, origin);
     const chatRow = await db.prepare('select id,title,kind from chats where id=?').bind(m[1]).first();
+    /* v1.91: переписку видят все участники — в Gemini она уходит, только если согласны все */
+    {
+      const mem = await db.prepare('select u.name, u.consent from chat_members cm join users u on u.id=cm.user_id where cm.chat_id=? and u.deleted_at is null').bind(m[1]).all();
+      const no = (mem.results || []).filter((x) => !consentOf(x).ai);
+      if (no.length) {
+        return json({ ok: false, error: 'ИИ в этом чате выключен: не все участники согласились передавать переписку в Google Gemini (' +
+          no.slice(0, 3).map((x) => firstNameOnly(x.name)).join(', ') + (no.length > 3 ? ' и ещё ' + (no.length - 3) : '') +
+          '). Согласие включается в Настройки → Конфиденциальность.' }, 403, origin);
+      }
+    }
     const mode = ['summary', 'tasks', 'ask', 'agent'].includes(str(body.mode, 20)) ? str(body.mode, 20) : 'summary';
     const lines = await chatContextLines(m[1], body.limit);
     // просьбе боту («добавь созвон в 12:00») переписка не нужна — только саммари и разбору задач
@@ -8501,6 +8619,10 @@ export default {
       }
       if (AI_ADMIN_ONLY_KEYS.includes(key) && me.role !== 'admin' && me.role !== 'root') {
         return json({ ok: false, error: 'Нет доступа' }, 403, origin);
+      }
+      /* v1.91: без согласия на передачу в Gemini — 200 + ok:false, клиент считает сам на устройстве */
+      if (!AI_ADMIN_ONLY_KEYS.includes(key) && !consentOf(me).ai) {
+        return json({ ok: false, error: 'ai_consent', message: 'ИИ выключен: нет согласия на передачу текста в Google Gemini' }, 200, origin);
       }
       const row = await env.DB.prepare('select * from ai_prompts where key=?').bind(key).first();
       if (!row) return json({ ok: false, error: 'Промт не найден' }, 404, origin);
