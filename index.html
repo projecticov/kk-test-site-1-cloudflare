@@ -7048,7 +7048,6 @@ html[data-theme='dark'] .audit-row__icon--danger {
   .kk-main.kk-main--room .tg-head,
   .kk-main.kk-main--room .tg-pinbar,
   .kk-main.kk-main--room .tg-compose-ctx,
-  .kk-main.kk-main--room .tg-ai-bar,
   .kk-main.kk-main--room .tg-composer {
     padding-left: max(18px, calc((100% - 920px) / 2)) !important;
     padding-right: max(18px, calc((100% - 920px) / 2)) !important;
@@ -7074,7 +7073,6 @@ html[data-theme='dark'] .audit-row__icon--danger {
   .app.app--chat .tg-head,
   .app.app--chat .tg-pinbar,
   .app.app--chat .tg-compose-ctx,
-  .app.app--chat .tg-ai-bar,
   .app.app--chat .tg-composer {
     padding-left: max(18px, calc((100% - 920px) / 2)) !important;
     padding-right: max(18px, calc((100% - 920px) / 2)) !important;
@@ -8097,15 +8095,7 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 }
 
 /* ═══════════════ v1.29: ИИ-панель в чате ═══════════════ */
-.tg-ai-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;background:#f6f8ff;border-top:1px solid var(--line,#E6E8F1);overflow-x:auto}
-.tg-ai-bar__lbl{font-size:12px;font-weight:800;color:var(--accent);white-space:nowrap}
-.tg-ai-bar .btn{white-space:nowrap}
 .tg-att-ai{background:linear-gradient(135deg,var(--accent-soft),#f7f4ff);border:1px solid var(--accent-line);border-radius:14px;padding:10px 12px;margin:2px 0 6px}
-.tg-att-ai__head{font-size:12px;font-weight:800;color:var(--accent);margin-bottom:6px}
-.tg-att-ai__model{font-weight:600;color:#8d93ab;font-size:11px}
-.tg-att-ai__tasks{display:flex;flex-direction:column;gap:6px}
-.tg-ai-task{text-align:left;background:#fff;border:1px solid var(--accent-line);border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:650;color:#111427;cursor:pointer}
-.tg-ai-task:hover{background:var(--accent-soft)}
 
 /* ═══════════════ v1.30: стикеры и гифки ═══════════════ */
 .tg-stickers__acts{display:flex;gap:10px;align-items:center}
@@ -8170,63 +8160,30 @@ html[data-theme='dark'] .kk-cy-hand-dot { fill: #F2F4F8; }
 .pf-notif__title{font-weight:750;font-size:13.5px;margin-bottom:2px}
 
 /* ═══════════════ v1.33: меню команд как в Telegram ═══════════════ */
-.tg-cmd-menu{display:none;background:#fff;border-top:1px solid var(--line,#E6E8F1);max-height:44vh;overflow:auto;box-shadow:0 -8px 22px rgba(17,20,39,.06)}
-.tg-cmd-menu.is-open{display:block}
-.tg-cmd__head{display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8087a0}
-.tg-cmd__row{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 14px;background:none;border:0;border-top:1px solid #f1f3f9;text-align:left;cursor:pointer}
-.tg-cmd__row:hover,.tg-cmd__row:active{background:#f4f7ff}
-.tg-cmd__name{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;font-weight:800;color:var(--accent);min-width:64px}
-.tg-cmd__body{display:flex;flex-direction:column;gap:1px;min-width:0}
-.tg-cmd__body b{font-size:13.5px;font-weight:750;color:#111427}
-.tg-cmd__body span{font-size:12px;color:#8087a0}
-.tg-cmd__empty{padding:14px;font-size:13px;color:#8087a0}
-.tg-ai-bar .tg-ai-chip{border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent-ink);font-weight:750;font-size:12px;border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap}
-.tg-ai-bar .tg-ai-chip.is-on{background:var(--accent);border-color:var(--accent);color:#fff}
-.tg-ai-bar .tg-ai-chip--soft{background:#fff;color:#4a5068;border-color:var(--line,#E6E8F1)}
-.tg-bar-cmd{width:32px;height:32px;border-radius:10px;border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent-ink);font-weight:800;font-size:15px;line-height:1;cursor:pointer;margin-right:4px}
-.tg-bar-cmd.is-on{background:var(--accent);border-color:var(--accent);color:#fff}
 
 /* ═══════════════ v1.34: бот-исполнитель (/ai) ═══════════════ */
-.tg-agent-examples{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.tg-agent-ex{border:1px solid var(--accent-line);background:#f4f7ff;color:var(--accent-ink);font-size:12px;font-weight:650;border-radius:999px;padding:6px 11px;cursor:pointer;text-align:left}
-.tg-agent-ex:hover{background:#eaf0ff}
 .tg-att-ai__done{margin-top:6px;font-size:12px;font-weight:750;color:#0f9f6e}
 
 /* ═══════════════ v1.35: панель ИИ и ввод не ломаются при открытой клавиатуре ═══════════════ */
 .screen--chat{display:flex;flex-direction:column;min-height:0}
 .screen--chat > .tg-scroll{flex:1 1 auto!important;min-height:0!important}
-.screen--chat > .tg-ai-bar,
 .screen--chat > .tg-stickers,
 .screen--chat > .tg-composer,
 .screen--chat > .tg-pinbar,
-.screen--chat > .tg-compose-ctx{flex:0 0 auto}
-.tg-ai-bar{padding:6px 12px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
-.tg-ai-bar .tg-ai-chip{flex:0 0 auto;line-height:1.25}
+.screen--chat > .tg-compose-ctx {flex:0 0 auto}
 /* клавиатура открыта — полоску чипов убираем, команды доступны кнопкой «/» */
-html.kb-open .tg-ai-bar{display:none!important}
 /* подсказка «бот поймёт» под полем ввода */
-.tg-tag-hint{display:flex;align-items:center;gap:6px;margin:0 10px;padding:6px 10px;border-radius:12px 12px 0 0;
-  background:var(--accent-soft);border:1px solid var(--accent-line);border-bottom:0;font-size:12px;font-weight:700;color:var(--accent-ink)}
-.tg-tag-hint b{font-weight:800}
-.tg-tag-hint--sum{background:#eefaf3;border-color:#cdeedd;color:#0f7a56}
-.tg-tag-hint--tasks{background:#fff6e9;border-color:#f3e0c2;color:#a3671a}
-.tg-cmd__tag{display:block;font-style:normal;font-size:10px;font-weight:700;color:#5b647f;margin-top:2px}
 
 /* ═══════════════ v1.36: поле ввода растёт вместе с текстом ═══════════════ */
 /* было height:42px — вторая строка текста вылезала за панель и её не было видно */
 .tg-inp-wrap{height:auto!important;min-height:42px;align-items:center;border-radius:21px;padding-top:5px;padding-bottom:5px}
 .tg-inp-wrap .tg-ce{max-height:88px;overflow-y:auto}
 .tg-composer{align-items:flex-end}
-.tg-composer .tg-bar-btn,.tg-composer .tg-bar-cmd,.tg-composer .tg-bar-sticker,.tg-composer .tg-send-btn{margin-bottom:1px}
+.tg-composer .tg-bar-btn,.tg-composer .tg-bar-sticker,.tg-composer .tg-send-btn {margin-bottom:1px}
 
 /* ═══════════════ v1.37: компактный мессенджер (по разбору UX) ═══════════════ */
 
 /* 1) Поле ввода: слева скрепка, по центру поле, справа одна кнопка ИИ и отправка */
-.tg-bar-cmd{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;padding:0;
-  background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent)}
-.tg-bar-cmd__ico{font-size:15px;line-height:1}
-.tg-bar-cmd.is-on{background:var(--accent);border-color:var(--accent);color:#fff}
-.tg-bar-cmd:active{transform:scale(0.94)}
 .tg-inp-wrap{padding-right:4px;gap:6px}
 .tg-composer{gap:6px;padding:6px 8px calc(6px + var(--safe-b)) !important}
 .tg-send-btn{width:42px;height:42px;flex:0 0 42px;border-radius:50%}
@@ -8256,16 +8213,9 @@ html.kb-open .tg-ai-bar{display:none!important}
 
 /* 4) Карточка ИИ: компактная, модель в тултипе, длинный ответ сворачивается */
 .tg-att-ai{display:flex;flex-direction:column;gap:4px;margin:0 0 2px;padding:0}
-.tg-att-ai__head{display:flex;align-items:center;gap:6px;min-height:20px}
-.tg-att-ai__badge{background:#efe9ff;color:#5a3bd6;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap}
-.tg-att-ai__kind{font-size:11.5px;font-weight:700;color:#5b647f;white-space:nowrap}
-.tg-att-ai__model{width:15px;height:15px;border-radius:50%;background:#e7e9f3;color:#7b8199;font-size:10px;font-weight:800;
-  display:inline-grid;place-items:center;cursor:help}
-.tg-att-ai__toggle{margin-left:auto;border:0;background:none;color:var(--accent);font-size:11px;font-weight:750;padding:2px 0;cursor:pointer}
 .tg-bubble.is-clamped .tg-text{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .tg-bubble .tg-att-ai + .tg-text{margin-top:2px}
 .tg-att-ai__done{margin-top:2px;font-size:12px}
-.tg-ai-task{font-size:12px;padding:5px 9px}
 
 /* 5) Тег @ai в тексте сообщения — цветная плашка */
 .tg-tag{display:inline-block;background:var(--accent-soft);color:var(--accent-ink);font-weight:800;border-radius:6px;padding:0 4px;margin-right:2px}
@@ -8275,12 +8225,7 @@ html.kb-open .tg-head__sub{display:none}
 html.kb-open .tg-head{padding-top:6px;padding-bottom:6px}
 
 /* 7) Карточка подтверждения правки роадмапа */
-.tg-ai-confirm{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
-.tg-ai-confirm button{border-radius:10px;font-size:12px;font-weight:750;padding:6px 12px;border:1px solid var(--accent-line);background:#fff;color:var(--accent-ink);cursor:pointer}
-.tg-ai-confirm .is-apply{background:var(--accent);border-color:var(--accent);color:#fff}
-.tg-ai-confirm .is-cancel{background:#fff;color:#5b647f}
 .tg-ai-confirm__done{font-size:12px;font-weight:750;color:#0f9f6e;margin-top:6px}
-.tg-ai-confirm{margin-top:6px;margin-bottom:2px}
 
 
 /* ── v1.40: клавиатура на iPhone и все поля ввода ────────────────────────────
@@ -8389,77 +8334,9 @@ html[data-theme='dark'] .tg-sender { color: var(--accent-ink); }
   border: 0;
   border-radius: 0;
 }
-.tg-att-ai__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 24px;
-  width: 100%;
-}
-.tg-att-ai__badge {
-  flex: 0 0 auto;
-  background: var(--accent);
-  color: #fff;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  border-radius: 999px;
-  padding: 3px 9px;
-  white-space: nowrap;
-}
-.tg-att-ai__kind {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--ai-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tg-att-ai__model {
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(90, 75, 160, 0.14);
-  color: var(--ai-ink);
-  font-size: 10px;
-  font-weight: 800;
-  font-style: normal;
-}
 /* «Свернуть» — маленькая капсула справа, а не синий текст у края */
-.tg-att-ai__toggle {
-  flex: 0 0 auto;
-  margin-left: auto;
-  border: 0;
-  background: rgba(90, 75, 160, 0.12);
-  color: var(--ai-ink);
-  font-size: 11px;
-  font-weight: 750;
-  line-height: 1;
-  padding: 5px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.tg-att-ai__toggle:active { transform: scale(0.96); }
 
 /* ── полоса чипов над полем ввода ─────────────────────────────────────── */
-.tg-ai-chip {
-  background: var(--chip) !important;
-  border: 1px solid var(--border) !important;
-  color: var(--text) !important;
-  font-weight: 700;
-  box-shadow: none !important;
-}
-.tg-ai-chip.is-on,
-.tg-ai-chip[aria-pressed='true'] {
-  background: var(--accent) !important;
-  border-color: var(--accent) !important;
-  color: #fff !important;
-}
 
 /* ── панель ввода ─────────────────────────────────────────────────────── */
 .tg-composer { background: var(--surface) !important; border-top: 1px solid var(--border) !important; }
@@ -8469,8 +8346,6 @@ html[data-theme='dark'] .tg-sender { color: var(--accent-ink); }
   box-shadow: none !important;
 }
 .tg-inp, .tg-ce { color: var(--text) !important; }
-.tg-bar-cmd { background: var(--accent-soft) !important; border-color: var(--accent-line) !important; color: var(--accent-ink) !important; }
-.tg-bar-cmd.is-on { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
 .tg-send-btn, .icon-btn--brand { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
 .tg-bar-btn { color: var(--muted) !important; }
 
@@ -8484,21 +8359,11 @@ html[data-theme='dark'] .screen--chat, html[data-theme='dark'] .tg-scroll { back
 .btn--primary, .btn-primary { background: var(--accent) !important; color: #fff !important; }
 
 /* v1.42.1 — остатки светлых «голубых» фонов в чате */
-.tg-ai-bar {
-  background: var(--surface) !important;
-  border-top: 1px solid var(--border) !important;
-}
-.tg-ai-bar .tg-ai-chip--soft {
-  background: var(--chip) !important;
-  color: var(--text) !important;
-  border-color: var(--border) !important;
-}
-.tg-pinbar, .tg-compose-ctx, .tg-stickers, .tg-tag-hint {
+.tg-pinbar, .tg-compose-ctx, .tg-stickers {
   background: var(--surface) !important;
   border-color: var(--border) !important;
   color: var(--text) !important;
 }
-.tg-tag-hint b { color: var(--accent-ink) !important; }
 .tg-head { box-shadow: none !important; }
 /* тело страницы — фон темы, а не «поверхность» */
 body { background: var(--bg) !important; }
@@ -8588,18 +8453,6 @@ html[data-theme='light'] .tg-bubble--ai .tg-sender,
 html[data-theme='dark'] .tg-bubble--ai .tg-sender {
   color: #5f5391 !important;
 }
-html[data-theme='light'] .tg-bubble--ai .tg-att-ai__kind,
-html[data-theme='dark'] .tg-bubble--ai .tg-att-ai__kind { color: #4a3bb0 !important; }
-html[data-theme='light'] .tg-bubble--ai .tg-att-ai__toggle,
-html[data-theme='dark'] .tg-bubble--ai .tg-att-ai__toggle {
-  background: rgba(90, 75, 160, 0.14) !important;
-  color: #4a3bb0 !important;
-}
-html[data-theme='light'] .tg-bubble--ai .tg-att-ai__model,
-html[data-theme='dark'] .tg-bubble--ai .tg-att-ai__model {
-  background: rgba(90, 75, 160, 0.14) !important;
-  color: #4a3bb0 !important;
-}
 
 
 /* v1.42.7 — номера шагов в роадмапе: только рамка, цвет задаётся инлайном
@@ -8617,60 +8470,6 @@ html[data-theme='dark'] .app > .tabbar .tab { color: #9aa1b3; }
 /* ══════════════════════════════════════════════════════════════════════════
    v1.43 — шторка «Задачи в роадмап»: список + поле для своей задачи
    ══════════════════════════════════════════════════════════════════════════ */
-.tg-task-list { display: flex; flex-direction: column; }
-.tg-task-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-  cursor: pointer;
-}
-.tg-task-row input[type='checkbox'] {
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  margin: 1px 0 0;
-  accent-color: var(--accent);
-}
-.tg-task-row__t { flex: 1 1 auto; min-width: 0; font-size: 14.5px; line-height: 1.35; color: var(--text); }
-.tg-task-row__d { color: var(--muted); font-size: 12.5px; }
-.tg-task-del {
-  flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--chip);
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1;
-}
-.tg-task-del:active { transform: scale(0.94); }
-
-.tg-task-add {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-.tg-task-add .inp { flex: 1 1 auto; min-width: 0; margin: 0; }
-.tg-task-plus {
-  flex: 0 0 auto;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  box-shadow: 0 6px 16px rgba(108, 92, 231, 0.3);
-}
-.tg-task-plus:active { transform: scale(0.95); }
 
 /* ══════════════════════════════════════════════════════════════════════════
    v1.44 «жёсткая оболочка» — приложение больше не ездит вверх-вниз.
@@ -9049,8 +8848,6 @@ div.tg-irow { cursor: default; }
 .tg-role--owner { color: #14161f !important; background: #ececf1 !important; }
 .tg-role:not(.tg-role--owner) { color: #3d4254 !important; background: #f0f0f4 !important; }
 .tg-irow.is-accent, .tg-irow.is-accent .tg-irow__ico { color: #14161f !important; }
-.tg-bar-cmd { background: transparent !important; border-color: transparent !important; color: #6b6f80 !important; }
-.tg-bar-cmd.is-on { background: #14161f !important; color: #fff !important; }
 
 /* значок камеры на фото группы — поверх картинки */
 .tg-ava-pick__cam { z-index: 3; }
@@ -9107,15 +8904,7 @@ html .tg-bubble .tg-sender, html[data-theme='light'] .tg-bubble--other .tg-sende
 .tg-composer.is-recording .tg-mic-btn ~ .tg-send-btn { display: grid !important; }
 
 /* ══════════ v1.51: ИИ печатает — три точки вместо названия модели ══════════ */
-.tg-typing { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; }
-.tg-typing i { width: 7px; height: 7px; border-radius: 50%; background: #6b6f80; opacity: 0.35; animation: tgTyping 1.2s ease-in-out infinite; }
-.tg-typing i:nth-child(2) { animation-delay: 0.15s; }
-.tg-typing i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes tgTyping { 0%, 60%, 100% { transform: translateY(0); opacity: 0.35; } 30% { transform: translateY(-4px); opacity: 0.9; } }
-@media (prefers-reduced-motion: reduce) { .tg-typing i { animation: none; opacity: 0.6; } }
-.tg-ai-typing { animation: tgFadeIn 0.2s ease; }
 @keyframes tgFadeIn { from { opacity: 0; transform: translateY(4px); } }
-.tg-tag-hint { display: none !important; }
 
 /* ══════════ v1.52: ответы ИИ слева, кнопки как в Telegram, меню команд карточкой ══════════ */
 .tg-ai-ava { display: grid !important; place-items: center; border-radius: 50%; background: #14161f !important; color: #fff !important; font-size: 14px; font-weight: 700; }
@@ -9123,7 +8912,6 @@ html .tg-bubble--ai, html[data-theme='light'] .tg-bubble--ai { background: var(-
 html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
 .tg-sender--ai span { color: var(--muted); font-weight: 600; }
 .tg-att-ai { margin: 6px 0 2px; padding: 0; }
-.tg-att-ai__head, .tg-att-ai__toggle { display: none !important; }
 .tg-bubble.is-clamped { max-height: none !important; }
 .tg-bubble.is-clamped::after { display: none !important; }
 
@@ -9140,30 +8928,6 @@ html .tg-bubble .tg-sender--ai { color: #14161f !important; font-weight: 750; }
 .tg-ai-kb__btn:active { background: #fff; transform: scale(0.98); }
 
 /* меню команд — плавающая карточка над полем ввода, строки с иконкой */
-.tg-cmd-menu {
-  margin: 0 8px 6px !important; border: 0 !important; border-radius: 18px !important;
-  background: var(--surface) !important; box-shadow: 0 8px 28px rgba(20, 22, 31, 0.14) !important;
-  max-height: min(320px, calc(var(--vvh, 100dvh) - 230px)) !important; min-height: 0;
-  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 0;
-}
-.tg-cmd__head { display: none !important; }
-.tg-cmd__row {
-  display: flex !important; align-items: center !important; gap: 12px !important;
-  padding: 9px 14px !important; border: 0 !important; background: none !important; text-align: left;
-}
-.tg-cmd__row + .tg-cmd__row .tg-cmd__body { border-top: 1px solid var(--border); }
-.tg-cmd__row:active { background: var(--chip) !important; }
-.tg-cmd__ico {
-  width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px; display: grid; place-items: center;
-  background: var(--chip); font-size: 20px;
-}
-.tg-cmd__body { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 4px 0; }
-.tg-cmd__body b { font-size: 15.5px; font-weight: 650; color: var(--text); }
-.tg-cmd__body span { font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tg-cmd__row + .tg-cmd__row .tg-cmd__body { padding-top: 10px; margin-top: -1px; }
-@media (min-width: 900px) {
-  .app.app--chat .tg-cmd-menu { margin-left: max(8px, calc((100% - 920px) / 2)) !important; margin-right: max(8px, calc((100% - 920px) / 2)) !important; }
-}
 :root, html[data-theme='light'] { --ai-card: var(--bubble-other, #ededf0); }
 
 
@@ -10374,17 +10138,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     feedEvents() { return this.request('GET', '/api/feed-events'); },
     publicFeed() { return this.request('GET', '/api/public/feed'); },
     publicCommunity() { return this.request('GET', '/api/public/community'); },
-
-    /* ── v1.29: ИИ в чатах ── */
-    chatAi(chatId, payload) {
-      return this.request('POST', '/api/chats/' + encodeURIComponent(chatId) + '/ai', payload || {}, 60000);
-    },
-
-    /* v1.37: подтверждение правки роадмапа, предложенной ботом */
-    chatAiApply(chatId, messageId, decision) {
-      return this.request('POST', '/api/chats/' + encodeURIComponent(chatId) + '/ai/apply',
-        { messageId: messageId, decision: decision }, 30000);
-    },
 
     /* ── v1.30: стикеры и гифки ── */
     stickerPacks() { return this.request('GET', '/api/stickers'); },
@@ -16192,6 +15945,9 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     if (!el) return;
     if (typeof el.value === 'string') { el.value = text || ''; return; }
     el.textContent = text || '';
+    // пустое поле — снова микрофон вместо «Отправить»
+    const comp = el.closest && el.closest('.tg-composer');
+    if (comp) comp.classList.toggle('has-text', !!String(text || '').trim());
   }
 
   function ceFocusEnd(el) {
@@ -16270,125 +16026,11 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
   let stickerErr = '';
   let gifOpen = false;
 
-  /* ── v1.33: меню команд как в Telegram (кнопка + автоподсказка по «/») ── */
-  /* v1.51: одна команда — /ai и задача словами; бот сам решает, что сделать.
-     В меню — примеры: тап подставляет текст в поле, его можно дописать */
-  const AI_EXAMPLES = [
-    ['добавь в роадмап созвон завтра в 18:00', 'Добавить в роадмап', '🗓'],
-    ['сделай саммари переписки', 'Саммари переписки', '📝'],
-    ['предложи задачи из переписки', 'Предложить задачи', '✅'],
-    ['что осталось сделать по проекту?', 'Спросить по чату', '💬']
-  ];
-  const COMMANDS = AI_EXAMPLES.map(([text, title, ico]) => ({ cmd: '/ai', title, hint: text, text, ico }));
   let mediaTab = 'stickers'; // панель под смайликом: стикеры | GIF
-  let cmdOpen = false;
-  let cmdQuery = '';
-  let pendingTasks = [];   // задачи из шторки ИИ — без JSON внутри onclick
-  let customTasks = [];    // v1.43: задачи, которые пользователь вписал сам
-
-  /* Шторка «задачи в роадмап»: предложения ИИ и поле для своей формулировки.
-     Живёт отдельно от вьюхи, чтобы не тащить JSON через onclick. */
-  function taskRow(id, title, date, delIdx) {
-    return '<label class="tg-task-row">' +
-      '<input type="checkbox" id="' + id + '" checked>' +
-      '<span class="tg-task-row__t">' + e(title) +
-        (date ? '<span class="tg-task-row__d"> · ' + e(date) + '</span>' : '') +
-      '</span>' +
-      (delIdx == null ? '' :
-        '<button type="button" class="tg-task-del" aria-label="Убрать" ' +
-          'onclick="event.preventDefault();SH.views.chats.aiTasksRemoveCustom(' + delIdx + ')">✕</button>') +
-    '</label>';
-  }
-
-  function paintCustomTasks() {
-    const box = document.getElementById('ai-custom-list');
-    if (!box) return;
-    box.innerHTML = customTasks.map((t, i) => taskRow('ai-custom-' + i, t, '', i)).join('');
-  }
-
-  function openTasksSheet(chatId, aiTasks) {
-    const rows = (aiTasks || []).map((t, i) => taskRow('ai-task-' + i, t.title, t.date, null)).join('');
-    ui.sheet({
-      title: 'Задачи в роадмап',
-      subtitle: (aiTasks && aiTasks.length)
-        ? 'ИИ предлагает ' + aiTasks.length + ' — отметьте нужные или впишите свои'
-        : 'ИИ ничего не нашёл — впишите задачу сами',
-      body:
-        (rows ? '<div class="tg-task-list">' + rows + '</div>' : '') +
-        '<div class="tg-task-list" id="ai-custom-list"></div>' +
-        '<div class="tg-task-add">' +
-          '<input class="inp" id="ai-custom-inp" placeholder="Своя задача…" autocomplete="off" ' +
-            'onkeydown="if(event.key===\'Enter\'){event.preventDefault();SH.views.chats.aiTasksAddCustom()}" >' +
-          '<button type="button" class="tg-task-plus" aria-label="Добавить задачу" ' +
-            'onclick="SH.views.chats.aiTasksAddCustom()">+</button>' +
-        '</div>' +
-        '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.addAiTasks(\'' + e(chatId) + '\')">Добавить в роадмап</button>'
-    });
-    paintCustomTasks();
-  }
-
 
   function chatMsgById(chatId, msgId) {
     const c = store.chat(chatId);
     return c && c.messages ? c.messages.find((m) => m.id === msgId) : null;
-  }
-
-  function cmdMatches(q) {
-    const s = String(q || '').replace(/^[\/#@]/, '').toLowerCase();
-    if (!s || 'ai'.startsWith(s) || 'бот'.startsWith(s)) return COMMANDS;
-    return [];
-  }
-
-  function cmdMenuInner(q) {
-    const list = cmdMatches(q);
-    if (!list.length) {
-      return '<div class="tg-cmd__empty">Команда одна — /ai и что сделать словами</div>';
-    }
-    return list.map((c) =>
-        '<button class="tg-cmd__row" onclick="SH.views.chats.useAiExample(' + COMMANDS.indexOf(c) + ')">' +
-          '<span class="tg-cmd__ico">' + c.ico + '</span>' +
-          '<span class="tg-cmd__body"><b>' + e(c.title) + '</b><span>/ai ' + e(c.hint) + '</span></span>' +
-        '</button>'
-      ).join('');
-  }
-
-  /* v1.35: подсказка «бот поймёт» над полем ввода, когда набрана команда-хештег */
-  function tagHint(input, raw) {
-    // v1.51: отдельной плашки над полем больше нет — хватает «/ai …» в самом поле
-    const old = document.querySelector('.tg-tag-hint');
-    if (old) old.remove();
-    if (old !== undefined) return;
-    const v = String(raw || '');
-    const host = input && input.closest ? input.closest('.tg-composer') : null;
-    let box = document.querySelector('.tg-tag-hint');
-    const m = v.match(/^[\/#@](\S*)\s+([\s\S]+)$/);
-    const kind = m ? m[1].toLowerCase() : '';
-    const isAgent = /^(ai|bot|бот)$/.test(kind);
-    const isSum = /^(sum|summary|саммари)$/.test(kind);
-    const isTasks = /^(tasks|задачи)$/.test(kind);
-    const isAsk = /^(ask|спросить)$/.test(kind);
-    if (!m || !(isAgent || isSum || isTasks || isAsk) || !host) {
-      if (box) box.remove();
-      return;
-    }
-    const label = isAgent ? '🤖 Бот выполнит: ' + m[2].trim().slice(0, 60)
-      : isSum ? '🤖 Бот сделает саммари переписки'
-      : isTasks ? '🤖 Бот предложит задачи в роадмап'
-      : '🤖 Бот ответит на вопрос по переписке';
-    if (!box) {
-      box = document.createElement('div');
-      box.className = 'tg-tag-hint';
-      host.parentNode.insertBefore(box, host);
-    }
-    box.className = 'tg-tag-hint' + (isSum ? ' tg-tag-hint--sum' : isTasks ? ' tg-tag-hint--tasks' : '');
-    box.innerHTML = '<b>#</b> ' + e(label) + ' · отправить ➤';
-  }
-
-  function cmdSync() {
-    const box = document.getElementById('tg-cmd-menu');
-    if (!box) return;
-    box.innerHTML = cmdMenuInner(cmdQuery);
-    box.classList.toggle('is-open', cmdOpen);
   }
 
   function loadStickerPacks(force) {
@@ -16664,8 +16306,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
             '</div>'
           : '') +
 
-        '<div class="tg-cmd-menu" id="tg-cmd-menu">' + cmdMenuInner(cmdQuery) + '</div>' +
-
         (ctx
           ? '<div class="tg-compose-ctx">' +
               '<span class="tg-compose-ctx__ico">' + icon(ctx.mode === 'edit' ? 'edit' : 'reply', 16) + '</span>' +
@@ -16691,7 +16331,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
               e(ctx && ctx.draft ? ctx.draft : '') +
             '</div>' +
             '<button class="tg-bar-sticker' + (stickerOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleStickers()" title="Стикеры и GIF" aria-label="Стикеры и GIF">' + icon('smile', 21) + '</button>' +
-            '<button class="tg-bar-cmd' + (cmdOpen ? ' is-on' : '') + '" onclick="SH.views.chats.toggleCmd()" title="ИИ и команды" aria-label="ИИ и команды" data-tip="ИИ"><span class="tg-bar-cmd__ico">✦</span></button>' +
           '</div>' +
           '<div class="tg-rec" aria-live="polite"><span class="tg-rec__dot"></span><span class="tg-rec__time">0:00</span>' +
             '<button type="button" class="tg-rec__cancel" onclick="SH.views.chats.cancelVoice()">Отмена</button></div>' +
@@ -16703,39 +16342,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         '</div>' +
       '</div>'
     );
-  }
-
-  /* «ИИ печатает…» — пузырь с точками в конце переписки, пока ждём ответ */
-  const aiWaiting = {};
-  const TYPING_HTML = '<div class="msg-line tg-line tg-line--other tg-ai-typing"><span class="tg-line__av">' +
-    '<span class="avatar tg-ai-ava" style="width:30px;height:30px;min-width:30px">✦</span></span><div class="tg-col"><div class="tg-bubble tg-bubble--other tg-bubble--ai">' +
-    '<span class="tg-typing" aria-label="ИИ печатает"><i></i><i></i><i></i></span></div></div></div>';
-  function aiTyping(chatId, on) {
-    if (on) aiWaiting[chatId] = (aiWaiting[chatId] || 0) + 1;
-    else aiWaiting[chatId] = Math.max(0, (aiWaiting[chatId] || 0) - 1);
-    placeTyping(chatId);
-  }
-  /* пузырь всегда последним в ленте — и после перерисовки, и после новых сообщений */
-  function placeTyping(chatId) {
-    const box = document.querySelector('.tg-scroll');
-    const cur = document.querySelector('.tg-ai-typing');
-    if (!aiWaiting[chatId] || currentChatId() !== chatId) { if (cur) cur.remove(); return; }
-    if (!box) return;
-    if (cur) { box.appendChild(cur); return; }
-    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
-    box.insertAdjacentHTML('beforeend', TYPING_HTML);
-    if (near) box.scrollTop = box.scrollHeight;
-  }
-  function aiAsk(chatId, task) {
-    aiTyping(chatId, true);
-    return SH.api.chatAi(chatId, { mode: 'agent', prompt: task })
-      .then((res) => {
-        aiTyping(chatId, false);
-        if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
-        if (res.created && res.created.length && store.pullServer) store.pullServer();
-        syncOpen(chatId, true);
-      })
-      .catch((err) => { aiTyping(chatId, false); ui.toast('ИИ: ' + err.message); });
   }
 
   function fmtDur(sec) {
@@ -16780,7 +16386,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     if (comp) comp.classList.toggle('is-recording', !!on);
   }
 
-  /* v1.93: бот добавляет событие только тому, кто попросил; остальные берут его себе кнопкой */
+  /* Старые сообщения ИИ-бота (в v1.94 его убрали) остаются в переписке; событие из них можно взять себе кнопкой */
   const taskWhen = (t) => (/^\d{4}-\d{2}-\d{2}/.test(String((t && (t.date || t.when)) || '')) ? String(t.date || t.when) : '');
   const taskStart = (t) => {
     const w = taskWhen(t);
@@ -16928,15 +16534,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     return '<span class="tg-tag">' + e(m[1]) + '</span>' + (rest ? ' ' + e(rest) : '');
   }
 
-  /* кнопки «Применить / Отменить» под текстом предложения бота */
-  function proposalActions(att, mid) {
-    if (!att || !att.proposal || att.applied || att.cancelled || att.askedBy !== (store.currentUser || {}).id) return '';
-    return '<div class="tg-ai-confirm">' +
-        '<button class="is-apply" onclick="SH.views.chats.aiApply(\'\',\'' + e(mid || '') + '\',\'apply\')">Применить</button>' +
-        '<button class="is-cancel" onclick="SH.views.chats.aiApply(\'\',\'' + e(mid || '') + '\',\'cancel\')">Отменить</button>' +
-      '</div>';
-  }
-
   /* служебные события («создал(а) команду», «добавил(а) событие в роадмапе»…) —
      серая строка по центру, как в Telegram, а не пузырь от человека */
   const SERVICE_RE = /^(🗺|➕|✏️|🚪|👋|⭐|🖼)\s.*\((а|ась)\)/;
@@ -17028,7 +16625,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
                 (m.text ? '<span class="chat-text tg-text">' + tagifyText(m.text) +
                   (inlineMeta ? '<span class="tg-meta-gap' + (own ? ' tg-meta-gap--own' : '') + (m.editedAt ? ' tg-meta-gap--ed' : '') + '"></span>' : '') + '</span>' : '') +
                 (isAi ? renderAttachment(att, attMid) : '') +
-                (att && att.proposal ? proposalActions(att, attMid) : '') +
                 '<div class="tg-foot' + (inlineMeta ? ' tg-foot--inline' : '') + '">' +
                   rxBar +
                   '<span class="tg-meta">' +
@@ -17155,7 +16751,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       tmp.innerHTML = html;
       if (before && tmp.firstElementChild && tmp.firstElementChild.getAttribute('data-msg') === before.id) tmp.firstElementChild.remove();
       box.insertAdjacentHTML('beforeend', tmp.innerHTML);
-      placeTyping(id);
       add.forEach((m) => {
         const rowEl = box.querySelector('[data-msg="' + m.id + '"]');
         if (rowEl) {
@@ -17825,28 +17420,16 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       }
     }
 
-    // v1.33: набирает «/» — открывается меню команд с фильтрацией
-    const cmdInput = root.querySelector('#msg-input');
-    if (cmdInput && !cmdInput.__cmdBound) {
-      cmdInput.__cmdBound = true;
+    // есть текст — вместо микрофона показываем «Отправить»
+    const textInput = root.querySelector('#msg-input');
+    if (textInput && !textInput.__textBound) {
+      textInput.__textBound = true;
       const onType = () => {
-        const v = ceRead(cmdInput);
-        const comp = cmdInput.closest('.tg-composer');
-        if (comp) comp.classList.toggle('has-text', !!v.trim());
-        /* v1.35: команда вызывается и слэшем, и хештегом (#ai, #sum…); меню живёт,
-           пока набирается только имя команды — после пробела оно убирается */
-        const want = /^[\/#@]\S*$/.test(v);
-        tagHint(cmdInput, v);
-        const q = want ? v.split('\n')[0].trim() : '';
-        if (want !== cmdOpen || q !== cmdQuery) {
-          cmdOpen = want;
-          cmdQuery = q;
-          if (want) { stickerOpen = false; gifOpen = false; }
-          cmdSync();
-        }
+        const comp = textInput.closest('.tg-composer');
+        if (comp) comp.classList.toggle('has-text', !!ceRead(textInput).trim());
       };
-      cmdInput.addEventListener('input', onType);
-      cmdInput.addEventListener('keyup', onType);
+      textInput.addEventListener('input', onType);
+      textInput.addEventListener('keyup', onType);
     }
 
     // Не даём кнопке отправки сбивать фокус с поля на iOS (иначе клавиатура дёргается)
@@ -17869,14 +17452,11 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       }, { passive: false });
     });
 
-    cmdSync();
-
     const scroller = root.querySelector('.chat-scroll');
     if (scroller) {
       bindMessageGestures(scroller, id);
       scroller.scrollTop = scroller.scrollHeight;
     }
-    placeTyping(id);
     if (pendingJump) {
       const j = pendingJump; pendingJump = '';
       setTimeout(() => SH.views.chats.jumpToMsg(j), 80);
@@ -17978,26 +17558,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       const val = ceRead(input).trim();
       if (!val) return;
 
-      /* v1.51: /ai (и старые /sum, /tasks, /ask, #ai) → один бот, он сам решает, что сделать */
-      const cmd = val.match(/^[\/#@](sum|summary|саммари|tasks|задачи|ask|спросить|ai|bot|бот)(?:\s+([\s\S]*))?$/i);
-      if (cmd) {
-        const kind = cmd[1].toLowerCase();
-        let task = String(cmd[2] || '').trim();
-        if (!task && /^(sum|summary|саммари)$/.test(kind)) task = 'сделай саммари переписки';
-        if (!task && /^(tasks|задачи)$/.test(kind)) task = 'предложи задачи из переписки';
-        if (!task) { cmdOpen = true; cmdQuery = ''; cmdSync(); return; } // пусто после /ai — показываем примеры
-        ceWrite(input, '');
-        tagHint(input, '');
-        const comp = input.closest('.tg-composer'); if (comp) comp.classList.remove('has-text');
-        cmdOpen = false; cmdSync();
-        // просьба остаётся в переписке обычным сообщением, бот отвечает следом
-        Promise.resolve(store.sendMessage(id, '/ai ' + task)).catch(() => {}).then(() => {
-          syncOpen(id, true);
-          return aiAsk(id, task);
-        });
-        return;
-      }
-
       if (stickerOpen) {
         stickerOpen = false;
         const stBox = document.querySelector('.tg-stickers');
@@ -18037,36 +17597,9 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       }
     },
 
-    toggleCmd() {
-      cmdOpen = !cmdOpen;
-      if (cmdOpen) { stickerOpen = false; gifOpen = false; }
-      cmdQuery = '';
-      cmdSync();
-      const inp = document.getElementById('msg-input');
-      // ✦ = начать просьбу боту: «/ai » в поле, ниже — примеры
-      if (cmdOpen && inp && !ceRead(inp).trim()) {
-        ceWrite(inp, '/ai ');
-        const comp = inp.closest('.tg-composer'); if (comp) comp.classList.add('has-text');
-      }
-    },
-
-    /* пример из меню: подставляем «/ai …» в поле — можно дописать и отправить */
-    useAiExample(i) {
-      const c = COMMANDS[i];
-      const inp = document.getElementById('msg-input');
-      if (!c || !inp) return;
-      cmdOpen = false; cmdSync();
-      ceWrite(inp, '/ai ' + c.text);
-      const comp = inp.closest('.tg-composer'); if (comp) comp.classList.add('has-text');
-      inp.focus();
-      try { const r = document.createRange(); r.selectNodeContents(inp); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (err) { /* курсор в конец — не критично */ }
-    },
-
-    runCmd() { this.toggleCmd(); },
-
     toggleStickers() {
       stickerOpen = !stickerOpen;
-      if (stickerOpen) { cmdOpen = false; loadStickerPacks(); }
+      if (stickerOpen) loadStickerPacks();
       SH.app.render();
     },
 
@@ -18267,150 +17800,16 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       reader.readAsDataURL(file);
     },
 
-    /* ── v1.29: ИИ в чате ── */
-    aiRun(chatId, mode) {
-      const chat = store.chat(chatId);
-      aiTyping(chatId, true);
-      SH.api.chatAi(chatId, { mode })
-        .then((res) => {
-          aiTyping(chatId, false);
-          if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
-          if (mode === 'tasks') {
-            pendingTasks = (res.tasks || []).slice();
-            customTasks = [];
-            openTasksSheet(chatId, res.tasks || []);
-          }
-          syncOpen(chatId, true);
-        })
-        .catch((err) => ui.toast('ИИ: ' + err.message));
-    },
-
-    /* v1.34: бот-исполнитель — пишешь задачу словами */
-    aiAgentSheet(chatId) {
-      ui.sheet({
-        title: 'Что сделать?',
-        subtitle: 'Бот поймёт просьбу и сделает: добавит в роадмап или сделает саммари',
-        body:
-          '<label class="fl">ЗАДАЧА БОТУ' +
-            '<input class="inp" id="ai-agent-q" placeholder="добавь в роадмап созвон в 12:00">' +
-          '</label>' +
-          '<div class="tg-agent-examples">' +
-            ['добавь в роадмап созвон в 12:00',
-             'добавь задачи: подготовить презентацию к пятнице, собрать команду',
-             'сделай саммари что мы решили про амбассадоров',
-             'что осталось сделать по проекту?'].map((ex) =>
-              '<button class="tg-agent-ex" onclick="SH.views.chats.aiAgentFill(\'' + e(ex.replace(/'/g, '’')) + '\')">' + e(ex) + '</button>'
-            ).join('') +
-          '</div>' +
-          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.aiAgentSend(\'' + e(chatId) + '\')">Отправить боту</button>'
-      });
-    },
-
-    aiAgentFill(text) {
-      const el = document.getElementById('ai-agent-q');
-      if (el) { el.value = text; el.focus(); }
-    },
-
-    aiAgentSend(chatId) {
-      const el = document.getElementById('ai-agent-q');
-      const q = el ? el.value.trim() : '';
-      if (!q) { ui.toast('Напишите задачу'); return; }
-      ui.closeSheet();
-      ui.toast('Бот выполняет…');
-      SH.api.chatAi(chatId, { mode: 'agent', prompt: q })
-        .then((res) => {
-          if (!res || !res.ok) { ui.toast((res && res.error) || 'Бот не ответил'); return; }
-          if (res.created && res.created.length) {
-            ui.toast('В роадмап добавлено: ' + res.created.length);
-            if (store.pullServer) store.pullServer();
-          } else {
-            ui.toast('Готово');
-          }
-          syncOpen(chatId, true);
-        })
-        .catch((err) => ui.toast('Бот: ' + err.message));
-    },
-
-    aiAsk(chatId) {
-      ui.sheet({
-        title: 'Спросить ИИ по чату',
-        subtitle: 'ИИ ответит, опираясь на последние сообщения',
-        body:
-          '<label class="fl">ВОПРОС<input class="inp" id="ai-ask-q" placeholder="Что мы решили по срокам?"></label>' +
-          '<button class="btn btn--brand btn--block mt-16" onclick="SH.views.chats.aiAskSend(\'' + e(chatId) + '\')">Спросить</button>'
-      });
-    },
-
-    aiAskSend(chatId) {
-      const el = document.getElementById('ai-ask-q');
-      const q = el ? el.value.trim() : '';
-      if (!q) { ui.toast('Напишите вопрос'); return; }
-      ui.closeSheet();
-      ui.toast('ИИ думает…');
-      SH.api.chatAi(chatId, { mode: 'ask', prompt: q })
-        .then((res) => {
-          if (!res || !res.ok) { ui.toast((res && res.error) || 'ИИ не ответил'); return; }
-          syncOpen(chatId, true);
-        })
-        .catch((err) => ui.toast('ИИ: ' + err.message));
-    },
-
-    /* добавить одну задачу ИИ в роадмап: ищем её в самом сообщении по индексу */
+    /* событие из старого сообщения бота → в свой роадмап (ищем в самом сообщении по индексу) */
     addAiTask(chatId, msgId, index) {
       const msg = chatMsgById(chatId || currentChatId(), msgId) || chatMsgById(currentChatId(), msgId);
       const att = (msg && msg.attachment) || {};
-      const task = (att.tasks || att.created || pendingTasks || [])[index];
+      const task = (att.tasks || att.created || [])[index];
       if (!task || !task.title) { ui.toast('Задача не распознана'); return; }
       if (inMyPlan(task)) { ui.toast('Уже есть в твоём роадмапе'); return; }
       store.addPlanItem({ title: task.title, kind: 'task', startAt: taskStart(task).toISOString() });
       ui.toast('Добавлено в твой роадмап');
       SH.app.render();
-    },
-
-    /* ── v1.43: шторка задач ────────────────────────────────────────────────
-       Раньше можно было только согласиться с тем, что предложил ИИ.
-       Теперь в той же шторке есть поле «своя задача»: можно дописать любую
-       формулировку, она добавляется в список рядом с предложениями ИИ. */
-    aiTasksSheet(chatId) {
-      openTasksSheet(chatId, pendingTasks || []);
-    },
-
-    aiTasksAddCustom() {
-      const inp = document.getElementById('ai-custom-inp');
-      const v = inp ? inp.value.trim() : '';
-      if (!v) { ui.toast('Напишите задачу'); if (inp) inp.focus(); return; }
-      customTasks.push(v);
-      if (inp) { inp.value = ''; inp.focus(); }
-      paintCustomTasks();
-    },
-
-    aiTasksRemoveCustom(i) {
-      customTasks.splice(i, 1);
-      paintCustomTasks();
-    },
-
-    addAiTasks(chatId) {
-      const tasks = pendingTasks || [];
-      const picked = tasks.filter((t, i) => {
-        const el = document.getElementById('ai-task-' + i);
-        return el ? el.checked : true;
-      });
-      /* свои задачи из того же окна */
-      (customTasks || []).forEach((title, i) => {
-        const el = document.getElementById('ai-custom-' + i);
-        if (!el || el.checked) picked.push({ title: title });
-      });
-      if (!picked.length) { ui.toast('Ничего не выбрано'); return; }
-      Promise.all(picked.map((t) => SH.api.addPlanItem({
-        title: t.title, kind: 'task',
-        startAt: taskStart(t).toISOString()
-      }))).then(() => {
-        ui.closeSheet();
-        customTasks = [];
-        ui.toast('В роадмап добавлено: ' + picked.length);
-        if (store.pullServer) store.pullServer();
-        SH.app.render();
-      }).catch((err) => ui.toast('Ошибка: ' + err.message));
     },
 
     sendSticker(chatId, stickerId) {
@@ -18497,30 +17896,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       p.then(() => {
         syncOpen(chatId);
       });
-    },
-
-    /* v1.37: применение/отмена правки роадмапа, предложенной ботом */
-    aiApply(chatId, messageId, decision) {
-      const id = chatId || currentChatId();
-      if (!id || !messageId) return;
-      SH.api.chatAiApply(id, messageId, decision)
-        .then((res) => {
-          if (!res || !res.ok) { ui.toast((res && res.error) || 'Не получилось'); return; }
-          ui.toast(decision === 'apply' ? 'Роадмап обновлён' : 'Отменено');
-          if (store.pullServer) store.pullServer();
-          syncOpen(id, true);
-        })
-        .catch((err) => ui.toast('Ошибка: ' + err.message));
-    },
-
-    /* v1.37: свернуть/развернуть длинный ответ ИИ */
-    toggleAiCard(mid) {
-      const row = document.querySelector('[data-msg="' + mid + '"]');
-      if (!row) return;
-      const bubble = row.querySelector('.tg-bubble') || row;
-      const on = bubble.classList.toggle('is-clamped');
-      const btn = row.querySelector('.tg-att-ai__toggle');
-      if (btn) btn.textContent = on ? 'Развернуть' : 'Свернуть';
     },
 
     togglePin(chatId, messageId) {
@@ -20971,8 +20346,8 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
             '<span class="tg-irow__t" style="flex:1">' + label + '</span>' +
             (!!(u.consent && u.consent.ai) === val ? '<span style="color:#2f6fdf">' + icon('check', 18) + '</span>' : '') +
           '</button>').join('') + '</div>' +
-        '<p class="small muted" style="padding:0 20px;margin:6px 0 0">Если разрешить, текст, с которым ты просишь помочь ИИ, уходит в Google Gemini — это серверы за пределами Казахстана. ' +
-          'ИИ в групповом чате работает, только если разрешили все участники.</p>' +
+        '<p class="small muted" style="padding:0 20px;margin:6px 0 0">Если разрешить, для подсказок «Почему это тебе» и плана по цели в Google Gemini уходят твой класс, навыки, интересы и цель — это серверы за пределами Казахстана. ' +
+          'Сообщения из чатов туда не уходят.</p>' +
         '<div style="padding:16px 20px 0">' + consentSummary() + '</div>' +
         ((u.role !== 'admin' && u.role !== 'root' && !(u.role === 'org' && u.orgRole !== 'mentor'))
           ? '<div style="padding:18px 20px 28px"><button class="btn btn--danger btn--block" onclick="SH.views.profile.deleteAccount()">Удалить аккаунт</button>' +
