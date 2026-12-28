@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-28 14:08 · 10d0b189
+   Сборка: 2026-12-28 14:50 · 42556457
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-28 14:08 · 10d0b189';
+const BUILD = '2026-12-28 14:50 · 42556457';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -812,7 +812,8 @@ async function sendPush(env, sub, payload, subject) {
 /** Напоминания: события в ближайшие 48 часов и просроченные. */
 /* v1.56: напоминания о событиях роадмапа с включённым «Напомнить».
    Дело — за час до начала, дедлайн и марафон — за сутки. Каждое событие напоминаем один раз
-   (notified_at); командные события — всем участникам чата. Запускается по крону каждые 10 минут. */
+   (notified_at). Запускается по крону каждые 10 минут.
+   v1.93: общего роадмапа у команд больше нет — событие с chat_id принадлежит только автору. */
 const PLAN_LEAD_MS = { task: 60 * 60000, milestone: 24 * 3600000, track: 24 * 3600000 };
 async function planReminders(env, nowMs) {
   const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -836,14 +837,9 @@ async function planReminders(env, nowMs) {
     const payload = {
       title: kindWord + ': ' + String(r.title || '').slice(0, 80),
       body: (r.importance === 'high' ? 'Knock knock, это важно · ' : '') + when,
-      url: r.chat_id ? './#/roadmap/team/' + encodeURIComponent(r.chat_id) : './#/roadmap'
+      url: './#/roadmap'
     };
-    let users = [r.user_id];
-    if (r.chat_id) {
-      const mem = await env.DB.prepare('select user_id from chat_members where chat_id=?').bind(r.chat_id).all();
-      users = (mem.results || []).map((x) => x.user_id);
-    }
-    for (const u of users) sent += await pushToUser(env, u, payload);
+    sent += await pushToUser(env, r.user_id, payload);
   }
   sent += await lessonReminders(env, now);
   sent += await orgSlotReminders(env, now);
@@ -935,14 +931,9 @@ async function lessonReminders(env, now) {
       const payload = {
         title: 'Занятие: ' + String(r.title || '').slice(0, 80),
         body: sc.time + ' · ' + (mins <= 1 ? 'сейчас' : 'через ' + mins + ' мин'),
-        url: r.chat_id ? './#/roadmap/team/' + encodeURIComponent(r.chat_id) : './#/roadmap'
+        url: './#/roadmap'
       };
-      let users = [r.user_id];
-      if (r.chat_id) {
-        const mem = await env.DB.prepare('select user_id from chat_members where chat_id=?').bind(r.chat_id).all();
-        users = (mem.results || []).map((x) => x.user_id);
-      }
-      for (const u of users) sent += await pushToUser(env, u, payload);
+      sent += await pushToUser(env, r.user_id, payload);
     }
   }
   return sent;
@@ -2896,7 +2887,7 @@ async function tableCounts(db) {
 /* ───────────────────────── маппинг ───────────────────────── */
 
 const toPlan = (r) => ({
-  id: r.id, userId: r.user_id, chatId: r.chat_id || '', kind: r.kind || 'task',
+  id: r.id, userId: r.user_id, chatId: '', kind: r.kind || 'task',
   title: r.title, note: r.note || '',
   startAt: r.start_at, endAt: r.end_at || '', done: !!r.done, eventId: r.event_id || '',
   checklist: P(r.checklist, []), color: r.color || 'sky',
@@ -3283,12 +3274,7 @@ async function bootstrap(env, origin, me) {
     : { results: [] };
 
   const planRows = me
-    ? await db.prepare(
-        `select * from plan_items
-          where (user_id=? and (chat_id is null or chat_id=''))
-             or (chat_id is not null and chat_id != '' and chat_id in (select chat_id from chat_members where user_id=?))
-          order by start_at limit 600`
-      ).bind(me.id, me.id).all()
+    ? await db.prepare('select * from plan_items where user_id=? order by start_at limit 600').bind(me.id).all()
     : { results: [] };
 
   const myOrgSlotRows = (me && me.role === 'student')
@@ -4868,52 +4854,12 @@ async function api(request, env, url, origin, ctx) {
     }
   }
 
-  /* ── роадмап: личный + общий роадмап командных/групповых чатов ── */
-  async function notifyChatRoadmap(chatId, actionText, itemTitle, itemDate) {
-    if (!chatId) return;
-    try {
-      const chat = await db.prepare('select * from chats where id=?').bind(chatId).first();
-      if (!chat) return;
-      const at = nowISO();
-      const datePart = itemDate ? ' · ' + String(itemDate).slice(0, 10) : '';
-      const msgText = `🗺 ${me.name.split(' ')[0]} ${actionText} в роадмапе команды: «${itemTitle}»${datePart}`;
-      await db.prepare('insert into messages (id,chat_id,author_id,text,created_at) values (?,?,?,?,?)')
-        .bind(uid('m'), chatId, me.id, msgText, at).run();
-      await db.prepare('update chats set last_at=? where id=?').bind(at, chatId).run();
-      const members = await db.prepare('select user_id from chat_members where chat_id=? and user_id != ?')
-        .bind(chatId, me.id).all();
-      const otherIds = (members.results || []).map((r) => r.user_id);
-      if (otherIds.length) {
-        const ph = otherIds.map(() => '?').join(',');
-        const subs = await db.prepare(`select * from push_subs where user_id in (${ph})`).bind(...otherIds).all();
-        const payload = JSON.stringify({
-          title: 'Роадмап · ' + chat.title,
-          body: `${me.name.split(' ')[0]} ${actionText}: ${itemTitle}${datePart}`,
-          url: './#/roadmap/team/' + encodeURIComponent(chatId)
-        });
-        for (const sub of (subs.results || [])) {
-          await sendPush(env, sub, payload);
-        }
-      }
-    } catch (e) { /* push best-effort */ }
-  }
-
+  /* ── роадмап: только личный. v1.93: общий роадмап команд убран. Старые записи с chat_id не удаляем:
+     они остаются у автора, у остальных участников чата больше не видны. ── */
   if (path === '/plan' && method === 'GET') {
     if (!me) return notAuth();
-    const chatId = url.searchParams.get('chat') || '';
-    if (chatId) {
-      const mem = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(chatId, me.id).first();
-      if (!mem) return json({ ok: false, error: 'Нет доступа к чату команды' }, 403, origin);
-      const rows = await db.prepare('select * from plan_items where chat_id=? order by start_at limit 400').bind(chatId).all();
-      return json({ ok: true, items: (rows.results || []).map(toPlan) }, 200, origin);
-    }
     const [rows, orgRows2] = await Promise.all([
-      db.prepare(
-        `select * from plan_items
-          where (user_id=? and (chat_id is null or chat_id=''))
-             or (chat_id is not null and chat_id != '' and chat_id in (select chat_id from chat_members where user_id=?))
-          order by start_at limit 600`
-      ).bind(me.id, me.id).all(),
+      db.prepare('select * from plan_items where user_id=? order by start_at limit 600').bind(me.id).all(),
       me.role === 'student'
         ? db.prepare('select * from org_slots where student_id=? order by date limit 300').bind(me.id).all()
         : Promise.resolve({ results: [] })
@@ -4924,18 +4870,16 @@ async function api(request, env, url, origin, ctx) {
   if (path === '/plan/items' && method === 'POST') {
     if (!me) return notAuth();
     const kind = ['milestone', 'track', 'task'].includes(body.kind) ? body.kind : 'task';
-    const chatId = body.chatId ? str(body.chatId, 80) : '';
-    if (chatId) {
-      const mem = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(chatId, me.id).first();
-      if (!mem) return json({ ok: false, error: 'Только участники чата могут менять роадмап команды' }, 403, origin);
-    }
+    // старая версия приложения ещё может прислать chatId — событие всё равно личное
     const id = str(body.id, 60) || uid('p');
+    const taken = await db.prepare('select user_id from plan_items where id=?').bind(id).first();
+    if (taken && taken.user_id !== me.id) return json({ ok: false, error: 'Пункт не найден' }, 404, origin);
     const start = str(body.startAt, 40) || nowISO();
     const title = str(body.title, 200);
     await db.prepare(
       `insert or replace into plan_items (id,user_id,chat_id,kind,title,note,start_at,end_at,done,event_id,checklist,color,importance,notify,notified_at,schedule,created_at,updated_at)
        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,null,?,?,?)`
-    ).bind(id, me.id, chatId || null, kind, title, str(body.note, 600), start,
+    ).bind(id, me.id, null, kind, title, str(body.note, 600), start,
       str(body.endAt, 40), body.done ? 1 : 0, str(body.eventId, 60),
       JSON.stringify(Array.isArray(body.checklist) ? body.checklist.slice(0, 40) : []),
       str(body.color, 20) || 'sky',
@@ -4943,7 +4887,6 @@ async function api(request, env, url, origin, ctx) {
       body.notify ? 1 : 0,
       kind === 'track' && cleanSchedule(body.schedule) ? JSON.stringify(cleanSchedule(body.schedule)) : null,
       nowISO(), nowISO()).run();
-    if (chatId) await notifyChatRoadmap(chatId, 'добавил(а) событие', title, start);
     return json({ ok: true, id }, 201, origin);
   }
 
@@ -4959,13 +4902,7 @@ async function api(request, env, url, origin, ctx) {
       return json({ ok: true }, 200, origin);
     }
     const row = await db.prepare('select * from plan_items where id=?').bind(m[1]).first();
-    if (!row) return json({ ok: false, error: 'Пункт не найден' }, 404, origin);
-    if (row.chat_id) {
-      const mem = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(row.chat_id, me.id).first();
-      if (!mem) return json({ ok: false, error: 'Нет доступа к роадмапу команды' }, 403, origin);
-    } else if (row.user_id !== me.id) {
-      return json({ ok: false, error: 'Пункт не найден' }, 404, origin);
-    }
+    if (!row || row.user_id !== me.id) return json({ ok: false, error: 'Пункт не найден' }, 404, origin);
     const pick = (key, col, max) => (body[key] === undefined ? row[col] : (body[key] === null ? '' : str(body[key], max)));
     const nextTitle = pick('title', 'title', 200);
     const nextStart = pick('startAt', 'start_at', 40);
@@ -4989,12 +4926,6 @@ async function api(request, env, url, origin, ctx) {
         : (row.kind === 'track' && cleanSchedule(body.schedule) ? JSON.stringify(cleanSchedule(body.schedule)) : null),
       nowISO(), m[1]
     ).run();
-    if (row.chat_id && (body.title !== undefined || body.startAt !== undefined || body.done !== undefined)) {
-      const act = body.done !== undefined && !!body.done !== !!row.done
-        ? (nextDone ? 'отметил(а) выполненным' : 'вернул(а) в работу')
-        : 'обновил(а)';
-      await notifyChatRoadmap(row.chat_id, act, nextTitle, nextStart);
-    }
     return json({ ok: true }, 200, origin);
   }
 
@@ -5005,14 +4936,8 @@ async function api(request, env, url, origin, ctx) {
     }
     const row = await db.prepare('select * from plan_items where id=?').bind(m[1]).first();
     if (!row) return json({ ok: true }, 200, origin);
-    if (row.chat_id) {
-      const mem = await db.prepare('select 1 from chat_members where chat_id=? and user_id=?').bind(row.chat_id, me.id).first();
-      if (!mem) return json({ ok: false, error: 'Нет доступа к роадмапу команды' }, 403, origin);
-    } else if (row.user_id !== me.id) {
-      return json({ ok: false, error: 'Пункт не найден' }, 404, origin);
-    }
+    if (row.user_id !== me.id) return json({ ok: false, error: 'Пункт не найден' }, 404, origin);
     await db.prepare('delete from plan_items where id=?').bind(m[1]).run();
-    if (row.chat_id) await notifyChatRoadmap(row.chat_id, 'удалил(а)', row.title, '');
     return json({ ok: true }, 200, origin);
   }
 
@@ -5283,6 +5208,100 @@ async function api(request, env, url, origin, ctx) {
     }, 200, origin);
   }
 
+  /* v1.93: логин из имени — «Алия Нурланова» → aliya.nurlanova; занят — aliya.nurlanova2 и дальше */
+  const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
+    н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '',
+    э: 'e', ю: 'yu', я: 'ya', ә: 'a', ғ: 'g', қ: 'q', ң: 'n', ө: 'o', ұ: 'u', ү: 'u', һ: 'h', і: 'i' };
+  const loginBase = (name) => {
+    const t = Array.from(String(name || '').toLowerCase()).map((ch) => (TRANSLIT[ch] !== undefined ? TRANSLIT[ch] : ch)).join('')
+      .replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 30).replace(/\.+$/, '');
+    return t.length >= 3 ? t : 'student';
+  };
+  const loginOptions = (name) => { const b = loginBase(name); return [b].concat(Array.from({ length: 40 }, (_, i) => b + (i + 2))); };
+  async function busyLogins(list) {
+    const j = JSON.stringify(Array.from(new Set(list)));
+    const [a, b] = await Promise.all([
+      db.prepare('select login from user_logins where login in (select value from json_each(?))').bind(j).all(),
+      db.prepare('select lower(email) as login from users where lower(email) in (select value from json_each(?))').bind(j).all()
+    ]);
+    return new Set((a.results || []).concat(b.results || []).map((x) => x.login));
+  }
+  const pickLogin = (name, busy) => loginOptions(name).find((l) => !busy.has(l))
+    || loginBase(name) + '.' + hex(crypto.getRandomValues(new Uint8Array(3)));
+
+  /* v1.93: ученики списком. Всё одной транзакцией и парой запросов: 100 учеников не упираются в лимиты. */
+  if (path === '/org/users/bulk' && method === 'POST') {
+    if (!isOrgAdmin()) return json({ ok: false, error: 'Добавлять учеников может только администратор организации' }, 403, origin);
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const input = Array.isArray(body.students) ? body.students : [];
+    if (!input.length) return json({ ok: false, error: 'Список пуст' }, 400, origin);
+    if (input.length > 100) return json({ ok: false, error: 'За один раз — не больше 100 учеников' }, 400, origin);
+    const mentorRows = await db.prepare("select id, name from users where org_id=? and (role='org' or org_role='mentor')").bind(org.id).all();
+    const mentorName = {}; (mentorRows.results || []).forEach((x) => { mentorName[x.id] = x.name; });
+    const tags = JSON.stringify((Array.isArray(body.tags) ? body.tags : []).slice(0, 20).map((t) => str(t, 40).replace(/^#/, '')).filter(Boolean));
+
+    const list = input.map((x) => ({
+      name: str(x && x.name, 120).trim().replace(/\s+/g, ' '),
+      grade: String((x && x.grade) || '').trim(),
+      login: str(x && x.login, 120).trim().toLowerCase(),
+      mentorId: String((x && x.mentorId) || '')
+    }));
+    const busy = await busyLogins(list.reduce((acc, x) => acc.concat(x.login ? [x.login] : loginOptions(x.name)), []));
+    const errors = [];
+    const rows = [];
+    list.forEach((x, i) => {
+      const bad = (error) => errors.push({ row: i + 1, name: x.name, error });
+      if (!x.name) return bad('нет имени');
+      if (!['9', '10', '11', '12'].includes(x.grade)) return bad('класс должен быть от 9 до 12');
+      if (x.mentorId && !mentorName[x.mentorId]) return bad('ментор не найден');
+      if (x.login && !/^[a-z0-9._@-]{3,40}$/.test(x.login)) return bad('логин: латиница, цифры, . _ - @');
+      if (x.login && busy.has(x.login)) return bad('логин ' + x.login + ' занят');
+      rows.push(x);
+    });
+    // сначала бронируем логины, указанные явно, потом подбираем остальным
+    const good = [];
+    rows.filter((x) => x.login).forEach((x) => {
+      if (busy.has(x.login)) { errors.push({ row: list.indexOf(x) + 1, name: x.name, error: 'логин ' + x.login + ' повторяется в списке' }); return; }
+      busy.add(x.login); good.push(x);
+    });
+    rows.filter((x) => !x.login).forEach((x) => { x.login = pickLogin(x.name, busy); busy.add(x.login); good.push(x); });
+    good.sort((a, b) => list.indexOf(a) - list.indexOf(b));
+    errors.sort((a, b) => a.row - b.row);
+    if (!good.length) return json({ ok: false, error: 'Никого не добавили: ' + errors[0].error, errors }, 400, origin);
+
+    // случайный пароль, который никто не знает: ученик задаёт свой по ссылке
+    const salt = newSalt();
+    const hash = await hashPassword(hex(crypto.getRandomValues(new Uint8Array(32))), salt);
+    const colors = ['mint', 'sky', 'sun', 'blush', 'lavender'];
+    const expires = new Date(Date.now() + 7 * 864e5).toISOString();
+    for (const x of good) {
+      x.id = uid('u');
+      x.email = x.login.includes('@') ? x.login : null;
+      x.color = colors[Math.floor(Math.random() * colors.length)];
+      x.token = hex(crypto.getRandomValues(new Uint8Array(24)));
+      x.inv = await sha256(x.token);
+      x.mentorId = x.mentorId || null;
+    }
+    const j = JSON.stringify(good.map((x) => ({ id: x.id, name: x.name, email: x.email, grade: x.grade, color: x.color, login: x.login, mentor: x.mentorId, inv: x.inv })));
+    const at = nowISO();
+    const f = (k) => "json_extract(value,'$." + k + "')";
+    await db.batch([
+      db.prepare(`insert into users (id,name,email,pass_hash,salt,role,grade,color,org_id,school,city,created_by_org_id,created_at)
+        select ${f('id')},${f('name')},${f('email')},?,?,'student',${f('grade')},${f('color')},?,?,?,?,? from json_each(?)`)
+        .bind(hash, salt, org.id, org.name, org.city || '', org.id, at, j),
+      db.prepare(`insert into user_logins (login,user_id,created_at) select ${f('login')},${f('id')},? from json_each(?)`).bind(at, j),
+      db.prepare(`insert into org_students (user_id,mentor_id,tags,grade,gpa,gpa_note,sat,sat_note,ielts,ielts_note,goal,goal_note,status,updated_at)
+        select ${f('id')},${f('mentor')},?,${f('grade')},'','','','','','','','','plan',? from json_each(?)`).bind(tags, at, j),
+      db.prepare(`insert into org_invites (id,kind,org_id,user_id,created_by,created_at,expires_at,max_uses)
+        select ${f('inv')},'setup',?,${f('id')},?,?,?,1 from json_each(?)`).bind(org.id, me.id, at, expires, j)
+    ]);
+    await audit(env, me.id, 'org.users.bulk', org.id, 'добавлено учеников: ' + good.length);
+    return json({ ok: true, setupExpires: expires, errors,
+      created: good.map((x) => ({ id: x.id, name: x.name, grade: x.grade, login: x.login, setupToken: x.token,
+        mentorName: x.mentorId ? mentorName[x.mentorId] : '' })) }, 201, origin);
+  }
+
   if (path === '/org/users' && method === 'POST') {
     if (!isOrgAdmin()) {
       return json({ ok: false, error: 'Создавать учеников и менторов может только администратор организации' }, 403, origin);
@@ -5290,7 +5309,10 @@ async function api(request, env, url, origin, ctx) {
     const org = await myOrgRow();
     if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
 
-    const login = str(body.login, 120).toLowerCase();
+    // v1.93: логин можно не заполнять — подберём из имени
+    if (!str(body.name, 120).trim()) return json({ ok: false, error: 'Нужны имя и фамилия' }, 400, origin);
+    const login = str(body.login, 120).trim().toLowerCase()
+      || pickLogin(body.name, await busyLogins(loginOptions(body.name)));
     if (!/^[a-z0-9._@-]{3,40}$/.test(login)) {
       return json({ ok: false, error: 'Логин: 3–40 символов, латиница, цифры, . _ - @' }, 400, origin);
     }
@@ -5718,6 +5740,9 @@ async function api(request, env, url, origin, ctx) {
   }
 
   /* ── Календарь слотов созвона ментора и бронирования учеников ── */
+  /* v1.93: ментор узнаёт о записи и отмене, ученик — об отмене. Имён в пуше нет: его видно на заблокированном экране. */
+  const callWhen = (r) => String(r.slot_date || '').slice(0, 10).split('-').reverse().slice(0, 2).join('.') + ' в ' + (r.slot_time || '17:00');
+  const pushCall = (userId, title, r, url) => pushToUser(env, userId, { title, body: callWhen(r), url });
   function mapCallSlot(cs, userMap) {
     const st = cs.student_id && userMap ? userMap[cs.student_id] : null;
     const mn = cs.mentor_id && userMap ? userMap[cs.mentor_id] : null;
@@ -5769,16 +5794,36 @@ async function api(request, env, url, origin, ctx) {
     if (!/^\d{2}:\d{2}$/.test(time)) return json({ ok: false, error: 'Укажите время слота (ЧЧ:ММ)' }, 400, origin);
     const targetMentorId = isMentor() ? me.id : String(body.mentorId || me.id);
 
-    const dup = await db.prepare('select id from org_call_slots where org_id=? and mentor_id=? and slot_date=? and slot_time=?')
-      .bind(org.id, targetMentorId, date, time).first();
-    if (dup) return json({ ok: false, error: 'На это время слот уже открыт' }, 409, origin);
-
-    const id = uid('cs');
+    /* v1.93: сразу несколько слотов подряд (count) и повтор по неделям (weeks). То, что пересекается
+       с уже открытыми слотами ментора, пропускаем. */
+    const count = Math.max(1, Math.min(8, Math.floor(Number(body.count)) || 1));
+    const weeks = Math.max(1, Math.min(12, Math.floor(Number(body.weeks)) || 1));
+    const mins = (t) => { const p = String(t || '17:00').split(':').map(Number); return (p[0] || 0) * 60 + (p[1] || 0); };
+    const hhmm = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+    const base = Date.parse(date + 'T00:00:00Z');
+    if (isNaN(base) || mins(time) >= 1440) return json({ ok: false, error: 'Проверьте дату и время слота' }, 400, origin);
+    const lastDay = new Date(base + (weeks - 1) * 7 * 864e5).toISOString().slice(0, 10);
+    const busyRows = await db.prepare('select slot_date, slot_time, duration from org_call_slots where org_id=? and mentor_id=? and slot_date>=? and slot_date<=?')
+      .bind(org.id, targetMentorId, date, lastDay).all();
+    const taken = (busyRows.results || []).map((x) => ({ d: x.slot_date, a: mins(x.slot_time), b: mins(x.slot_time) + (Number(x.duration) || 60) }));
+    const fresh = [];
+    let skipped = 0;
+    for (let w = 0; w < weeks; w++) {
+      const d = new Date(base + w * 7 * 864e5).toISOString().slice(0, 10);
+      for (let i = 0; i < count; i++) {
+        const from = mins(time) + i * duration;
+        if (from + duration > 1440 && i > 0) { skipped += 1; continue; }
+        if (taken.some((t) => t.d === d && from < t.b && from + duration > t.a)) { skipped += 1; continue; }
+        fresh.push({ id: uid('cs'), d, t: hhmm(from) });
+      }
+    }
+    if (!fresh.length) return json({ ok: false, error: 'На это время слот уже открыт' }, 409, origin);
     await db.prepare(
-      'insert into org_call_slots (id,org_id,mentor_id,slot_date,slot_time,duration,link,student_id,topic,importance,org_slot_id,created_at,booked_at) values (?,?,?,?,?,?,?,null,null,\'middle\',null,?,null)'
-    ).bind(id, org.id, targetMentorId, date, time, duration, link, nowISO()).run();
-    await audit(env, me.id, 'org.callslot.open', id, date + ' ' + time + ' · ' + duration + ' мин');
-    return json({ ok: true, id }, 201, origin);
+      `insert into org_call_slots (id,org_id,mentor_id,slot_date,slot_time,duration,link,student_id,topic,importance,org_slot_id,created_at,booked_at)
+       select json_extract(value,'$.id'),?,?,json_extract(value,'$.d'),json_extract(value,'$.t'),?,?,null,null,'middle',null,?,null from json_each(?)`
+    ).bind(org.id, targetMentorId, duration, link, nowISO(), JSON.stringify(fresh)).run();
+    await audit(env, me.id, 'org.callslot.open', fresh[0].id, date + ' ' + time + ' · ' + duration + ' мин' + (fresh.length > 1 ? ' · слотов: ' + fresh.length : ''));
+    return json({ ok: true, id: fresh[0].id, created: fresh.length, skipped }, 201, origin);
   }
 
   m = path.match(/^\/org\/call-slots\/([^/]+)(\/cancel)?$/);
@@ -5793,6 +5838,7 @@ async function api(request, env, url, origin, ctx) {
       if (row.org_slot_id) await db.prepare('delete from org_slots where id=?').bind(row.org_slot_id).run();
       await db.prepare('update org_call_slots set student_id=null, topic=null, org_slot_id=null, booked_at=null where id=?').bind(row.id).run();
       await audit(env, me.id, 'org.callslot.cancel', row.id, row.slot_date + ' ' + row.slot_time + (row.topic ? ' · ' + row.topic : ''));
+      if (row.student_id) await pushCall(row.student_id, 'Созвон с ментором отменён', row, './#/roadmap');
       return json({ ok: true }, 200, origin);
     }
 
@@ -5800,6 +5846,7 @@ async function api(request, env, url, origin, ctx) {
       if (row.org_slot_id) await db.prepare('delete from org_slots where id=?').bind(row.org_slot_id).run();
       await db.prepare('delete from org_call_slots where id=?').bind(row.id).run();
       await audit(env, me.id, row.student_id ? 'org.callslot.cancel' : 'org.callslot.delete', row.id, row.slot_date + ' ' + row.slot_time);
+      if (row.student_id) await pushCall(row.student_id, 'Созвон с ментором отменён', row, './#/roadmap');
       return json({ ok: true }, 200, origin);
     }
   }
@@ -5953,6 +6000,7 @@ async function api(request, env, url, origin, ctx) {
       if (slotRow.org_slot_id) await db.prepare('delete from org_slots where id=?').bind(slotRow.org_slot_id).run();
       await db.prepare('update org_call_slots set student_id=null, topic=null, org_slot_id=null, booked_at=null where id=?').bind(slotRow.id).run();
       await audit(env, me.id, 'org.callslot.cancel', slotRow.id, slotRow.slot_date + ' ' + slotRow.slot_time);
+      await pushCall(slotRow.mentor_id, 'Ученик отменил созвон', slotRow, './#/org/calendar');
       return json({ ok: true }, 200, origin);
     }
 
@@ -5986,6 +6034,7 @@ async function api(request, env, url, origin, ctx) {
       slotRow.slot_date, '', '', '', slotRow.slot_time || '17:00', slotRow.link || '', 'call', importance, me.id, nowISO()).run();
 
     await audit(env, me.id, 'org.callslot.book', slotRow.id, slotRow.slot_date + ' ' + (slotRow.slot_time || '') + ' · ' + topic);
+    await pushCall(slotRow.mentor_id, 'Новая запись на созвон', slotRow, './#/org/calendar');
     return json({ ok: true, id: slotRow.id, orgSlotId }, 200, origin);
   }
 
@@ -6174,7 +6223,7 @@ async function api(request, env, url, origin, ctx) {
       db.prepare('select * from org_portfolio where user_id=? order by created_at desc limit 200').bind(id).all(),
       db.prepare('select * from org_slots where org_id=? and student_id=? order by date limit 500').bind(org.id, id).all(),
       db.prepare('select * from feed_events where id in (select event_id from saved_events where user_id=?) limit 100').bind(id).all(),
-      db.prepare("select * from plan_items where user_id=? and (chat_id is null or chat_id='') order by start_at limit 300").bind(id).all(),
+      db.prepare('select * from plan_items where user_id=? order by start_at limit 300').bind(id).all(),
       db.prepare(`select r.*, a.name as author_name from org_reports r left join users a on a.id=r.created_by
         where r.user_id=? and (r.org_id=? or (r.org_id is null and a.org_id=?))
         order by r.created_at desc limit 30`).bind(id, org.id, org.id).all(),
@@ -6183,31 +6232,6 @@ async function api(request, env, url, origin, ctx) {
         ? db.prepare('select login from user_logins where user_id=? order by created_at limit 1').bind(id).first()
         : Promise.resolve(null)
     ]);
-
-    // аудит 2.3: команды ученика (групповые чаты) и их роадмапы — только чтение для ментора
-    const teamChats = await db.prepare(
-      `select c.id, c.title from chats c
-         join chat_members cm on cm.chat_id=c.id and cm.user_id=?
-        where coalesce(c.kind,'group')!='direct'
-          and exists (select 1 from plan_items p where p.chat_id=c.id)
-        order by c.last_at desc limit 20`
-    ).bind(id).all();
-    const teamList = teamChats.results || [];
-    const [teamItems, teamMembers] = teamList.length
-      ? await Promise.all([
-          db.prepare(`select * from plan_items where chat_id in (${teamList.map(() => '?').join(',')}) order by start_at limit 400`)
-            .bind(...teamList.map((t) => t.id)).all(),
-          db.prepare(`select cm.chat_id, u.name from chat_members cm join users u on u.id=cm.user_id
-                       where cm.chat_id in (${teamList.map(() => '?').join(',')})`)
-            .bind(...teamList.map((t) => t.id)).all()
-        ])
-      : [{ results: [] }, { results: [] }];
-    const teams = teamList.map((t) => ({
-      chatId: t.id,
-      title: t.title || 'Команда',
-      members: (teamMembers.results || []).filter((x) => x.chat_id === t.id).map((x) => x.name),
-      items: (teamItems.results || []).filter((p) => p.chat_id === t.id).map(toPlan)
-    }));
 
     const st = studentStatus(slots.results || []);
     const pf = portfolio.results || [];
@@ -6241,7 +6265,6 @@ async function api(request, env, url, origin, ctx) {
         status: x.status || 'plan'
       })),
       plan: (plans.results || []).map(toPlan),
-      teams,
       reports: (reports.results || []).map((r) => ({
         id: r.id, period: r.period, comment: r.comment || '', createdAt: r.created_at, author: r.author_name || '', payload: P2(r.payload, null)
       }))
@@ -7760,6 +7783,9 @@ async function api(request, env, url, origin, ctx) {
         addTargetPerson(uname);
         human = whoPhrase + ' добавил участника' +
           (uname ? ' «' + uname + '»' : '') + ' в организацию' + (d ? ' (' + d + ')' : '');
+      } else if (act === 'org.users.bulk') {
+        category = 'org'; tone = 'mint';
+        human = whoPhrase + ' добавил учеников списком' + (d ? ' (' + d + ')' : '');
       } else if (act === 'org.student.attach') {
         category = 'org'; tone = 'mint';
         const uname = resolvePersonName(t) || 'ученик';
@@ -8013,13 +8039,13 @@ async function api(request, env, url, origin, ctx) {
         'начиная с «— ». Если о сроках не говорили — не выдумывай.';
     }
     if (mode === 'tasks') {
-      return head + '\n\n' + ctx + '\n\nВыдели конкретные задачи для общего роадмапа проекта. ' +
+      return head + '\n\n' + ctx + '\n\nВыдели конкретные задачи, которые участники добавят себе в роадмап. ' +
         'Верни ТОЛЬКО список, каждая строка в формате «Название задачи | YYYY-MM-DD» (если срок не звучал — ' +
         'оставь только название). От 2 до 6 строк, без нумерации, без пояснений, без пустых строк.';
     }
     if (mode === 'agent') {
-      const now = nowISO();
-      return head + '\n\n' + ctx + '\n\nСейчас: ' + now + ' (UTC). Часовой пояс команды — Москва (UTC+3).' +
+      const now = new Date(Date.now() + KZ_OFF_MS).toISOString().slice(0, 16);
+      return head + '\n\n' + ctx + '\n\nСейчас: ' + now + ' по времени Казахстана (UTC+5). Все времена — тоже по Казахстану.' +
         '\nУчастник просит: «' + (question || '') + '»' +
         '\n\nТы умеешь три вещи и обязан ответить ТОЛЬКО одним валидным JSON-объектом: без markdown, ' +
         'без пояснений, без текста до и после. Ключи и значения — только в двойных кавычках, между ключом и ' +
@@ -8116,12 +8142,10 @@ async function api(request, env, url, origin, ctx) {
   }
 
   /* ищем задачу роадмапа по названию (терпим к регистру и кавычкам) */
-  async function findPlanTarget(chatId, teamChat, userId, title) {
+  async function findPlanTarget(userId, title) {
     const want = String(title || '').toLowerCase().replace(/[«»"']/g, '').trim();
     if (!want) return null;
-    const rows = teamChat
-      ? await db.prepare("select id,title from plan_items where chat_id=? and coalesce(done,0)=0 order by start_at limit 100").bind(chatId).all()
-      : await db.prepare("select id,title from plan_items where user_id=? and chat_id is null and coalesce(done,0)=0 order by start_at limit 100").bind(userId).all();
+    const rows = await db.prepare('select id,title from plan_items where user_id=? and coalesce(done,0)=0 order by start_at limit 100').bind(userId).all();
     const list = rows.results || [];
     const norm = (v) => String(v || '').toLowerCase().replace(/[«»"']/g, '').trim();
     return list.find((r) => norm(r.title) === want)
@@ -8134,8 +8158,9 @@ async function api(request, env, url, origin, ctx) {
     if (!w) return nowISO();
     const m = w.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
     if (!m) return nowISO();
-    const iso = m[1] + '-' + m[2] + '-' + m[3] + 'T' + (m[4] || '09') + ':' + (m[5] || '00') + ':00.000Z';
-    return iso;
+    // v1.93: «в 12:00» — это 12:00 по Казахстану; раньше записывали как UTC, и событие вставало на 17:00
+    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 9), +(m[5] || 0)) - KZ_OFF_MS;
+    return isFinite(ms) ? new Date(ms).toISOString() : nowISO();
   }
 
   function chainKind(chatRow) {
@@ -8154,10 +8179,9 @@ async function api(request, env, url, origin, ctx) {
       const names = (mem.results || []).map((r) => r.name).filter(Boolean);
       if (names.length) parts.push('Участники: ' + names.join(', '));
     } catch (e) {}
-    try {
-      const rows = teamChat
-        ? await db.prepare("select title,start_at,done from plan_items where chat_id=? and coalesce(done,0)=0 order by start_at limit 30").bind(chatId).all()
-        : await db.prepare("select title,start_at,done from plan_items where user_id=? and chat_id is null and coalesce(done,0)=0 order by start_at limit 30").bind(userId).all();
+    // в группе личный роадмап боту не показываем: его ответ увидят все участники
+    if (!teamChat) try {
+      const rows = await db.prepare('select title,start_at,done from plan_items where user_id=? and coalesce(done,0)=0 order by start_at limit 30').bind(userId).all();
       const items = (rows.results || []).map((r) =>
         '• ' + String(r.title || '').slice(0, 80) + (r.start_at ? ' — ' + String(r.start_at).slice(0, 10) : ''));
       parts.push(items.length ? ('Уже в роадмапе:\n' + items.join('\n')) : 'Роадмап пока пустой.');
@@ -8244,7 +8268,7 @@ async function api(request, env, url, origin, ctx) {
           await db.prepare(
             'insert into plan_items (id,user_id,chat_id,kind,title,note,start_at,end_at,done,event_id,checklist,color,created_at,updated_at) ' +
             'values (?,?,?,?,?,?,?,?,0,?,?,?,?,?)'
-          ).bind(pid, me.id, teamChat ? m[1] : null, 'task', it.title,
+          ).bind(pid, me.id, null, 'task', it.title,
             'Добавил бот по просьбе участника', planStartFrom(it.when), '',
             null, '[]', 'sky', nowISO(), nowISO()).run();
           created.push({ id: pid, title: it.title, when: it.when || '' });
@@ -8255,10 +8279,15 @@ async function api(request, env, url, origin, ctx) {
           if (!mm) return 'без срока';
           return Number(mm[3]) + ' ' + MON[Number(mm[2]) - 1] + (mm[4] ? ', ' + mm[4] + ':' + mm[5] : '');
         };
-        finalText = 'Добавил в роадмап: ' + created.map((c) => '«' + c.title + '» — ' + human(c.when)).join('; ') + '.';
+        finalText = 'Добавил в роадмап (' + firstNameOnly(me.name) + '): ' + created.map((c) => '«' + c.title + '» — ' + human(c.when)).join('; ') +
+          '. Остальные могут добавить себе кнопкой ниже.';
         att = JSON.stringify({ kind: 'ai', mode: 'plan', model: res.model || '', askedBy: me.id, created });
+      } else if (plan.action === 'edit' && teamChat) {
+        finalText = 'Роадмап теперь у каждого свой: откройте событие в своём роадмапе и поменяйте его там. ' +
+          'Если дата сдвинулась у всех, напишите «добавь в роадмап …» с новой датой — каждый добавит себе.';
+        att = JSON.stringify({ kind: 'ai', mode: 'ask', model: res.model || '', askedBy: me.id });
       } else if (plan.action === 'edit' && plan.items.length) {
-        const target = await findPlanTarget(m[1], teamChat, me.id, plan.items[0].title);
+        const target = await findPlanTarget(me.id, plan.items[0].title);
         if (!target) {
           finalText = 'Не нашёл в роадмапе задачу «' + String(plan.items[0].title || '').slice(0, 80) +
             '». Если нужно — напишите: «добавь в роадмап ' + String(plan.items[0].title || '').slice(0, 60) + '».';
@@ -8314,14 +8343,16 @@ async function api(request, env, url, origin, ctx) {
     const att = P(row.attachment, null) || {};
     if (!att.proposal || att.mode !== 'edit') return json({ ok: false, error: 'Нет предложения по правке' }, 400, origin);
     if (att.applied || att.cancelled) return json({ ok: true, already: true }, 200, origin);
+    // правка касается личного роадмапа того, кто просил, — подтвердить может только он
+    if (att.askedBy !== me.id) return json({ ok: false, error: 'Подтвердить может только тот, кто просил бота' }, 403, origin);
     const pr = att.proposal;
     if (decision === 'apply') {
       if (pr.op === 'delete') {
-        await db.prepare('delete from plan_items where id=?').bind(pr.targetId).run();
+        await db.prepare('delete from plan_items where id=? and user_id=?').bind(pr.targetId, me.id).run();
       } else if (pr.op === 'rename' && pr.title) {
-        await db.prepare('update plan_items set title=?, updated_at=? where id=?').bind(String(pr.title).slice(0, 160), nowISO(), pr.targetId).run();
+        await db.prepare('update plan_items set title=?, updated_at=? where id=? and user_id=?').bind(String(pr.title).slice(0, 160), nowISO(), pr.targetId, me.id).run();
       } else if (pr.op === 'move' && pr.when) {
-        await db.prepare('update plan_items set start_at=?, updated_at=? where id=?').bind(planStartFrom(pr.when), nowISO(), pr.targetId).run();
+        await db.prepare('update plan_items set start_at=?, updated_at=? where id=? and user_id=?').bind(planStartFrom(pr.when), nowISO(), pr.targetId, me.id).run();
       }
       att.applied = true;
     } else {
