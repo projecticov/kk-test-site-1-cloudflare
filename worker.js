@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-20 21:00 · 35995a74
+   Сборка: 2026-12-28 14:08 · 10d0b189
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-20 21:00 · 35995a74';
+const BUILD = '2026-12-28 14:08 · 10d0b189';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -543,6 +543,10 @@ const COLUMNS = [
   ['plan_items', 'notify', 'integer default 0'],
   ['plan_items', 'notified_at', 'text'],
   ['org_slots', 'notified_at', 'text'],
+  /* v1.92: из какого пункта шаблона создано событие — чтобы повторное назначение не дублировало */
+  ['org_slots', 'tpl_key', 'text'],
+  /* v1.92: сохранённый отчёт видит только та организация, которая его сделала */
+  ['org_reports', 'org_id', 'text'],
   /* v1.59: расписание занятий марафона {days:[1..7], time:'HH:MM', tz:<минуты getTimezoneOffset>}
      и момент последнего напоминания о занятии */
   ['plan_items', 'schedule', 'text'],
@@ -5743,10 +5747,10 @@ async function api(request, env, url, origin, ctx) {
     if (!org) return json({ ok: true, slots: [] }, 200, origin);
     const qMentor = url.searchParams.get('mentor') || '';
     const rows = isMentor()
-      ? await db.prepare('select * from org_call_slots where org_id=? and mentor_id=? order by slot_date, slot_time limit 500').bind(org.id, me.id).all()
+      ? await db.prepare('select * from org_call_slots where org_id=? and mentor_id=? and slot_date>=date(\'now\',\'-100 days\') order by slot_date, slot_time limit 5000').bind(org.id, me.id).all()
       : (qMentor
-          ? await db.prepare('select * from org_call_slots where org_id=? and mentor_id=? order by slot_date, slot_time limit 500').bind(org.id, qMentor).all()
-          : await db.prepare('select * from org_call_slots where org_id=? order by slot_date, slot_time limit 500').bind(org.id).all());
+          ? await db.prepare('select * from org_call_slots where org_id=? and mentor_id=? and slot_date>=date(\'now\',\'-100 days\') order by slot_date, slot_time limit 5000').bind(org.id, qMentor).all()
+          : await db.prepare('select * from org_call_slots where org_id=? and slot_date>=date(\'now\',\'-100 days\') order by slot_date, slot_time limit 5000').bind(org.id).all());
     const uRows = await db.prepare('select id,name,grade,color from users where org_id=?').bind(org.id).all();
     const uMap = {};
     (uRows.results || []).forEach((u) => { uMap[u.id] = u; });
@@ -5810,8 +5814,26 @@ async function api(request, env, url, origin, ctx) {
      - иначе 'plan'. */
   const RISK_WINDOW_DAYS = 30;
   const RISK_HIGH_LATE_DAYS = 7;
-  function studentStatus(slots) {
-    if (!slots.length) return { status: 'empty', overdue: 0, worst: '', days: 0 };
+  /* v1.92: для радара нужны только незакрытые события: будущие и просроченные не больше месяца.
+     Раньше брали первые 1000–2000 событий организации от самых старых, и у большого агентства
+     свежие просрочки в выборку не попадали: все ученики были «по плану». */
+  async function radarSlots(orgId) {
+    const from = new Date(Date.now() - (RISK_WINDOW_DAYS + 1) * 864e5).toISOString().slice(0, 10);
+    const [open, any] = await Promise.all([
+      db.prepare(`select id,student_id,title,note,date,end_date,slot_time,link,kind,importance,notify,done from org_slots
+        where org_id=? and coalesce(done,0)=0 and (date>=? or coalesce(end_date,'')>=?) order by date`).bind(orgId, from, from).all(),
+      db.prepare('select distinct student_id from org_slots where org_id=?').bind(orgId).all()
+    ]);
+    const by = {};
+    (any.results || []).forEach((r) => { if (r.student_id) by[r.student_id] = []; });
+    (open.results || []).forEach((s) => { if (by[s.student_id]) by[s.student_id].push(s); });
+    return { results: open.results || [], by };
+  }
+  // нет ни одного события — «Нет событий»; события были, но все закрыты или давние — «По плану»
+  const radarStatus = (radar, id) => (radar.by[id] ? studentStatus(radar.by[id], true) : studentStatus([]));
+
+  function studentStatus(slots, hasAny) {
+    if (!slots.length && !hasAny) return { status: 'empty', overdue: 0, worst: '', days: 0 };
     const todayMs = Date.parse(nowISO().slice(0, 10) + 'T00:00:00Z');
     const lateDays = (s) => Math.round((todayMs - Date.parse(String(s.end_date || s.date || '').slice(0, 10) + 'T00:00:00Z')) / 864e5);
     const isHigh = (s) => s.importance === 'high' || s.kind === 'milestone';
@@ -5975,15 +5997,15 @@ async function api(request, env, url, origin, ctx) {
     const [members, cards, slots, templates, tagGroups, orgLogins, callSlotRows] = await Promise.all([
       db.prepare('select * from users where org_id=? order by name limit 500').bind(org.id).all(),
       db.prepare('select * from org_students').all(),
-      db.prepare('select * from org_slots where org_id=? order by date limit 1000').bind(org.id).all(),
+      radarSlots(org.id),
       db.prepare('select * from roadmap_templates where org_id=? order by created_at desc limit 100').bind(org.id).all(),
       db.prepare('select * from org_tag_groups where org_id=? order by created_at asc').bind(org.id).all(),
       isOrgAdmin()
         ? db.prepare('select ul.user_id, ul.login from user_logins ul join users u on u.id=ul.user_id where u.org_id=?').bind(org.id).all()
         : Promise.resolve({ results: [] }),
       isMentor()
-        ? db.prepare('select * from org_call_slots where org_id=? and mentor_id=? order by slot_date, slot_time limit 500').bind(org.id, me.id).all()
-        : db.prepare('select * from org_call_slots where org_id=? order by slot_date, slot_time limit 500').bind(org.id).all()
+        ? db.prepare('select * from org_call_slots where org_id=? and mentor_id=? and slot_date>=date(\'now\',\'-100 days\') order by slot_date, slot_time limit 5000').bind(org.id, me.id).all()
+        : db.prepare('select * from org_call_slots where org_id=? and slot_date>=date(\'now\',\'-100 days\') order by slot_date, slot_time limit 5000').bind(org.id).all()
     ]);
 
     const loginMap = {};
@@ -6004,15 +6026,13 @@ async function api(request, env, url, origin, ctx) {
     const mentorIds = new Set(mentors.map((m) => m.id));
     const students = rows.filter((u) => u.role === 'student' && u.org_role !== 'mentor');
 
-    const slotsBy = {};
-    (slots.results || []).forEach((s) => { (slotsBy[s.student_id] = slotsBy[s.student_id] || []).push(s); });
     Object.keys(cardMap).forEach((k) => {
       if (cardMap[k].mentor_id && !mentorIds.has(cardMap[k].mentor_id)) cardMap[k] = Object.assign({}, cardMap[k], { mentor_id: null });
     });
 
     const fullList = students.map((u) => {
-      const mine = slotsBy[u.id] || [];
-      const st = studentStatus(mine);
+      const mine = slots.by[u.id] || [];
+      const st = radarStatus(slots, u.id);
       const card = cardMap[u.id] ? cardOf(cardMap[u.id]) : { userId: u.id, tags: [], status: st.status };
       const todayIso = nowISO().slice(0, 10);
       const upcomingPoint = mine.filter((s) => !s.done && String(s.date || '').slice(0, 10) >= todayIso)
@@ -6155,7 +6175,9 @@ async function api(request, env, url, origin, ctx) {
       db.prepare('select * from org_slots where org_id=? and student_id=? order by date limit 500').bind(org.id, id).all(),
       db.prepare('select * from feed_events where id in (select event_id from saved_events where user_id=?) limit 100').bind(id).all(),
       db.prepare("select * from plan_items where user_id=? and (chat_id is null or chat_id='') order by start_at limit 300").bind(id).all(),
-      db.prepare('select * from org_reports where user_id=? order by created_at desc limit 30').bind(id).all(),
+      db.prepare(`select r.*, a.name as author_name from org_reports r left join users a on a.id=r.created_by
+        where r.user_id=? and (r.org_id=? or (r.org_id is null and a.org_id=?))
+        order by r.created_at desc limit 30`).bind(id, org.id, org.id).all(),
       db.prepare('select * from org_sprints where org_id=? and user_id=? order by start_date limit 60').bind(org.id, id).all(),
       isOrgAdmin()
         ? db.prepare('select login from user_logins where user_id=? order by created_at limit 1').bind(id).first()
@@ -6221,7 +6243,7 @@ async function api(request, env, url, origin, ctx) {
       plan: (plans.results || []).map(toPlan),
       teams,
       reports: (reports.results || []).map((r) => ({
-        id: r.id, period: r.period, comment: r.comment || '', createdAt: r.created_at, payload: P2(r.payload, null)
+        id: r.id, period: r.period, comment: r.comment || '', createdAt: r.created_at, author: r.author_name || '', payload: P2(r.payload, null)
       }))
     }, 200, origin);
   }
@@ -6468,7 +6490,7 @@ async function api(request, env, url, origin, ctx) {
     if (!row) return json({ ok: false, error: 'Шаблон не найден' }, 404, origin);
 
     if (m[2] === '/assign' && method === 'POST') {
-      const ids = Array.isArray(body.userIds) ? body.userIds.map(String).slice(0, 200) : [];
+      const wanted = Array.isArray(body.userIds) ? Array.from(new Set(body.userIds.map(String))).slice(0, 200) : [];
       const items = P2(row.items, []);
       const now = new Date();
       const baseSchoolYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
@@ -6477,24 +6499,47 @@ async function api(request, env, url, origin, ctx) {
       const startRaw = String(body.startDate || '').slice(0, 10);
       const startDate = /^\d{4}-\d{2}-\d{2}$/.test(startRaw)
         ? new Date(startRaw + 'T09:00:00') : new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      for (const sid of ids) {
-        if (!(await canSeeStudent(org, sid))) continue;
-        const [stUser, stCard] = await Promise.all([
-          db.prepare('select grade from users where id=?').bind(sid).first(),
-          db.prepare('select grade from org_students where user_id=?').bind(sid).first()
-        ]);
-        const parsedStuGrade = parseInt(String((stCard && stCard.grade) || (stUser && stUser.grade) || '10'), 10);
+
+      /* v1.92: список учеников и их события берём одним запросом на всех, вставляем одним запросом
+         через json_each. Раньше было по запросу на каждое событие — на большом потоке это упирается
+         в лимит запросов Cloudflare. */
+      const [stuRows, haveRows] = await Promise.all([
+        db.prepare(
+          `select u.id, u.grade as ugrade, c.grade as cgrade from users u left join org_students c on c.user_id=u.id
+            where u.org_id=? and u.role='student' and coalesce(u.org_role,'')!='mentor'
+              and u.id in (select value from json_each(?))`).bind(org.id, JSON.stringify(wanted)).all(),
+        db.prepare(
+          `select student_id, title, date, tpl_key from org_slots
+            where org_id=? and student_id in (select value from json_each(?))`).bind(org.id, JSON.stringify(wanted)).all()
+      ]);
+      const have = new Set();
+      for (const h of (haveRows.results || [])) {
+        if (h.tpl_key) have.add(h.student_id + '|k|' + h.tpl_key);
+        have.add(h.student_id + '|d|' + h.title + '|' + String(h.date || '').slice(0, 10));
+      }
+
+      const COURSE_PALETTE = ['#FF9F43', '#8B8DF0', '#3CC9B5', '#FF7AA8'];
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const createdAt = nowISO();
+      const fresh = [];
+      const cardsNew = [];
+      let skippedPast = 0;
+      let skippedDup = 0;
+      for (const stu of (stuRows.results || [])) {
+        const sid = stu.id;
+        const parsedStuGrade = parseInt(String(stu.cgrade || stu.ugrade || '10'), 10);
         const stuGrade = [9, 10, 11, 12].includes(parsedStuGrade) ? parsedStuGrade : 10;
-
-        await db.prepare(
-          `insert into org_students (user_id,mentor_id,tags,grade,gpa,gpa_note,sat,sat_note,ielts,ielts_note,goal,goal_note,status,template_id,updated_at)
-           values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-           on conflict(user_id) do update set template_id=excluded.template_id, updated_at=excluded.updated_at`
-        ).bind(sid, null, '[]', String(stuGrade), '', '', '', '', '', '', '', '', 'plan', row.id, nowISO()).run();
-
-        const COURSE_PALETTE = ['#FF9F43', '#8B8DF0', '#3CC9B5', '#FF7AA8'];
+        cardsNew.push({ id: sid, grade: String(stuGrade) });
         let cIdx = 0;
-        const pad2 = (n) => String(n).padStart(2, '0');
+        const seenTitle = {};
+        /* Прошедшие пункты не создаём: ученик их не выполнял, а раньше они сразу помечались
+           «сделано» и попадали в отчёт родителям. Уже назначенные пункты не дублируем: узнаём их
+           по tpl_key (даже если ментор сдвинул дату), старые записи — по названию и дате. */
+        const add = (key, s) => {
+          if ((s.end || s.date) < todayIso) { skippedPast += 1; return; }
+          if (have.has(sid + '|k|' + key) || have.has(sid + '|d|' + s.title + '|' + s.date)) { skippedDup += 1; return; }
+          fresh.push(Object.assign({ id: uid('slot'), sid, key }, s));
+        };
         for (const it of items) {
           const itemGradeNum = parseInt(String(it.grade || ''), 10);
           // Если у шаблона несколько классов (10, 11, 12), не дублируем уже прошедшие младшие классы
@@ -6502,6 +6547,12 @@ async function api(request, env, url, origin, ctx) {
           const itemSchoolYear = [9, 10, 11, 12].includes(itemGradeNum)
             ? baseSchoolYear + (itemGradeNum - stuGrade)
             : baseSchoolYear;
+          const isCourse = it.kind === 'course';
+          const isCall = it.kind === 'call';
+          const title = String(it.title || '');
+          const nameKey = itemSchoolYear + '|' + (it.kind || 'date') + '|' + title;
+          seenTitle[nameKey] = (seenTitle[nameKey] || 0) + 1;
+          const key = row.id + '|' + nameKey + '|' + seenTitle[nameKey];
 
           const monthIdx = Math.max(0, Math.min(11, Number(it.month) || 0));
           const dayNum = Math.max(1, Math.min(28, Number(it.day) || 1));
@@ -6514,19 +6565,14 @@ async function api(request, env, url, origin, ctx) {
             startIso = calY + '-' + pad2(monthIdx + 1) + '-' + pad2(dayNum);
           }
 
-          const isCourse = it.kind === 'course';
-          const isCall = it.kind === 'call';
           if (isCall && Number(it.calls) > 1) {
             const totalCalls = Math.min(12, Number(it.calls) || 4);
             const stepDays = Math.max(7, Math.round(240 / totalCalls));
             const baseUtc = new Date(startIso + 'T12:00:00Z');
             for (let ci = 0; ci < totalCalls; ci++) {
               const cd = new Date(baseUtc.getTime() + ci * stepDays * 864e5).toISOString().slice(0, 10);
-              const isPast = cd < todayIso ? 1 : 0;
-              await db.prepare(
-                'insert into org_slots (id,org_id,student_id,title,note,date,end_date,color,slot_time,kind,importance,notify,done,created_by,created_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
-              ).bind(uid('slot'), org.id, sid, it.title, it.note || '', cd, '', '', '18:00', 'call',
-                it.importance || 'middle', 1, isPast, me.id, nowISO()).run();
+              add(key + '|' + ci, { title, note: it.note || '', date: cd, end: '', color: '', time: '18:00', kind: 'call',
+                imp: it.importance || 'middle' });
             }
             continue;
           }
@@ -6545,18 +6591,33 @@ async function api(request, env, url, origin, ctx) {
               endD = new Date(new Date(startIso + 'T12:00:00Z').getTime() + weeks * 7 * 864e5).toISOString().slice(0, 10);
             }
           }
-          const col = isCourse ? (it.color || COURSE_PALETTE[(cIdx++) % COURSE_PALETTE.length]) : '';
           const imp = ['high', 'middle', 'low'].includes(it.importance) ? it.importance : (isCourse || isCall ? 'middle' : 'high');
-          const dbKind = isCourse ? 'course' : (isCall ? 'call' : (imp === 'high' ? 'milestone' : 'internal'));
-          const doneVal = (endD || startIso) < todayIso ? 1 : 0;
-          await db.prepare(
-            'insert into org_slots (id,org_id,student_id,title,note,date,end_date,color,slot_time,kind,importance,notify,done,created_by,created_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
-          ).bind(uid('slot'), org.id, sid, it.title, it.note || '', startIso, endD, col, isCall ? '18:00' : '',
-            dbKind, imp, 1, doneVal, me.id, nowISO()).run();
+          add(key, { title, note: it.note || '', date: startIso, end: endD,
+            color: isCourse ? (it.color || COURSE_PALETTE[(cIdx++) % COURSE_PALETTE.length]) : '',
+            time: isCall ? '18:00' : '',
+            kind: isCourse ? 'course' : (isCall ? 'call' : (imp === 'high' ? 'milestone' : 'internal')), imp });
         }
       }
-      await audit(env, me.id, 'org.template.assign', row.id, ids.length + ' ученикам с ' + startDate.toISOString().slice(0, 10));
-      return json({ ok: true, assigned: ids.length, startDate: startDate.toISOString().slice(0, 10) }, 200, origin);
+
+      if (cardsNew.length) {
+        await db.prepare(
+          `insert into org_students (user_id,mentor_id,tags,grade,gpa,gpa_note,sat,sat_note,ielts,ielts_note,goal,goal_note,status,template_id,updated_at)
+           select json_extract(value,'$.id'),null,'[]',json_extract(value,'$.grade'),'','','','','','','','','plan',?,? from json_each(?) where true
+           on conflict(user_id) do update set template_id=excluded.template_id, updated_at=excluded.updated_at`
+        ).bind(row.id, createdAt, JSON.stringify(cardsNew)).run();
+      }
+      for (let i = 0; i < fresh.length; i += 500) {
+        await db.prepare(
+          `insert into org_slots (id,org_id,student_id,title,note,date,end_date,color,slot_time,kind,importance,notify,done,created_by,created_at,tpl_key)
+           select json_extract(value,'$.id'),?,json_extract(value,'$.sid'),json_extract(value,'$.title'),json_extract(value,'$.note'),
+             json_extract(value,'$.date'),json_extract(value,'$.end'),json_extract(value,'$.color'),json_extract(value,'$.time'),
+             json_extract(value,'$.kind'),json_extract(value,'$.imp'),1,0,?,?,json_extract(value,'$.key')
+             from json_each(?)`
+        ).bind(org.id, me.id, createdAt, JSON.stringify(fresh.slice(i, i + 500))).run();
+      }
+      await audit(env, me.id, 'org.template.assign', row.id, cardsNew.length + ' ученикам с ' + startDate.toISOString().slice(0, 10));
+      return json({ ok: true, assigned: cardsNew.length, created: fresh.length, skippedPast, skippedDup,
+        startDate: startDate.toISOString().slice(0, 10) }, 200, origin);
     }
     if (method === 'DELETE') {
       await db.prepare('delete from roadmap_templates where id=?').bind(row.id).run();
@@ -6615,7 +6676,7 @@ async function api(request, env, url, origin, ctx) {
     if (!org) return json({ ok: true, soon: [], overdue: [] }, 200, origin);
     const [members, slots, cards] = await Promise.all([
       db.prepare('select * from users where org_id=? limit 500').bind(org.id).all(),
-      db.prepare('select * from org_slots where org_id=? order by date limit 2000').bind(org.id).all(),
+      radarSlots(org.id),
       db.prepare('select * from org_students').all()
     ]);
     const cardMap = {}; (cards.results || []).forEach((c) => { cardMap[c.user_id] = c; });
@@ -6634,7 +6695,12 @@ async function api(request, env, url, origin, ctx) {
       const base = { id: s.id, title: s.title, date: s.date, studentId: s.student_id, student: nameOf[s.student_id] || '',
         importance: s.importance || 'middle', notify: !!s.notify };
       if (s.done) continue;
-      if (d < today) overdue.push(Object.assign(base, { days: Math.round((today - d) / 86400000) }));
+      // марафон просрочен, когда закончился, а не когда начался
+      const fin = new Date(String(s.end_date || s.date).slice(0, 10) + 'T00:00:00');
+      if (fin < today) {
+        const late = Math.round((today - fin) / 86400000);
+        if (late <= RISK_WINDOW_DAYS) overdue.push(Object.assign(base, { date: s.end_date || s.date, days: late }));
+      } else if (d < today) continue;
       else if (d <= in48) soon.push(Object.assign(base, { days: Math.round((d - today) / 86400000) }));
     }
     soon.sort((a, b) => a.date.localeCompare(b.date));
@@ -6661,7 +6727,7 @@ async function api(request, env, url, origin, ctx) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const done = all.filter((s) => s.done).slice(-4);
     const next = all.filter((s) => !s.done && new Date(String(s.date).slice(0, 10) + 'T00:00:00') >= today).slice(0, 4);
-    const late = all.filter((s) => !s.done && new Date(String(s.date).slice(0, 10) + 'T00:00:00') < today);
+    const late = all.filter((s) => !s.done && new Date(String(s.end_date || s.date).slice(0, 10) + 'T00:00:00') < today);
     const pfAll = pf.results || [];
     const fmt = (d) => { const x = new Date(String(d).slice(0, 10) + 'T00:00:00'); return x.getDate() + ' ' + MONTHS_RU[x.getMonth()]; };
     const c = cardRow ? cardOf(cardRow) : {};
@@ -6669,9 +6735,9 @@ async function api(request, env, url, origin, ctx) {
     lines.push('Дайджест для родителей · ' + (u ? u.name : '') + (c.grade ? ', ' + c.grade + ' класс' : ''));
     lines.push('Организация: ' + org.name + ' · ' + fmt(new Date()) + ' ' + new Date().getFullYear());
     lines.push('');
-    lines.push('Статус: ' + ({ plan: 'идёт по плану', lag: 'есть отставание', risk: 'нужно внимание' }[st.status] || 'по плану') +
-      (late.length ? '. Просрочено событий: ' + late.length + '.' : '. Просрочек нет.'));
-    if (done.length) { lines.push(''); lines.push('Сделано за период:'); done.forEach((s) => lines.push('• ' + s.title + ' — ' + fmt(s.date))); }
+    lines.push('Статус: ' + ({ plan: 'идёт по плану', lag: 'есть отставание', risk: 'нужно внимание', empty: 'событий в плане пока нет' }[st.status] || 'по плану') +
+      (st.status === 'empty' ? '.' : late.length ? '. Просрочено событий: ' + late.length + '.' : '. Просрочек нет.'));
+    if (done.length) { lines.push(''); lines.push('Сделано:'); done.forEach((s) => lines.push('• ' + s.title + ' — ' + fmt(s.date))); }
     if (next.length) { lines.push(''); lines.push('Впереди:'); next.forEach((s) => lines.push('• ' + fmt(s.date) + ' — ' + s.title)); }
     if (pfAll.length) {
       lines.push('');
@@ -6697,23 +6763,20 @@ async function api(request, env, url, origin, ctx) {
     const [members, cards, slots] = await Promise.all([
       db.prepare('select * from users where org_id=? limit 500').bind(org.id).all(),
       db.prepare('select * from org_students').all(),
-      db.prepare('select * from org_slots where org_id=? order by date limit 2000').bind(org.id).all()
+      radarSlots(org.id)
     ]);
     // главный админ организации — не ментор: в балансе нагрузки только org_role mentor
     const mentors = (members.results || []).filter((u) => u.org_role === 'mentor');
     const cardMap = {}; (cards.results || []).forEach((c) => { cardMap[c.user_id] = c; });
     // те же правила, что и в /org/crm: ученик — это роль student без роли ментора
     const students = (members.results || []).filter((u) => u.role === 'student' && u.org_role !== 'mentor');
-    const slotsBy = {};
-    (slots.results || []).forEach((s) => { (slotsBy[s.student_id] = slotsBy[s.student_id] || []).push(s); });
-
     const load = {};
     mentors.forEach((m) => { load[m.id] = { id: m.id, name: m.name, students: 0, risky: 0 }; });
     students.forEach((s) => {
       const mid = cardMap[s.id] ? cardOf(cardMap[s.id]).mentorId : null;
       if (!mid || !load[mid]) return;
       load[mid].students += 1;
-      if (isTrouble(studentStatus(slotsBy[s.id] || []).status)) load[mid].risky += 1;
+      if (isTrouble(radarStatus(slots, s.id).status)) load[mid].risky += 1;
     });
     const arr = Object.values(load);
     const avg = arr.length ? arr.reduce((a, b) => a + b.students, 0) / arr.length : 0;
@@ -6728,7 +6791,7 @@ async function api(request, env, url, origin, ctx) {
       if (!target) continue;
       // переводим учеников со статусом не «по плану», начиная с самых проблемных
       const pool = students.filter((s) => (cardMap[s.id] ? cardOf(cardMap[s.id]).mentorId : null) === h.id)
-        .map((s) => ({ id: s.id, name: s.name, status: studentStatus(slotsBy[s.id] || []).status }))
+        .map((s) => ({ id: s.id, name: s.name, status: radarStatus(slots, s.id).status }))
         .filter((s) => isTrouble(s.status));
       const move = pool.slice(0, Math.max(1, Math.floor((plan[h.id] - plan[target.id]) / 2)));
       if (move.length) {
@@ -6760,9 +6823,14 @@ async function api(request, env, url, origin, ctx) {
       db.prepare('select * from org_portfolio where user_id=?').bind(id).all()
     ]);
     const all = slots.results || [];
-    const inRange = all.filter((s) => Date.parse(s.date) >= from.getTime());
+    /* v1.92: «Выполнено X из Y» — только события, чей срок уже наступил в этом периоде
+       (плюс закрытые раньше срока). Раньше в Y попадало и всё будущее. */
+    const todayIso = nowISO().slice(0, 10);
+    const fromIso = from.toISOString().slice(0, 10);
+    const endOf = (s) => String(s.end_date || s.date || '').slice(0, 10);
+    const inRange = all.filter((s) => endOf(s) >= fromIso && (s.done || endOf(s) < todayIso));
     const done = inRange.filter((s) => s.done);
-    const future = all.filter((s) => !s.done && Date.parse(s.date) > Date.now()).slice(0, 6);
+    const future = all.filter((s) => !s.done && String(s.date || '').slice(0, 10) >= todayIso).slice(0, 6);
     const st = studentStatus(all);
     return json({
       ok: true,
@@ -6787,9 +6855,9 @@ async function api(request, env, url, origin, ctx) {
     if (!(await canSeeStudent(org, id))) return json({ ok: false, error: 'Ученик не найден' }, 404, origin);
     const stUser = await db.prepare('select name from users where id=?').bind(id).first();
     const rid = uid('rep');
-    await db.prepare('insert into org_reports (id,user_id,period,comment,payload,created_by,created_at) values (?,?,?,?,?,?,?)')
+    await db.prepare('insert into org_reports (id,user_id,period,comment,payload,created_by,created_at,org_id) values (?,?,?,?,?,?,?,?)')
       .bind(rid, id, str(body.period || 'month', 20), str(body.comment, 2000),
-        JSON.stringify(body.payload || null), me.id, nowISO()).run();
+        JSON.stringify(body.payload || null), me.id, nowISO(), org.id).run();
     await audit(env, me.id, 'org.report.create', rid, stUser ? stUser.name : id);
     return json({ ok: true, id: rid }, 201, origin);
   }

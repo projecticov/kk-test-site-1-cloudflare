@@ -24837,8 +24837,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       // аудит, волна 3: статус — отдельный фильтр, не среди тегов
       '<div class="kk-tabs" style="margin:-6px 0 16px" aria-label="Фильтр по статусу">' +
         '<span class="kk-mu" style="align-self:center;margin-right:4px;font-size:12.5px">Статус:</span>' +
-        [['plan', 'По плану'], ['lag', 'Отстают'], ['risk', 'В зоне риска'], ['empty', 'Нет событий']].map(([k, label]) => {
-          const n = myStudents().filter((s) => s.status === k).length;
+        [['trouble', 'Требуют внимания'], ['plan', 'По плану'], ['lag', 'Отстают'], ['risk', 'В зоне риска'], ['empty', 'Нет событий']].map(([k, label]) => {
+          const n = myStudents().filter((s) => (k === 'trouble' ? isTrouble(s.status) : s.status === k)).length;
           return '<button class="kk-tab' + (filters.status === k ? ' on' : '') + '" onclick="SH.views.org.setFilter(\'status\',\'' + k + '\')">' + label + ' · ' + n + '</button>';
         }).join('') +
       '</div>' +
@@ -24891,7 +24891,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
                   '<option value="">Без шаблона</option>' +
                   tpls.map((t) => '<option value="' + e(t.id) + '">' + e(t.title) + (t.grade ? ' · ' + e(fmtGrade(t.grade, 'кл')) : '') + '</option>').join('') +
                 '</select></label>' +
-                '<div class="kk-mu" style="margin-top:6px">Даты и курсы из шаблона сразу появятся в роадмапе ученика. Потом их можно менять.</div>' +
+                '<div class="kk-mu" style="margin-top:6px">Будущие даты и курсы из шаблона сразу появятся в роадмапе ученика. Потом их можно менять.</div>' +
                 '<label class="kk-fl">Логин для входа<input class="kk-inp" id="inl-u-login" placeholder="aliya@school.ru"></label>' +
                 '<div class="kk-mu" style="margin-top:6px">Пароль ученик задаст сам по одноразовой ссылке — её покажем после создания.</div>' +
                 '<button class="kk-btn" style="width:100%;margin-top:16px" onclick="SH.views.org.createInlineStudent()">Создать карточку</button>' +
@@ -25697,6 +25697,24 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       .catch((err) => { report.loading = false; ui.toast('Не удалось собрать отчёт: ' + err.message); });
   }
 
+  // v1.92: сохранённые отчёты видно и можно открыть — раньше они сохранялись, но не показывались нигде
+  function savedReportsHtml(openId) {
+    const list = ((card && card.reports) || []).filter((x) => x.payload && x.payload.user);
+    const PERIOD = { month: 'Месяц', quarter: 'Четверть', year: 'Год' };
+    return '<div class="kk-k" style="margin-top:20px">Сохранённые отчёты</div>' +
+      (list.length
+        ? list.map((x, idx) =>
+            '<button class="kk-li' + (idx === 0 ? ' z' : '') + '" style="width:100%;text-align:left;background:none;cursor:pointer" ' +
+              (x.id === openId ? 'aria-current="true" ' : '') + 'onclick="SH.views.org.openSavedReport(\'' + e(x.id) + '\')">' +
+              icon('file', 18) +
+              '<span style="flex:1;min-width:0"><b style="display:block">' + e(ui.dateNum(new Date(x.createdAt))) + ' · ' + e(PERIOD[x.period] || 'Месяц') + '</b>' +
+                '<span class="kk-mu">' + e([x.author, x.comment].filter(Boolean).join(' · ').slice(0, 70) || 'без комментария') + '</span></span>' +
+              (x.id === openId ? '<span class="kk-tag">открыт</span>' : '') +
+            '</button>'
+          ).join('')
+        : '<p class="kk-mu" style="margin:4px 0 0">Пока нет. Нажмите «Сохранить в карточке» — отчёт останется здесь.</p>');
+  }
+
   function reportView(id) {
     const u = (card && card.user && card.user.id === id) ? card.user : ((data && data.students || []).find((s) => s.id === id) || {});
     if (!report || report.userId !== id || !report.data) {
@@ -25710,13 +25728,15 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     }
 
     const r = report.data;
-    const c = (card && card.card) || {};
+    const c = r.metrics || (card && card.card) || {};
+    const saved = report.saved || null;
     const periodLabel = report.period === 'year' ? 'Учебный год' : report.period === 'quarter' ? 'Четверть' : 'Месяц';
-    const mentorName = (card && card.mentorName) || (store.currentUser && store.currentUser.name) || 'Ментор';
+    const mentorName = r.mentorName || (card && card.mentorName) || (store.currentUser && store.currentUser.name) || 'Ментор';
+    const docDate = saved ? new Date(saved.createdAt) : new Date();
 
     return (
       '<div class="kk-hd">' +
-        '<h1 class="hf">Создать отчёт</h1>' +
+        '<h1 class="hf">' + (saved ? 'Сохранённый отчёт' : 'Создать отчёт') + '</h1>' +
         '<button class="kk-btn kk-btn--g" onclick="SH.app.go(\'' + orgPrefix() + '/student/' + e(id) + '\')">← ' + e(u.name || 'Карточка ученика') + '</button>' +
       '</div>' +
 
@@ -25725,7 +25745,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
           '<div class="kk-k">Период</div>' +
           '<div class="kk-tabs" style="margin-bottom:16px">' +
             [['month', 'Месяц'], ['quarter', 'Четверть'], ['year', 'Год']].map(([pid, plbl]) =>
-              '<button class="kk-tab' + (report.period === pid ? ' on' : '') + '" onclick="SH.views.org.loadReport(\'' + e(id) + '\',\'' + pid + '\')">' + plbl + '</button>'
+              '<button class="kk-tab' + (!saved && report.period === pid ? ' on' : '') + '" onclick="SH.views.org.loadReport(\'' + e(id) + '\',\'' + pid + '\')">' + plbl + '</button>'
             ).join('') +
           '</div>' +
 
@@ -25738,11 +25758,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
             ).join('') +
 
           '<label class="kk-fl" style="margin-top:12px">Комментарий ментора' +
-            '<textarea class="kk-inp" id="rep-comment" placeholder="Что важно передать родителям" oninput="SH.views.org.syncReportComment(this.value)">' + e(report.comment || '') + '</textarea>' +
+            '<textarea class="kk-inp" id="rep-comment"' + (saved ? ' readonly' : '') + ' placeholder="Что важно передать родителям" oninput="SH.views.org.syncReportComment(this.value)">' + e(report.comment || '') + '</textarea>' +
           '</label>' +
 
           '<button class="kk-btn" style="width:100%;margin-top:16px" onclick="SH.views.org.printReport()">' + icon('download', 18) + 'Скачать PDF</button>' +
-          '<button class="kk-btn kk-btn--f" style="width:100%;margin-top:8px" onclick="SH.views.org.saveReport()">Сохранить в карточке</button>' +
+          (saved
+            ? '<button class="kk-btn kk-btn--f" style="width:100%;margin-top:8px" onclick="SH.views.org.loadReport(\'' + e(id) + '\',\'month\')">Собрать новый отчёт</button>'
+            : '<button class="kk-btn kk-btn--f" style="width:100%;margin-top:8px" onclick="SH.views.org.saveReport()">Сохранить в карточке</button>') +
           '<button class="kk-btn kk-btn--g" style="width:100%;margin-top:8px" onclick="SH.views.org.loadDigest(\'' + e(id) + '\')">Собрать текст для мессенджера</button>' +
           (digest && digest.userId === id
             ? '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F6F7FA;color:#14161F">' +
@@ -25753,13 +25775,14 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
                 '</div>' +
               '</div>'
             : '') +
+          savedReportsHtml(saved && saved.id) +
         '</div>' +
 
         '<div style="flex:2 1 520px;min-width:0">' +
           '<div class="kk-sheet" id="report-doc">' +
             '<div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5px solid #14161F;padding-bottom:14px">' +
               '<div><span class="hf" style="font-size:26px">kk.</span> <span class="kk-mu" style="color:#5B6070">· сопровождение поступления</span></div>' +
-              '<span class="kk-mu" style="color:#5B6070">' + e(periodLabel) + ' · ' + e(ui.fullDateTime(new Date())) + '</span>' +
+              '<span class="kk-mu" style="color:#5B6070">' + e(periodLabel) + ' · ' + e(ui.fullDateTime(docDate)) + '</span>' +
             '</div>' +
             '<h2 class="hf" style="font-size:24px;margin:20px 0 4px">Отчёт об успеваемости</h2>' +
             '<div style="font-size:15px"><b>' + e(r.user.name) + '</b>' + (r.user.grade ? ' · ' + e(fmtGrade(r.user.grade)) : '') + ' · Ментор: ' + e(mentorName) + '</div>' +
@@ -25802,12 +25825,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
               ? '<h3>Сертификаты</h3><ul>' + r.certificates.map((x) => '<li>' + e(x) + '</li>').join('') + '</ul>'
               : '') +
 
-            '<h3>Комментарий ментора</h3>' +
-            '<p style="margin:0" id="doc-comment">' + e(report.comment || 'Ученик движется в соответствии с индивидуальным планом сопровождения.') + '</p>' +
+            // v1.92: пустой комментарий не заменяем фразой «всё по плану» — просто не печатаем раздел
+            '<div id="doc-comment-box"' + (String(report.comment || '').trim() ? '' : ' hidden') + '><h3>Комментарий ментора</h3>' +
+            '<p style="margin:0;white-space:pre-line" id="doc-comment">' + e(report.comment || '') + '</p></div>' +
 
             '<div style="margin-top:28px;padding-top:12px;border-top:1px solid #EEF0F5;display:flex;justify-content:space-between;color:#5B6070;font-size:12px">' +
               '<span>' + e((data && data.org && data.org.name) || 'kk.') + ' · сформировано в kk.</span>' +
-              '<span>' + e(ui.dateNum(new Date())) + '</span>' +
+              '<span>' + e(ui.dateNum(docDate)) + '</span>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -26171,6 +26195,13 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
 
   /* ─────────────────────────── ДЕЙСТВИЯ ─────────────────────────── */
 
+  // v1.92: честно говорим, что добавилось, а что пропущено
+  function assignToast(d) {
+    const n = (d && d.created) || 0, past = (d && d.skippedPast) || 0, dup = (d && d.skippedDup) || 0;
+    const skip = [past ? 'прошедших — ' + past : '', dup ? 'уже были — ' + dup : ''].filter(Boolean).join(', ');
+    return (n ? 'Добавлено событий: ' + n : 'Новых событий нет') + (skip ? '. Пропущено: ' + skip : '');
+  }
+
   function reload() { return load(true); }
   function resetState() {
     data = null;
@@ -26200,7 +26231,8 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     },
     goRiskStudents() {
       filters.tag = '';
-      filters.status = 'risk';
+      filters.q = '';
+      filters.status = 'trouble';   // v1.92: столько же, сколько на кнопке «Все N»
       SH.app.go(orgPrefix() + '/students');
     },
     cycleSort() {
@@ -26917,19 +26949,35 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     },
 
     /* Отчёт для родителей (доска 07) */
-    reportForm() { SH.app.go(orgPrefix() + '/report/' + arg(1)); },
+    reportForm() {
+      // цифры каждый раз свежие; комментарий черновика сохраняем, из старого отчёта — нет
+      if (report && report.saved) report = null;
+      if (report) { report.data = null; report.loading = false; }
+      SH.app.go(orgPrefix() + '/report/' + arg(1));
+    },
     togglePart(key, on) { reportParts[key] = on; SH.app.render(); },
     syncReportComment(val) {
       if (report) report.comment = val;
       const d = document.querySelector('#doc-comment');
-      if (d) d.textContent = val || 'Ученик движется в соответствии с индивидуальным планом сопровождения.';
+      if (d) d.textContent = val || '';
+      const box = document.querySelector('#doc-comment-box');
+      if (box) box.hidden = !String(val || '').trim();
     },
     loadReport(id, period) {
       report = report && report.userId === id ? report : { userId: id, period: period || 'month', comment: '', data: null };
+      if (report.saved) report.comment = '';   // комментарий старого отчёта в новый не переносим
+      report.saved = null;
       report.period = period || 'month';
       report.data = null;
       report.loading = false;
       loadReport(id, report.period);
+    },
+    openSavedReport(rid) {
+      const x = ((card && card.reports) || []).find((r) => r.id === rid);
+      if (!x || !x.payload) return;
+      report = { userId: arg(1), period: x.period || 'month', comment: x.comment || '', data: x.payload, saved: { id: x.id, createdAt: x.createdAt } };
+      digest = null;
+      SH.app.render();
     },
     printReport() {
       const c = document.querySelector('#rep-comment');
@@ -26939,8 +26987,14 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
     },
     saveReport() {
       const c = document.querySelector('#rep-comment');
-      SH.api.orgReportSave({ userId: arg(1), period: report.period, comment: c ? c.value : '', payload: report.data })
-        .then(() => ui.toast('Отчёт сохранён в карточке ученика'))
+      const cc = (card && card.card) || {};
+      // показатели и ментор — на момент отчёта, чтобы старый отчёт потом не менялся
+      const payload = Object.assign({}, report.data, {
+        metrics: { gpa: cc.gpa || '', sat: cc.sat || '', ielts: cc.ielts || '', goal: cc.goal || '' },
+        mentorName: (card && card.mentorName) || (store.currentUser && store.currentUser.name) || ''
+      });
+      SH.api.orgReportSave({ userId: arg(1), period: report.period, comment: c ? c.value : '', payload })
+        .then(() => { ui.toast('Отчёт сохранён в карточке ученика'); return loadCard(arg(1), true); })
         .catch((err) => ui.toast('Не сохранилось: ' + err.message));
     },
     loadDigest(userId) {
@@ -27219,6 +27273,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
         title: 'Назначить шаблон ученикам',
         subtitle: templateEdit.title,
         body:
+          '<p class="hint" style="margin:0 0 10px">Прошедшие пункты и те, что у ученика уже есть, не добавятся.</p>' +
           '<div class="pick">' +
             list.map((s) =>
               '<label class="pick__i"><input type="checkbox" class="tpl-asg-chk" value="' + e(s.id) + '">' +
@@ -27232,7 +27287,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
       const ids = Array.from(document.querySelectorAll('.tpl-asg-chk:checked')).map((x) => x.value);
       if (!ids.length) { ui.toast('Выберите хотя бы одного ученика'); return; }
       SH.api.orgTemplateAssignAt(templateEdit.id, ids, '')
-        .then(() => { ui.closeSheet(); ui.toast('Шаблон назначен ' + ids.length + ' ученикам'); return load(true); })
+        .then((d) => { ui.closeSheet(); ui.toast(assignToast(d)); card = null; return load(true); })
         .catch((err) => ui.toast('Не получилось: ' + err.message));
     },
 
@@ -27449,7 +27504,7 @@ html[data-theme='dark'] .ex-filter-btn[aria-pressed='true'] { background: #fff; 
               '<label class="fl" style="margin-top:10px">ШАБЛОН РОАДМАПА<select class="inp" id="u-tpl"><option value="">Без шаблона</option>' +
                 tpls.map((t) => '<option value="' + e(t.id) + '">' + e(t.title) + (t.grade ? ' · ' + e(fmtGrade(t.grade, 'кл')) : '') + '</option>').join('') +
               '</select></label>' +
-              '<p class="hint" style="margin-top:8px">Даты из шаблона сразу появятся в роадмапе ученика.</p>') +
+              '<p class="hint" style="margin-top:8px">Будущие даты из шаблона сразу появятся в роадмапе ученика.</p>') +
           '<p class="hint" style="margin-top:10px">Пароль не нужен: после создания покажем одноразовую ссылку, по ней человек задаст пароль сам.</p>' +
           '<button class="btn btn--brand btn--block" style="margin-top:16px" onclick="SH.views.org.createUser(' + !!isMentor + ')">Создать карточку</button>'
       });
