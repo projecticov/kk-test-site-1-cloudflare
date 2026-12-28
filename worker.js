@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-28 15:19 · 86936bb3
+   Сборка: 2026-12-28 17:58 · 491f76ef
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-28 15:19 · 86936bb3';
+const BUILD = '2026-12-28 17:58 · 491f76ef';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -497,6 +497,9 @@ const TABLES = [
 
 const COLUMNS = [
   ['feed_events', 'cover_tried', 'text'],
+  /* v1.95: проверка ссылок и связь события ментора с карточкой возможности */
+  ['feed_events', 'link_checked', 'text'], ['feed_events', 'link_fails', 'integer default 0'],
+  ['org_slots', 'event_id', 'text'],
   ['feed_events', 'official_checked', 'text'],
   ['sticker_packs', 'source', 'text'], ['sticker_packs', 'total', 'integer default 0'],
   ['users', 'pass_hash', 'text'], ['users', 'salt', 'text'], ['users', 'avatar', 'text'],
@@ -817,33 +820,88 @@ async function sendPush(env, sub, payload, subject) {
 const PLAN_LEAD_MS = { task: 60 * 60000, milestone: 24 * 3600000, track: 24 * 3600000 };
 async function planReminders(env, nowMs) {
   const now = typeof nowMs === 'number' ? nowMs : Date.now();
-  const from = new Date(now - 3600000).toISOString();
-  const to = new Date(now + 25 * 3600000).toISOString();
+  const from = new Date(now - 26 * 3600000).toISOString();
+  const to = new Date(now + 40 * 3600000).toISOString();
   const rows = await env.DB.prepare(
     `select * from plan_items where notify=1 and coalesce(done,0)=0 and notified_at is null
        and start_at >= ? and start_at <= ? order by start_at limit 300`).bind(from, to).all();
+  const mark = (id) => env.DB.prepare('update plan_items set notified_at=? where id=? and notified_at is null')
+    .bind(new Date(now).toISOString(), id).run();
   let sent = 0;
   for (const r of (rows.results || [])) {
     const at = Date.parse(r.start_at);
     if (!isFinite(at)) continue;
-    const lead = PLAN_LEAD_MS[r.kind] || PLAN_LEAD_MS.task;
-    if (at - now > lead || at < now - 15 * 60000) continue;   /* рано, или уже давно прошло */
-    await env.DB.prepare('update plan_items set notified_at=? where id=? and notified_at is null')
-      .bind(new Date(now).toISOString(), r.id).run();
-    const mins = Math.max(0, Math.round((at - now) / 60000));
-    const when = mins < 90 ? (mins <= 1 ? 'сейчас' : 'через ' + mins + ' мин')
-      : 'через ' + Math.round(mins / 60) + ' ч';
-    const kindWord = r.kind === 'milestone' ? 'Дедлайн' : (r.kind === 'track' ? 'Марафон начинается' : 'Скоро');
-    const payload = {
-      title: kindWord + ': ' + String(r.title || '').slice(0, 80),
-      body: (r.importance === 'high' ? 'Knock knock, это важно · ' : '') + when,
-      url: './#/roadmap'
-    };
+    const title = String(r.title || '').slice(0, 80);
+    const vip = r.importance === 'high' ? 'Knock knock, это важно · ' : '';
+    const local = new Date(at + KZ_OFF_MS).toISOString();
+    const hm = local.slice(11, 16);
+    let payload = null;
+    if (hm === '23:59' || hm === '00:00') {
+      /* v1.95: событие на весь день (дедлайн, старт марафона) — накануне в 9:00 по Казахстану, а не среди ночи.
+         Добавили позже — в тот же день в 9:00. */
+      const nine = Date.parse(local.slice(0, 10) + 'T09:00:00Z') - KZ_OFF_MS;
+      const touched = Date.parse(r.updated_at || r.created_at || '');
+      const eve = !(touched > nine - 86400000);
+      if (now > nine + 12 * 3600000) { await mark(r.id); continue; }
+      if (now < (eve ? nine - 86400000 : nine)) continue;
+      if (!eve && touched > nine) { await mark(r.id); continue; }   /* добавили сегодня — и так помнит */
+      const tomorrow = now < nine - 9 * 3600000;
+      const word = tomorrow ? 'завтра' : 'сегодня';
+      const isDl = r.kind === 'milestone' && (/^дедлайн/i.test(title) || !!r.event_id);
+      const name = title.replace(/^дедлайн:\s*/i, '');
+      payload = {
+        title: (r.kind === 'track' && (!r.event_id || /^подготовка/i.test(title)) ? 'Марафон начинается: ' : isDl ? 'Дедлайн: ' : (tomorrow ? 'Завтра: ' : 'Сегодня: ')) + name,
+        body: vip + word + (isDl ? ' последний день подачи' : ''), url: './#/roadmap'
+      };
+    } else {
+      const lead = PLAN_LEAD_MS[r.kind] || PLAN_LEAD_MS.task;
+      if (at < now - 15 * 60000) { await mark(r.id); continue; }   /* давно прошло */
+      if (at - now > lead) continue;                              /* рано */
+      const mins = Math.max(0, Math.round((at - now) / 60000));
+      const when = mins < 90 ? (mins <= 1 ? 'сейчас' : 'через ' + mins + ' мин')
+        : 'через ' + Math.round(mins / 60) + ' ч';
+      const kindWord = r.kind === 'milestone' ? 'Дедлайн' : (r.kind === 'track' ? 'Марафон начинается' : 'Скоро');
+      payload = { title: kindWord + ': ' + title.replace(/^дедлайн:\s*/i, ''), body: vip + when, url: './#/roadmap' };
+    }
+    await mark(r.id);
     sent += await pushToUser(env, r.user_id, payload);
   }
   sent += await lessonReminders(env, now);
   sent += await orgSlotReminders(env, now);
   return { ok: true, sent };
+}
+
+/* v1.95: момент созвона (время в слотах — казахстанское) */
+const callMs = (r) => Date.parse(String(r.slot_date || '').slice(0, 10) + 'T' + (/^\d{2}:\d{2}$/.test(r.slot_time || '') ? r.slot_time : '17:00') + ':00Z') - KZ_OFF_MS;
+/* v1.95: ученик ушёл к другому ментору или ментора удалили — будущие созвоны между ними отменяем:
+   раньше они оставались в роадмапе и отменить их было нельзя. Прошедшие не трогаем.
+   dropOpen — убрать и свободные окна (ментора больше нет). */
+/* аккаунт удаляют: он мог быть ментором (его окна) или учеником (его записи) */
+async function releaseUserCalls(env, id) {
+  await releaseCalls(env, { mentorId: id, dropOpen: true, why: 'ментор больше не работает в агентстве' });
+  const own = (await env.DB.prepare("select distinct mentor_id from org_call_slots where student_id=? and slot_date>=date('now','-1 day')").bind(id).all()).results || [];
+  for (const r of own) await releaseCalls(env, { studentId: id, mentorId: r.mentor_id, studentGone: true });
+}
+const NEW_MENTOR_WHY = 'у тебя новый ментор, выбери время у него';
+async function releaseCalls(env, x) {
+  if (!x.mentorId) return 0;
+  const now = Date.now();
+  const rows = (await env.DB.prepare('select * from org_call_slots where mentor_id=? and slot_date>=?' + (x.studentId ? ' and student_id=?' : '') + ' limit 1000')
+    .bind(...[x.mentorId, new Date(now - 864e5).toISOString().slice(0, 10)].concat(x.studentId ? [x.studentId] : [])).all()).results || [];
+  let n = 0;
+  for (const r of rows) {
+    if (!(callMs(r) > now)) continue;
+    if (!r.student_id) { if (x.dropOpen) await env.DB.prepare('delete from org_call_slots where id=?').bind(r.id).run(); continue; }
+    if (r.org_slot_id) await env.DB.prepare('delete from org_slots where id=?').bind(r.org_slot_id).run();
+    /* окно, которое ментор открывал сам, снова свободно; назначенный лично созвон просто исчезает */
+    if (x.dropOpen || (r.booked_at && r.booked_at === r.created_at)) await env.DB.prepare('delete from org_call_slots where id=?').bind(r.id).run();
+    else await env.DB.prepare('update org_call_slots set student_id=null, topic=null, org_slot_id=null, booked_at=null where id=?').bind(r.id).run();
+    n++;
+    const when = String(r.slot_date).slice(0, 10).split('-').reverse().slice(0, 2).join('.') + ' в ' + (r.slot_time || '17:00');
+    if (!x.studentGone) await pushToUser(env, r.student_id, { title: 'Созвон с ментором отменён', body: when + (x.why ? ' · ' + x.why : ''), url: './#/roadmap' });
+    if (!x.dropOpen) await pushToUser(env, x.mentorId, { title: 'Созвон отменён', body: when + ' · ученик больше не закреплён за вами', url: './#/org/calendar' });
+  }
+  return n;
 }
 
 /* v1.78: «Напомнить» у событий от ментора (org_slots.notify). Раньше флаг сохранялся,
@@ -1254,6 +1312,22 @@ function feMainKey(t) {
   const m = s.split(/\s*[:|(]\s*|\s+[—–-]\s+/)[0];
   return m && m.length < s.length ? feTitleKey(m) : '';
 }
+/* v1.95: предмет в названии. «Предметная олимпиада: математика» и «…: физика» — разные мероприятия */
+const FE_SUBJ = [['math', /математ|\bmath/], ['phys', /физик|\bphysic/], ['chem', /хими|\bchemi/], ['bio', /биолог|\bbiolog/],
+  ['geo', /географ|\bgeograph/], ['hist', /истори|\bhistor/], ['it', /информатик|программир|\bcoding|\bprogramming|\binformatic/],
+  ['astro', /астроном|\bastronom/], ['econ', /эконом|\beconom/], ['ru', /русск[а-я]* язык/], ['kz', /казахск[а-я]* язык|қазақ тіл/],
+  ['en', /английск|\benglish/], ['lit', /литератур|\bliteratur/], ['law', /юрид|\blaw\b/], ['med', /медицин|\bmedic/], ['robot', /робот|\brobot/],
+  ['chess', /шахмат|\bchess/], ['foot', /футбол|\bfootball|\bsoccer/], ['basket', /баскетбол|\bbasketball/], ['volley', /волейбол|\bvolleyball/],
+  ['tennis', /теннис|\btennis/], ['music', /музык|\bmusic/], ['design', /дизайн|\bdesign/]];
+function feSubjects(t) { const s = String(t || '').toLowerCase(); return FE_SUBJ.filter(([, re]) => re.test(s)).map(([k]) => k); }
+/* значимые слова названия (первые 5 букв), без годов, городов и общих слов вроде «конкурс», «summer» */
+function feStems(t) {
+  const out = new Set();
+  String(t || '').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-яәіңғүұқөһ0-9]+/).forEach((x) => {
+    if (x.length >= 3 && !/^\d+$/.test(x) && !feGenericWord(x) && !feCities(x).length) out.add(x.slice(0, 5));
+  });
+  return out;
+}
 /* одно и то же мероприятие: ключи совпали, или у одного названия просто дописан подзаголовок */
 function feSameTitle(a, b) {
   const ka = feTitleKey(a), kb = feTitleKey(b);
@@ -1262,12 +1336,17 @@ function feSameTitle(a, b) {
   /* v1.89: в названиях разные города — разные мероприятия (NASA Space Apps Кызылорда ≠ Алматы) */
   const ca = feCities(a), cb = feCities(b);
   if (ca.length && cb.length && !ca.some((c) => cb.includes(c))) return false;
+  const sa = feSubjects(a), sb = feSubjects(b);
+  if (sa.length && sb.length && !sa.some((s) => sb.includes(s))) return false;
   const ma = feMainKey(a), mb = feMainKey(b);
   if ((ma.length >= 8 && ma === kb) || (mb.length >= 8 && mb === ka)) return true;
-  /* v1.89: у обоих свой подзаголовок, а основное название одно («TUMO Astana — центр…» и
-     «TUMO Astana: бесплатное обучение…»). Только если в основном названии есть имя, а не одни
-     общие слова: «Олимпиада: математика» и «Олимпиада: физика» — разные. */
-  return ma.length >= 6 && ma === mb && feCoreKey(a).length >= 4;
+  /* v1.89: у обоих свой подзаголовок, а основное название одно («TUMO Astana — центр креативных
+     технологий» и «TUMO Astana: обучение IT и креативным направлениям»). v1.95: только если и подзаголовки
+     об одном: «Stanford: Humanities» и «Stanford: Math Camp» — разные программы одного вуза. */
+  if (!(ma.length >= 6 && ma === mb && feCoreKey(a).length >= 4)) return false;
+  const sub = (t) => feStems(String(t).replace(/^.*?(?:\s*[:|(]\s*|\s+[—–-]\s+)/, ''));
+  const xb = sub(b);
+  return [...sub(a)].some((w) => xb.has(w));
 }
 const FE_GENERIC = ['олимпиад', 'хакатон', 'конкурс', 'курс', 'школ', 'летн', 'зимн', 'весенн', 'осенн', 'международн', 'республиканск', 'городск', 'областн', 'онлайн', 'программ', 'лагер', 'марафон', 'интенсив', 'буткемп', 'чемпионат', 'турнир', 'фестивал', 'форум', 'конференц', 'акселератор', 'olympiad', 'hackathon', 'contest', 'competition', 'course', 'school', 'summer', 'winter', 'spring', 'autumn', 'international', 'online', 'program', 'camp', 'bootcamp', 'challenge', 'championship', 'festival', 'forum', 'conference', 'the', 'of', 'for', 'and', 'и', 'по', 'для', 'на', 'в'];
 /* общее слово: длинные основы — по началу слова («летняя», «школы»), короткие — целиком */
@@ -1287,6 +1366,8 @@ const FE_CITY = [['astana', /астан|astana|нур-султан|nur-?sultan/]
 function feCities(t) { const s = String(t || '').toLowerCase(); return FE_CITY.filter(([, re]) => re.test(s)).map(([k]) => k); }
 function feTitleKey(t) {
   return String(t || '').toLowerCase().replace(/ё/g, 'е')
+    /* v1.95: «The Oxford Essay Prize» и «Oxford Essay Prize» — одно и то же */
+    .replace(/\b(the|an?)\b/g, ' ')
     .replace(/(19|20)\d{2}(\s*[-–—\/]\s*((19|20)?\d{2}))?/g, ' ')
     .replace(/[^a-zа-яәіңғүұқөһ0-9]+/g, '');
 }
@@ -1359,7 +1440,7 @@ async function siteCover(env, site) {
   return '';
 }
 async function feFindDupsByKey(env) {
-  const rows = (await env.DB.prepare("select id, title, status, cover_image, created_by, created_at, description from feed_events where coalesce(org_id,'')='' and status in ('published','draft','expired')").all()).results || [];
+  const rows = (await env.DB.prepare("select id, title, status, cover_image, created_by, created_at, description, cost, price_details from feed_events where coalesce(org_id,'')='' and status in ('published','draft','expired')").all()).results || [];
   /* группы по «одинаковому названию», включая вариант с подзаголовком */
   const groups = [];
   for (const r of rows) {
@@ -1381,7 +1462,14 @@ async function feMergeDups(env) {
         await env.DB.prepare('update feed_events set cover_image=null where id=?').bind(l.id).run();
         win.cover_image = l.cover_image;
       }
+      /* v1.95: у повторов разная цена — верим платной: «Бесплатно» у платного хуже, чем наоборот */
+      if (win.cost === 'Free' && l.cost === 'Paid' && l.status === 'published') {
+        await env.DB.prepare('update feed_events set cost=?, price_details=? where id=?').bind('Paid', l.price_details || win.price_details || '', win.id).run();
+        win.cost = 'Paid';
+      }
       await env.DB.prepare("update feed_events set status='duplicate', updated_at=? where id=?").bind(nowISO(), l.id).run();
+      await env.DB.prepare('update plan_items set event_id=? where event_id=?').bind(win.id, l.id).run();
+      await env.DB.prepare('update org_slots set event_id=? where event_id=?').bind(win.id, l.id).run();
       await env.DB.prepare('update or ignore saved_events set event_id=? where event_id=?').bind(win.id, l.id).run();
       await env.DB.prepare('delete from saved_events where event_id=?').bind(l.id).run();
       for (const t of ['web_sources', 'hub_seen', 'tg_seen']) await env.DB.prepare('update ' + t + ' set event_id=? where event_id=?').bind(win.id, l.id).run().catch(() => {});
@@ -1443,21 +1531,98 @@ function tgParseJson(text) {
   try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
 }
 
-async function tgFindDup(env, title, url) {
+/* v1.95: повтор → { row, sure }. sure=false — та же ссылка, но названия о разном: это может быть
+   другая программа той же организации, поэтому не выбрасываем, а отдаём админу черновиком. */
+async function feFindDup(env, title, url) {
+  const cols = 'id, title, status, deadline, event_dates, created_by, cover_image, apply_url';
   const nu = tgNormUrl(url);
+  let maybe = null;
   if (nu) {
-    const rows = await env.DB.prepare('select id, apply_url from feed_events where apply_url like ? limit 30')
+    const rows = await env.DB.prepare('select ' + cols + " from feed_events where apply_url like ? and status!='duplicate' limit 60")
       .bind('%' + nu.split('/')[0] + '%').all();
-    for (const r of (rows.results || [])) if (tgNormUrl(r.apply_url) === nu) return r.id;
+    for (const r of (rows.results || [])) {
+      if (tgNormUrl(r.apply_url) !== nu) continue;
+      if (feTitleKey(r.title) === feTitleKey(title) || feSameTitle(r.title, title)) return { row: r, sure: true };
+      const a = feStems(r.title), b = feStems(title);
+      const common = [...a].filter((x) => b.has(x)).length, least = Math.min(a.size, b.size);
+      const sa = feSubjects(r.title), sb = feSubjects(title);
+      const clash = sa.length && sb.length && !sa.some((s) => sb.includes(s));
+      if (!clash && least && common / least > 0.5) return { row: r, sure: true };
+      maybe = maybe || r;
+    }
   }
-  const key = feTitleKey(title);
-  if (key.length < 5) {
-    const byTitle = await env.DB.prepare('select id from feed_events where lower(title)=lower(?) limit 1').bind(title).first();
-    return byTitle ? byTitle.id : '';
+  if (feTitleKey(title).length < 5) {
+    /* короткие названия («IOAI 2027») сверяем только целиком, без года */
+    const key = feTitleKey(title);
+    const near = (await env.DB.prepare('select ' + cols + " from feed_events where status!='duplicate' and length(title) < 24 order by case status when 'published' then 0 when 'draft' then 1 else 2 end limit 3000").all()).results || [];
+    const byTitle = near.find((r) => (key.length >= 3 ? feTitleKey(r.title) === key : r.title.toLowerCase() === String(title).toLowerCase()));
+    if (byTitle) return { row: byTitle, sure: true };
+  } else {
+    const rows = (await env.DB.prepare('select ' + cols + " from feed_events where status!='duplicate' order by case status when 'published' then 0 when 'draft' then 1 else 2 end, created_at limit 5000").all()).results || [];
+    const hit = rows.find((r) => feSameTitle(r.title, title));
+    if (hit) return { row: hit, sure: true };
   }
-  const rows = (await env.DB.prepare("select id, title from feed_events where status!='duplicate' order by created_at limit 5000").all()).results || [];
-  const hit = rows.find((r) => feSameTitle(r.title, title));
-  return hit ? hit.id : '';
+  return maybe ? { row: maybe, sure: false } : null;
+}
+/* v1.95: прошлогодняя карточка лежит в архиве, а пришёл новый сезон того же конкурса.
+   Карточку, которую админ убрал сам раньше срока, не воскрешаем. */
+function feCanRenew(row, f, today) {
+  if (!row || row.status !== 'expired') return false;
+  const old = /^\d{4}-\d{2}-\d{2}/.test(row.deadline || '') ? row.deadline.slice(0, 10) : feDatesEnd(row.event_dates);
+  if (old ? old >= today : row.created_by !== 'web-import') return false;
+  return f.deadline === 'Rolling' || (/^\d{4}-\d{2}-\d{2}$/.test(f.deadline) && f.deadline >= today && f.deadline > old);
+}
+async function feRenew(env, row, f, x) {
+  const sets = []; const args = [];
+  const put = (k, v) => { sets.push(k + '=?'); args.push(v); };
+  Object.keys(f).forEach((k) => { if (k === 'deadline' || k === 'event_dates' || (f[k] && f[k] !== '[]')) put(k, f[k]); });
+  put('apply_url', x.apply); put('status', x.status); put('source_url', x.sourceUrl); put('source_channel', x.channel);
+  if (x.cover) put('cover_image', x.cover);
+  put('official_checked', null); put('link_checked', null); put('link_fails', 0); put('updated_at', nowISO());
+  await env.DB.prepare('update feed_events set ' + sets.join(',') + ' where id=?').bind(...args, row.id).run();
+}
+
+/* v1.95: последняя дата из «Когда проходит» (даты вида 2026-08-08); нет таких дат — пусто */
+function feDatesEnd(text) {
+  const all = String(text || '').match(/\d{4}-\d{2}-\d{2}/g);
+  return all ? all.sort().pop() : '';
+}
+/* v1.95: домена на «.0rg» не бывает — это опечатка вместо «.org» */
+const feFixUrl = (u) => String(u || '').trim().replace(/^(https?:\/\/[^\/\s?#]+)\.0rg(?=[\/:?#]|$)/i, '$1.org');
+async function feLinkStatus(url) {
+  try {
+    const res = await fetch(url, { headers: { 'user-agent': TG_UA, 'accept-language': 'ru,en;q=0.8' }, redirect: 'follow', signal: tgTimeout(9000) });
+    try { if (res.body && res.body.cancel) await res.body.cancel(); } catch (e) { /* тело не нужно */ }
+    return res.status;
+  } catch (e) { return 0; }
+}
+/* v1.95: раз в 3 дня открываем ссылки карточек. Страница удалена (404/410) два раза подряд — ведём
+   на главную сайта организатора, если она работает. Другие ошибки (защита от ботов, сбой) не трогаем. */
+async function feLinkCheck(env, n) {
+  const ago = (ms) => new Date(Date.now() - ms).toISOString();
+  const rows = (await env.DB.prepare(
+    `select id, title, apply_url, link_fails from feed_events where status='published' and coalesce(org_id,'')='' and apply_url like 'http%'
+       and (link_checked is null or link_checked < ? or (link_fails > 0 and link_checked < ?))
+     order by case when apply_url like '%.0rg%' then 0 when link_fails > 0 then 1 when link_checked is null then 2 else 3 end, link_checked limit ?`)
+    .bind(ago(3 * 864e5), ago(3600000), n || 3).all()).results || [];
+  let fixed = 0;
+  for (const row of rows) {
+    const url = feFixUrl(row.apply_url);
+    const st = await feLinkStatus(url);
+    const gone = st === 404 || st === 410;
+    let next = url, fails = gone ? (Number(row.link_fails) || 0) + 1 : 0;
+    if (gone && fails >= 2) {
+      let root = '';
+      try { root = new URL(url).origin + '/'; } catch (e) { /* битый адрес */ }
+      if (root && root !== url && (await feLinkStatus(root)) === 200) { next = root; fails = 0; }
+    }
+    await env.DB.prepare('update feed_events set apply_url=?, link_checked=?, link_fails=? where id=?').bind(next, nowISO(), fails, row.id).run();
+    if (next !== row.apply_url) {
+      fixed++;
+      await audit(env, null, 'feed.link.fix', row.id, row.title + ': ' + row.apply_url + ' → ' + next).catch(() => {});
+    }
+  }
+  return { checked: rows.length, fixed };
 }
 
 /* прошедшие дедлайны — в архив */
@@ -1465,6 +1630,12 @@ async function feedExpire(env) {
   const today = new Date().toISOString().slice(0, 10);
   await env.DB.prepare("update feed_events set status='expired', updated_at=? where status='published' and deadline glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' and substr(deadline,1,10) < ?")
     .bind(nowISO(), today).run();
+  /* v1.95: дедлайна нет, а само мероприятие уже прошло (олимпиада в августе) — тоже в архив */
+  const rows = (await env.DB.prepare("select id, event_dates from feed_events where status='published' and coalesce(deadline,'')='' and event_dates like '%-%-%' limit 500").all()).results || [];
+  for (const r of rows) {
+    const end = feDatesEnd(r.event_dates);
+    if (end && end < today) await env.DB.prepare("update feed_events set status='expired', updated_at=? where id=?").bind(nowISO(), r.id).run();
+  }
 }
 
 const tgAi = (env, prompt) => callGemini(env, prompt, null, null, null, null, { maxTokens: 6000, temperature: 0.2, timeoutMs: 40000 });
@@ -1536,24 +1707,37 @@ async function tgHandlePost(env, u, post, today, autopublish) {
     if (!f.title || !f.category) continue;
     if (/^\d{4}-\d{2}-\d{2}/.test(f.deadline) && f.deadline.slice(0, 10) < today) continue;
     const apply = /^https?:\/\//i.test(String(it.apply_url || '')) && !/^https?:\/\/t\.me\//i.test(it.apply_url)
-      ? str(it.apply_url, 400) : (uniq[0] || postUrl);
-    const dup = await tgFindDup(env, f.title, apply !== postUrl ? apply : '');
-    if (dup) { out.dups++; out.ids.push('dup:' + dup); continue; }
+      ? feFixUrl(str(it.apply_url, 400)) : (uniq[0] || postUrl);
+    const conf = Number(it.confidence);
+    const postAge = post.date ? (Date.now() - Date.parse(post.date)) / 86400000 : 0;
+    const sureDeadline = /^\d{4}/.test(f.deadline) || (f.deadline === 'Rolling' && postAge <= 30);
+    const lateYear = /^\d{4}/.test(f.deadline) && post.date && Date.parse(f.deadline) - Date.parse(post.date) > 330 * 86400000;
+    const dup = await feFindDup(env, f.title, apply !== postUrl ? apply : '');
+    const renew = !!(dup && dup.sure && sureDeadline && !lateYear && feCanRenew(dup.row, f, today));
+    if (dup && dup.sure && !renew) { out.dups++; out.ids.push('dup:' + dup.row.id); continue; }
     /* обложка: картинка поста (если в нём одна возможность) → og:image сайта → картинка поста */
     const page = pages.find((p) => tgNormUrl(p.url) === tgNormUrl(apply)) || (items.length === 1 ? pages[0] : null);
     let cover = '';
-    if (post.photo && items.length === 1) cover = await tgStoreImage(env, post.photo);
-    if (!cover && page) cover = await siteCover(env, page);
-    if (!cover && post.photo) cover = await tgStoreImage(env, post.photo);
-    const conf = Number(it.confidence);
+    if (!(renew && dup.row.cover_image)) {
+      if (post.photo && items.length === 1) cover = await tgStoreImage(env, post.photo);
+      if (!cover && page) cover = await siteCover(env, page);
+      if (!cover && post.photo) cover = await tgStoreImage(env, post.photo);
+    }
     /* дедлайн: старый пост без даты — почти наверняка набор закрыт; дата на год+ позже поста — ИИ сдвинул год */
-    const postAge = post.date ? (Date.now() - Date.parse(post.date)) / 86400000 : 0;
     if (!f.deadline && postAge > 30) { out.reasons.push('«' + f.title + '»: дедлайн не указан, пост старше месяца'); continue; }
-    if (/^\d{4}/.test(f.deadline) && post.date && Date.parse(f.deadline) - Date.parse(post.date) > 330 * 86400000) {
+    if (lateYear) {
       out.reasons.push('«' + f.title + '»: дедлайн через год после поста — похоже, прошлогодний'); continue;
     }
-    const sureDeadline = /^\d{4}/.test(f.deadline) || (f.deadline === 'Rolling' && postAge <= 30);
-    const publish = autopublish && (isNaN(conf) || conf >= 0.6) && apply !== postUrl && sureDeadline;
+    /* v1.95: та же ссылка, но другое название — пусть решит админ */
+    const unsure = !!(dup && !dup.sure);
+    const publish = autopublish && (isNaN(conf) || conf >= 0.6) && apply !== postUrl && sureDeadline && !unsure;
+    if (unsure) out.reasons.push('«' + f.title + '»: та же ссылка, что у «' + dup.row.title + '» — проверьте, не повтор ли');
+    if (renew) {
+      await feRenew(env, dup.row, f, { apply, cover, status: publish ? 'published' : 'draft', sourceUrl: postUrl, channel: u });
+      out.ids.push(dup.row.id);
+      if (publish) out.published++; else out.drafts++;
+      continue;
+    }
     const id = uid('fe');
     await env.DB.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at,source_url,source_channel) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(id, f.title, f.category, f.sub_tags, f.short_pitch, f.description, f.format, f.location,
@@ -1564,7 +1748,7 @@ async function tgHandlePost(env, u, post, today, autopublish) {
     if (publish) out.published++; else out.drafts++;
   }
   out.verdict = out.published || out.drafts ? (out.published ? 'published' : 'draft') : (out.dups ? 'dup' : 'skip');
-  if (!out.ids.length) out.reason = out.reasons.length ? out.reasons.join('; ') : 'нет подходящих (категория или дедлайн)';
+  if (!out.ids.length || (out.reasons.length && !out.reason)) out.reason = out.reasons.length ? out.reasons.join('; ') : 'нет подходящих (категория или дедлайн)';
   return out;
 }
 
@@ -1867,21 +2051,23 @@ async function webCheckOne(env, src, today, autopublish) {
   const dated = /^\d{4}-\d{2}-\d{2}$/.test(f.deadline);
   if (dated && f.deadline < today) { cycle = 'closed'; f.deadline = ''; }
   if (cycle === 'open' && !dated && f.deadline !== 'Rolling') cycle = 'unknown';
+  /* v1.95: нового дедлайна нет, а само мероприятие уже прошло */
+  if (cycle !== 'open' && !f.deadline && feDatesEnd(f.event_dates) && feDatesEnd(f.event_dates) < today) cycle = 'closed';
   const conf = Number(it.confidence);
   const sure = isNaN(conf) || conf >= 0.6;
   const status = cycle === 'closed' ? 'expired'
     : (cycle === 'open' || cycle === 'upcoming') && sure && autopublish ? 'published' : 'draft';
-  const apply = /^https?:\/\//i.test(String(it.apply_url || '')) ? str(it.apply_url, 400) : site.url;
+  const apply = /^https?:\/\//i.test(String(it.apply_url || '')) ? feFixUrl(str(it.apply_url, 400)) : site.url;
   let target = row;
   if (!target) {
-    const dup = await tgFindDup(env, f.title, apply);
-    if (dup) target = await env.DB.prepare('select * from feed_events where id=?').bind(dup).first();
+    const dup = await feFindDup(env, f.title, apply);
+    if (dup && dup.sure) target = await env.DB.prepare('select * from feed_events where id=?').bind(dup.row.id).first();
   }
   let id;
   if (target) {
     id = target.id;
     const sets = []; const args = [];
-    Object.keys(f).forEach((k) => { if (k === 'deadline' || (f[k] && f[k] !== '[]')) { sets.push(k + '=?'); args.push(f[k]); } });
+    Object.keys(f).forEach((k) => { if (k === 'deadline' || (k === 'event_dates' && f.deadline && f.deadline !== (target.deadline || '')) || (f[k] && f[k] !== '[]')) { sets.push(k + '=?'); args.push(f[k]); } });
     if (!target.cover_image) { const c = await siteCover(env, site); if (c) { sets.push('cover_image=?'); args.push(c); } }
     /* опубликованное админом вручную в черновики не прячем; системные статусы обновляем */
     if (!(target.status === 'published' && status === 'draft')) { sets.push('status=?'); args.push(status); }
@@ -1979,12 +2165,19 @@ async function hubHandle(env, c, today, autopublish) {
     const f = tgFieldsTiered(it);
     if (!f.title || !f.category) continue;
     if (/^\d{4}-\d{2}-\d{2}$/.test(f.deadline) && f.deadline < today) { reasons.push('уже прошло'); continue; }
-    const apply = /^https?:\/\//i.test(String(it.apply_url || '')) && !/^https?:\/\/t\.me\//i.test(it.apply_url) ? str(it.apply_url, 400) : c.url;
-    const dup = await tgFindDup(env, f.title, apply);
-    if (dup) { dups++; ids.push('dup:' + dup); continue; }
-    const cover = await siteCover(env, site);
+    const apply = /^https?:\/\//i.test(String(it.apply_url || '')) && !/^https?:\/\/t\.me\//i.test(it.apply_url) ? feFixUrl(str(it.apply_url, 400)) : c.url;
+    const dup = await feFindDup(env, f.title, apply);
+    const renew = !!(dup && dup.sure && feCanRenew(dup.row, f, today));
+    if (dup && dup.sure && !renew) { dups++; ids.push('dup:' + dup.row.id); continue; }
+    const cover = renew && dup.row.cover_image ? '' : await siteCover(env, site);
     const conf = Number(it.confidence);
-    const publish = autopublish && (isNaN(conf) || conf >= 0.6) && /^\d{4}-\d{2}-\d{2}$/.test(f.deadline);
+    const publish = autopublish && (isNaN(conf) || conf >= 0.6) && /^\d{4}-\d{2}-\d{2}$/.test(f.deadline) && !(dup && !dup.sure);
+    if (renew) {
+      await feRenew(env, dup.row, f, { apply, cover, status: publish ? 'published' : 'draft', sourceUrl: c.url, channel: 'astanahub' });
+      ids.push(dup.row.id);
+      if (publish) pub++; else drafts++;
+      continue;
+    }
     const id = uid('fe');
     await env.DB.prepare('insert into feed_events (id,title,category,sub_tags,short_pitch,description,format,location,eligibility_grade,eligibility_notes,cost,price_details,deadline,event_dates,benefits,prestige_tier,apply_url,cover_image,status,extra_details,organizer,priority,views,applicants,created_by,created_at,updated_at,source_url,source_channel) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(id, f.title, f.category, f.sub_tags, f.short_pitch, f.description, f.format, f.location,
@@ -2050,10 +2243,12 @@ async function feOfficialFind(env, row) {
   if (!site || !fePageHasTitle(row.title, site.text)) return '';
   return site.url || url;
 }
+const FE_AGGR = ['jasa.dev'];
 /* агрегатор: один и тот же сайт — ссылка у трёх и больше разных мероприятий (сайт организатора с одной программой не трогаем) */
 async function feAggregatorHost(env, link) {
   let host = '';
   try { host = new URL(link).host.replace(/^www\./, '').toLowerCase(); } catch (e) { return false; }
+  if (FE_AGGR.includes(host)) return true;
   const rows = (await env.DB.prepare("select title from feed_events where lower(apply_url) like ? and status in ('published','draft','expired','duplicate') limit 60").bind('%://%' + host + '/%').all()).results || [];
   const keys = [];
   for (const r of rows) if (!keys.some((k) => feSameTitle(k, r.title))) keys.push(r.title);
@@ -2068,8 +2263,10 @@ async function feOfficialFix(env, n) {
     let need = false;
     if (!/^https?:\/\//i.test(link) || tgSkipLink(link)) need = true;
     else if (await feAggregatorHost(env, link)) {
-      const site = await tgFetchSite(link, 6000);
-      need = !!site && !fePageHasTitle(row.title, site.text);
+      let known = false;
+      try { known = FE_AGGR.includes(new URL(link).host.replace(/^www\./, '').toLowerCase()); } catch (e) { /* битая ссылка */ }
+      const site = known ? null : await tgFetchSite(link, 6000);
+      need = known || (!!site && !fePageHasTitle(row.title, site.text));
     }
     if (!need) continue;
     const off = await feOfficialFind(env, row);
@@ -2233,6 +2430,14 @@ async function ensureReady(env) {
   await backfillUsernames(env);
   await backfillReadMarks(env);
   await fixTgRolling(env);
+  /* v1.95: карточки со ссылкой на чужую подборку проверим на официальный сайт ещё раз */
+  try {
+    const af = await env.DB.prepare("select value from meta where key='aggr_recheck_v195'").first();
+    if (!af) {
+      await env.DB.prepare("update feed_events set official_checked=null where apply_url like '%jasa.dev/%'").run();
+      await env.DB.prepare("insert or replace into meta (key,value) values ('aggr_recheck_v195','1')").run();
+    }
+  } catch (e) { /* проверим в другой раз */ }
   /* v1.70: уровень по фактам из текста — пересчитать у существующих */
   try {
     const rt = await env.DB.prepare("select value from meta where key='tier_facts_v170'").first();
@@ -2923,7 +3128,7 @@ const orgSlotToPlan = (s) => {
     startAt: startDay + (s.slot_time ? 'T' + s.slot_time + ':00' : ''),
     endAt: isSpan ? endDay : '',
     done: !!s.done,
-    eventId: '',
+    eventId: s.event_id || '',
     checklist: [],
     color,
     fromOrg: true
@@ -2950,6 +3155,8 @@ const toUser = (r) => ({
   username: r.username || '', privacy: r.privacy || null, consent: r.consent || null
 });
 
+/* сотрудник агентства: главный админ, админ или ментор (админы платформы — нет) */
+const isStaffUser = (u) => !!u && u.role !== 'root' && u.role !== 'admin' && (u.role === 'org' || u.orgRole === 'mentor');
 const publicUser = (u, keepBlobs) => ({
   id: u.id, name: u.name, email: keepBlobs ? (u.email || '') : undefined, username: u.username || '',
   privacy: keepBlobs ? privacyOf(u) : undefined,
@@ -3007,10 +3214,28 @@ async function feTrend(env, events) {
   } catch (e) { /* без тренда лента всё равно работает */ }
   return events;
 }
+/* v1.95: у курса «уровня» нет; местная программа без слова «международный» — не международная */
+function feTierShown(r) {
+  if (r.category === 'Course') return '';
+  const t = r.prestige_tier || '', loc = String(r.location || '').toLowerCase();
+  if (t !== 'Tier 1' || !/казахстан|kazakhstan/.test(loc) || /global|весь мир/.test(loc)) return t;
+  return /международн|international|стран(ы|ах)? мира/i.test([r.title, r.short_pitch, r.description, r.sub_tags].join(' ')) ? t : 'Tier 2';
+}
+/* формат не указан — берём из места, а не пишем «Онлайн» всем подряд */
+function feFormatShown(r) {
+  if (r.format) return FE_FMT_LEGACY[r.format] || r.format;
+  const loc = String(r.location || '');
+  return /онлайн|online|global|весь мир/i.test(loc) ? 'Онлайн' : (loc.trim() ? 'Офлайн' : '');
+}
+/* даты прошлогодней смены не показываем */
+function feDatesShown(r) {
+  const end = feDatesEnd(r.event_dates);
+  return end && end < new Date().toISOString().slice(0, 10) ? '' : (r.event_dates || '');
+}
 const feToEvent = (r) => ({
   id: r.id, title: r.title, category: FE_LEGACY_CAT[r.category] || 'event',
   organizer: r.organizer || '', description: r.description || '',
-  deadlineDate: r.deadline || '', format: FE_FMT_LEGACY[r.format] || r.format || 'Онлайн',
+  deadlineDate: r.deadline || '', format: feFormatShown(r),
   eligibility: [r.eligibility_grade, r.eligibility_notes].filter(Boolean).join(' · '),
   location: r.location || '', isFree: r.cost === 'Free',
   image: r.cover_image || '', priority: r.priority || 0, link: r.apply_url || '',
@@ -3018,7 +3243,7 @@ const feToEvent = (r) => ({
   applicants: r.applicants || 0, views: r.views || 0,
   /* поля мастер-схемы, нужные карточке */
   shortPitch: r.short_pitch || '', cost: r.cost || '', priceDetails: r.price_details || '',
-  eventDates: r.event_dates || '', benefits: r.benefits || '', prestigeTier: r.prestige_tier || '',
+  eventDates: feDatesShown(r), benefits: r.benefits || '', prestigeTier: feTierShown(r),
   eligibilityGrade: r.eligibility_grade || '', eligibilityNotes: r.eligibility_notes || '',
   applyUrl: r.apply_url || '', coverImage: r.cover_image || '', extraDetails: r.extra_details || ''
 });
@@ -3288,7 +3513,7 @@ async function bootstrap(env, origin, me) {
 
   const [users, events, posts, goals, tasks, teams, members, chats, chatMembers, messages, comments, likes] =
     await Promise.all([
-      q('select * from users order by created_at limit 500'),
+      q('select * from users order by created_at desc limit 500'),
       q("select * from feed_events where status='published' order by priority desc, case when deadline is null or deadline='' or deadline='Rolling' then 1 else 0 end, deadline asc limit 300"),
       q('select * from posts order by created_at desc limit 200'),
       mine('select * from goals where user_id=? limit 500'),
@@ -3301,6 +3526,43 @@ async function bootstrap(env, origin, me) {
       q('select * from post_comments order by created_at'),
       q('select * from post_likes')
     ]);
+
+  /* v1.95: сотрудникам агентств треды и поиск команды не отдаём совсем (раньше их прятал только интерфейс) */
+  if (isStaffUser(me)) {
+    posts.results = []; comments.results = [];
+    const inTeam = new Set(members.results.filter((x) => x.user_id === me.id).map((x) => x.team_id));
+    teams.results = teams.results.filter((t) => t.lead_id === me.id || inTeam.has(t.id));
+  }
+  /* v1.95: людей в базе может быть больше 500: берём новых, а всех, кто нужен на экране
+     (я, собеседники, авторы тредов и ответов, команды, своя организация), догружаем отдельно */
+  {
+    const have = new Set(users.results.map((u) => u.id));
+    if (have.size >= 500) {
+      const need = new Set([me.id]);
+      chatMembers.results.forEach((x) => need.add(x.user_id));
+      posts.results.forEach((p) => need.add(p.author_id));
+      const shownPosts = new Set(posts.results.map((p) => p.id));
+      comments.results.forEach((c) => { if (shownPosts.has(c.post_id)) need.add(c.author_id); });
+      const shownTeams = new Set(teams.results.map((t) => { need.add(t.lead_id); return t.id; }));
+      members.results.forEach((x) => { if (shownTeams.has(x.team_id)) need.add(x.user_id); });
+      const miss = [...need].filter((id) => id && !have.has(id)).slice(0, 2000);
+      const more = [];
+      if (miss.length) more.push(...((await db.prepare('select * from users where id in (select value from json_each(?))').bind(JSON.stringify(miss)).all()).results || []));
+      if (me.orgId) more.push(...((await db.prepare('select * from users where org_id=? limit 1000').bind(me.orgId).all()).results || []));
+      more.forEach((u) => { if (!have.has(u.id)) { have.add(u.id); users.results.push(u); } });
+    }
+    users.results.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  }
+  /* v1.95: сохранённые и добавленные в роадмап возможности отдаём и после дедлайна — раньше они молча исчезали */
+  {
+    const have = new Set(events.results.map((x) => x.id));
+    const need = [...new Set((saved.results || []).map((r) => r.event_id)
+      .concat((planRows.results || []).map((r) => r.event_id), (myOrgSlotRows.results || []).map((r) => r.event_id)))].filter((id) => id && !have.has(id));
+    if (need.length) {
+      const old = await db.prepare("select * from feed_events where status in ('published','expired') and id in (select value from json_each(?)) limit 300").bind(JSON.stringify(need)).all();
+      events.results = events.results.concat(old.results || []);
+    }
+  }
 
   const byChat = {};
   messages.results.slice().reverse().forEach((m) => {
@@ -4248,8 +4510,8 @@ async function api(request, env, url, origin, ctx) {
   /* ── переход на сайт мероприятия: считаем клики ── */
   m = path.match(/^\/events\/([^/]+)\/visit$/);
   if (m && method === 'POST') {
-    await db.prepare('update feed_events set views=views+1 where id=?').bind(m[1]).run();
-    if (me) await db.prepare("insert or ignore into feed_hits (event_id, user_id, kind, day) values (?,?,'visit',?)").bind(m[1], me.id, nowISO().slice(0, 10)).run();
+    /* v1.95: переход на сайт — не второй просмотр, он идёт только в «В тренде» */
+    if (me && !isStaffUser(me)) await db.prepare("insert or ignore into feed_hits (event_id, user_id, kind, day) values (?,?,'visit',?)").bind(m[1], me.id, nowISO().slice(0, 10)).run();
     return json({ ok: true }, 200, origin);
   }
 
@@ -4278,6 +4540,10 @@ async function api(request, env, url, origin, ctx) {
   }
 
   /* ── публикации ── */
+  /* v1.95: сообщество — только для учеников: ни писать, ни отвечать, ни лайкать менторы и агентства не могут */
+  if (method !== 'GET' && isStaffUser(me) && /^\/(posts|comments)(\/|$)/.test(path)) {
+    return json({ ok: false, error: 'Сообщество доступно только ученикам' }, 403, origin);
+  }
   if (path === '/posts' && method === 'POST') {
     if (!me) return notAuth();
     const id = body.id || uid('p');
@@ -5144,6 +5410,8 @@ async function api(request, env, url, origin, ctx) {
       const target = await db.prepare("select * from users where id=? and role='student' and coalesce(org_role,'')!='mentor'").bind(uidItem).first();
       if (!target) continue;
       await db.prepare('update users set org_id=?, org_role=null where id=?').bind(org.id, target.id).run();
+      const was = await db.prepare('select mentor_id from org_students where user_id=?').bind(target.id).first();
+      if (was && was.mentor_id && was.mentor_id !== chosenMentorId) await releaseCalls(env, { studentId: target.id, mentorId: was.mentor_id, why: NEW_MENTOR_WHY });
       await db.prepare(
         `insert into org_students (user_id,mentor_id,tags,grade,gpa,gpa_note,sat,sat_note,ielts,ielts_note,goal,goal_note,status,updated_at)
          values (?,?,?,?,'','','','','','','','','plan',?)
@@ -5486,6 +5754,8 @@ async function api(request, env, url, origin, ctx) {
     if (me.orgId && me.orgId !== inv.org_id) {
       return json({ ok: false, error: 'Вы уже подключены к другой организации. Сначала попросите её открепить вас.' }, 409, origin);
     }
+    const was = await db.prepare('select mentor_id from org_students where user_id=?').bind(me.id).first();
+    if (was && was.mentor_id && inv.mentor_id && was.mentor_id !== inv.mentor_id) await releaseCalls(env, { studentId: me.id, mentorId: was.mentor_id, why: NEW_MENTOR_WHY });
     await db.batch([
       db.prepare('update users set org_id=? where id=?').bind(inv.org_id, me.id),
       db.prepare(
@@ -5608,12 +5878,13 @@ async function api(request, env, url, origin, ctx) {
       if (attached && attached.c > 0) {
         return json({ ok: false, error: 'Сначала переведите учеников этого ментора другому ментору (' + attached.c + ')' }, 400, origin);
       }
+      const cancelledCalls = await releaseCalls(env, { mentorId: target.id, dropOpen: true, why: 'ментор больше не работает в агентстве' });
       await db.prepare('delete from org_students where user_id=?').bind(target.id).run();
       const nextRole = target.role === 'org' ? 'student' : target.role;
       await db.prepare('update users set role=?, org_id=null, org_role=null where id=?')
         .bind(nextRole, target.id).run();
       await audit(env, me.id, 'org.mentor.remove', target.id, target.name);
-      return json({ ok: true, detached: true }, 200, origin);
+      return json({ ok: true, detached: true, cancelledCalls }, 200, origin);
     }
   }
 
@@ -5640,6 +5911,50 @@ async function api(request, env, url, origin, ctx) {
     return u;
   }
   const P2 = (v, def) => P(v, def);
+
+  /* v1.95: ментор или админ ставит возможность из ленты в роадмап своих учеников.
+     items — что именно ставим: дедлайн и/или само мероприятие. Уже поставленное второй раз не дублируем. */
+  if (path === '/org/events/assign' && method === 'POST') {
+    const g = orgGuard(false); if (g) return g;
+    const org = await myOrgRow();
+    if (!org) return json({ ok: false, error: 'Организация не найдена' }, 400, origin);
+    const ev = await db.prepare("select id, title from feed_events where id=? and status='published'").bind(String(body.eventId || '')).first();
+    if (!ev) return json({ ok: false, error: 'Возможность не найдена или набор закрыт' }, 404, origin);
+    const ids = [...new Set((Array.isArray(body.studentIds) ? body.studentIds : []).map(String))].filter(Boolean).slice(0, 100);
+    if (!ids.length) return json({ ok: false, error: 'Выберите учеников' }, 400, origin);
+    const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '').slice(0, 10)) ? String(v).slice(0, 10) : '');
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 3)
+      .map((x) => ({ title: str(x && x.title, 160).trim() || ev.title, date: day(x && x.date), end: day(x && x.endDate) }))
+      .filter((x) => x.date).map((x) => Object.assign(x, { end: x.end > x.date ? x.end : '' }));
+    if (!items.length) return json({ ok: false, error: 'Нужна дата' }, 400, origin);
+    const okRows = await db.prepare(
+      `select u.id from users u left join org_students s on s.user_id=u.id
+        where u.org_id=? and u.role='student' and coalesce(u.org_role,'')!='mentor'` + (isMentor() ? ' and s.mentor_id=?' : ''))
+      .bind(...(isMentor() ? [org.id, me.id] : [org.id])).all();
+    const mine = new Set((okRows.results || []).map((r) => r.id));
+    if (ids.some((id) => !mine.has(id))) return json({ ok: false, error: 'Можно добавлять только своим ученикам' }, 403, origin);
+    const was = await db.prepare('select student_id, date from org_slots where org_id=? and event_id=?').bind(org.id, ev.id).all();
+    const has = new Set((was.results || []).map((r) => r.student_id + '|' + r.date));
+    const note = str(body.note, 400).trim();
+    const importance = body.importance === 'high' ? 'high' : 'middle';
+    const stmts = []; const touched = new Set(); let skipped = 0;
+    for (const id of ids) for (const it of items) {
+      if (has.has(id + '|' + it.date)) { skipped++; continue; }
+      touched.add(id);
+      stmts.push(db.prepare(
+        `insert into org_slots (id,org_id,student_id,title,note,date,end_date,project,color,slot_time,link,kind,importance,notify,done,created_by,created_at,event_id)
+         values (?,?,?,?,?,?,?,'','','','',?,?,?,0,?,?,?)`)
+        .bind(uid('slot'), org.id, id, it.title, note, it.date, it.end, it.end ? 'course' : 'internal', importance, body.notify ? 1 : 0, me.id, nowISO(), ev.id));
+    }
+    for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+    if (stmts.length) await audit(env, me.id, 'org.event.assign', ev.id, ev.title + ' · учеников: ' + touched.size);
+    if (body.notify) {
+      for (const id of touched) {
+        await pushToUser(env, id, { title: 'Ментор советует: ' + ev.title.slice(0, 80), body: 'Уже в твоём роадмапе · ' + items[0].date.split('-').reverse().slice(0, 2).join('.'), url: './#/event/' + ev.id });
+      }
+    }
+    return json({ ok: true, students: touched.size, created: stmts.length, skipped }, 201, origin);
+  }
 
   if (path === '/org/slots' && method === 'POST') {
     const g = orgGuard(false); if (g) return g;
@@ -5807,17 +6122,19 @@ async function api(request, env, url, origin, ctx) {
       .bind(org.id, targetMentorId, date, lastDay).all();
     const taken = (busyRows.results || []).map((x) => ({ d: x.slot_date, a: mins(x.slot_time), b: mins(x.slot_time) + (Number(x.duration) || 60) }));
     const fresh = [];
-    let skipped = 0;
+    let skipped = 0, past = 0;
     for (let w = 0; w < weeks; w++) {
       const d = new Date(base + w * 7 * 864e5).toISOString().slice(0, 10);
       for (let i = 0; i < count; i++) {
         const from = mins(time) + i * duration;
         if (from + duration > 1440 && i > 0) { skipped += 1; continue; }
+        /* v1.95: окно в прошлом не открываем */
+        if (callMs({ slot_date: d, slot_time: hhmm(from) }) <= Date.now()) { past += 1; skipped += 1; continue; }
         if (taken.some((t) => t.d === d && from < t.b && from + duration > t.a)) { skipped += 1; continue; }
         fresh.push({ id: uid('cs'), d, t: hhmm(from) });
       }
     }
-    if (!fresh.length) return json({ ok: false, error: 'На это время слот уже открыт' }, 409, origin);
+    if (!fresh.length) return json({ ok: false, error: past ? 'Это время уже прошло' : 'На это время слот уже открыт' }, past ? 400 : 409, origin);
     await db.prepare(
       `insert into org_call_slots (id,org_id,mentor_id,slot_date,slot_time,duration,link,student_id,topic,importance,org_slot_id,created_at,booked_at)
        select json_extract(value,'$.id'),?,?,json_extract(value,'$.d'),json_extract(value,'$.t'),?,?,null,null,'middle',null,?,null from json_each(?)`
@@ -5971,14 +6288,19 @@ async function api(request, env, url, origin, ctx) {
       const csRows = await db.prepare('select * from org_call_slots where mentor_id=? and slot_date >= ? order by slot_date, slot_time limit 200')
         .bind(mentorId, todayStr).all();
       const allCs = csRows.results || [];
-      openSlots = allCs.filter((x) => !x.student_id).map((x) => ({
+      openSlots = allCs.filter((x) => !x.student_id && callMs(x) > Date.now()).map((x) => ({
         id: x.id, date: x.slot_date, time: x.slot_time || '17:00', duration: Number(x.duration) || 60
       }));
-      myBookings = allCs.filter((x) => x.student_id === me.id).map((x) => ({
-        id: x.id, date: x.slot_date, time: x.slot_time || '17:00', duration: Number(x.duration) || 60,
-        topic: x.topic || 'Созвон с ментором', importance: x.importance || 'middle', link: x.link || ''
-      }));
     }
+    /* v1.95: свои записи — у любого ментора, а не только у нынешнего: иначе старый созвон не отменить */
+    const myRows = await db.prepare(
+      `select c.*, u.name as mentor_name from org_call_slots c left join users u on u.id=c.mentor_id
+        where c.student_id=? and c.slot_date>=? order by c.slot_date, c.slot_time limit 50`).bind(me.id, todayStr).all();
+    myBookings = (myRows.results || []).map((x) => ({
+      id: x.id, date: x.slot_date, time: x.slot_time || '17:00', duration: Number(x.duration) || 60,
+      topic: x.topic || 'Созвон с ментором', importance: x.importance || 'middle', link: x.link || '',
+      mentorName: x.mentor_id !== mentorId ? (x.mentor_name || '') : ''
+    }));
     return json({
       ok: true,
       card: row ? cardOf(row) : { userId: me.id, mentorId, tags: [], gpa: '', sat: '', ielts: '', goal: '', status: 'plan' },
@@ -6015,6 +6337,9 @@ async function api(request, env, url, origin, ctx) {
     }
     if (slotRow.student_id) {
       return json({ ok: false, error: 'Этот слот уже занят — выберите другое время' }, 409, origin);
+    }
+    if (!(callMs(slotRow) > Date.now())) {
+      return json({ ok: false, error: 'Это время уже прошло — выберите другое' }, 409, origin);
     }
     const topic = str(body.topic, 160).trim() || 'Созвон с ментором';
     const importance = ['high', 'middle', 'low'].includes(body.importance) ? body.importance : 'middle';
@@ -6301,8 +6626,10 @@ async function api(request, env, url, origin, ctx) {
       body.status || base.status || 'plan',
       nextTplId, nowISO()).run();
 
+    let cancelledCalls = 0;
+    if (base.mentorId && base.mentorId !== nextMentorId) cancelledCalls = await releaseCalls(env, { studentId: id, mentorId: base.mentorId, why: NEW_MENTOR_WHY });
     await audit(env, me.id, 'org.student.update', id, 'карточка ученика');
-    return json({ ok: true }, 200, origin);
+    return json({ ok: true, cancelledCalls }, 200, origin);
   }
 
   if (path === '/org/portfolio' && method === 'POST') {
@@ -6363,10 +6690,12 @@ async function api(request, env, url, origin, ctx) {
          values (?,?,'[]','','','','','','','','','','plan',?)
          on conflict(user_id) do update set mentor_id=excluded.mentor_id, updated_at=excluded.updated_at`
       ).bind(m[1], nextMentorId, nowISO()).run();
+      let cancelledCalls = 0;
       if (!prevCard || (prevCard.mentor_id || null) !== nextMentorId) {
+        if (prevCard) cancelledCalls = await releaseCalls(env, { studentId: m[1], mentorId: prevCard.mentor_id, why: NEW_MENTOR_WHY });
         await audit(env, me.id, 'org.student.mentor', m[1], mentor ? mentor.name : 'без ментора');
       }
-      return json({ ok: true, mentorId: nextMentorId }, 200, origin);
+      return json({ ok: true, mentorId: nextMentorId, cancelledCalls }, 200, origin);
     }
 
     if (m[2] === 'remove' && method === 'POST') {
@@ -7051,6 +7380,7 @@ async function api(request, env, url, origin, ctx) {
       await db.prepare('delete from sessions where user_id=?').bind(m[1]).run();
       await db.prepare('delete from user_logins where user_id=?').bind(m[1]).run();
       await db.prepare('delete from chat_members where user_id=?').bind(m[1]).run();
+      await releaseUserCalls(env, m[1]);
       await db.prepare('delete from users where id=?').bind(m[1]).run();
       await audit(env, me.id, 'user.delete', m[1], target.name);
       return json({ ok: true }, 200, origin);
@@ -7125,6 +7455,8 @@ async function api(request, env, url, origin, ctx) {
               const curCard = await db.prepare('select mentor_id from org_students where user_id=?').bind(target.id).first();
               if (curCard && curCard.mentor_id && nextOrg === target.org_id) chosenMentorId = curCard.mentor_id;
             }
+            const wasCard = await db.prepare('select mentor_id from org_students where user_id=?').bind(target.id).first();
+            if (wasCard && wasCard.mentor_id && wasCard.mentor_id !== chosenMentorId) await releaseCalls(env, { studentId: target.id, mentorId: wasCard.mentor_id, why: NEW_MENTOR_WHY });
             await db.prepare(
               `insert into org_students (user_id,mentor_id,tags,grade,gpa,gpa_note,sat,sat_note,ielts,ielts_note,goal,goal_note,status,updated_at)
                values (?,?,'[]',?,'','','','','','','','','plan',?)
@@ -7134,6 +7466,8 @@ async function api(request, env, url, origin, ctx) {
               await audit(env, me.id, 'org.student.mentor', target.id, chosenMentorName || 'без ментора');
             }
           } else if (!nextOrg) {
+            const wasCard = await db.prepare('select mentor_id from org_students where user_id=?').bind(target.id).first();
+            if (wasCard && wasCard.mentor_id) await releaseCalls(env, { studentId: target.id, mentorId: wasCard.mentor_id });
             await db.prepare('delete from org_students where user_id=?').bind(target.id).run();
           }
         }
@@ -7470,6 +7804,7 @@ async function api(request, env, url, origin, ctx) {
     if (!ids.length) return json({ ok: false, error: 'Никого не выбрано' }, 400, origin);
     let removed = 0;
     for (const id of ids) {
+      await releaseUserCalls(env, id);
       const r = await db.prepare('delete from users where id=? and role != ?').bind(id, 'root').run();
       removed += r.meta ? r.meta.changes : 0;
       await db.prepare('delete from sessions where user_id=?').bind(id).run();
@@ -8260,8 +8595,13 @@ async function api(request, env, url, origin, ctx) {
 
   m = path.match(/^\/feed-events\/([^/]+)\/view$/);
   if (m && method === 'POST') {
-    await db.prepare('update feed_events set views=coalesce(views,0)+1 where id=?').bind(m[1]).run();
-    if (me) await db.prepare("insert or ignore into feed_hits (event_id, user_id, kind, day) values (?,?,'view',?)").bind(m[1], me.id, nowISO().slice(0, 10)).run();
+    /* v1.95: один человек за день — один просмотр; сотрудники агентств в счётчик не идут */
+    let fresh = !me;
+    if (me && !isStaffUser(me)) {
+      const hit = await db.prepare("insert or ignore into feed_hits (event_id, user_id, kind, day) values (?,?,'view',?)").bind(m[1], me.id, nowISO().slice(0, 10)).run();
+      fresh = !!(hit && hit.meta && hit.meta.changes);
+    }
+    if (fresh) await db.prepare('update feed_events set views=coalesce(views,0)+1 where id=?').bind(m[1]).run();
     return json({ ok: true }, 200, origin);
   }
 
@@ -8344,7 +8684,7 @@ export default {
       /* v1.64: 4 события Astana Hub и региональных хабов за прогон */
       ctx.waitUntil(ensureReady(env).then(() => hubImport(env, { n: 4 })).catch(() => {}));
       /* v1.67: склейка дублей и обложки для карточек без картинки */
-      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => env.DB.prepare('delete from feed_hits where day < ?').bind(new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)).run().catch(() => {})).then(() => feGenericCovers(env)).then(() => feOfficialFix(env, 3)).then(() => feCoverFill(env, 3)).catch(() => {}));
+      ctx.waitUntil(ensureReady(env).then(() => feMergeDups(env)).then(() => env.DB.prepare('delete from feed_hits where day < ?').bind(new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)).run().catch(() => {})).then(() => feGenericCovers(env)).then(() => feOfficialFix(env, 3)).then(() => feLinkCheck(env, 3)).then(() => feCoverFill(env, 3)).catch(() => {}));
     }
   },
 

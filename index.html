@@ -10194,6 +10194,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     orgIssueUserOtp(id, orgId) {
       return this.request('POST', '/api/org/users/' + encodeURIComponent(id) + '/otp', orgId ? { orgId } : {});
     },
+    orgAssignEvent(payload) { return this.request('POST', '/api/org/events/assign', payload); },
     orgCreateSlot(payload) { return this.request('POST', '/api/org/slots', payload); },
     orgUpdateSlot(id, patch) { return this.request('PATCH', '/api/org/slots/' + encodeURIComponent(id), patch); },
     orgDeleteSlot(id) { return this.request('DELETE', '/api/org/slots/' + encodeURIComponent(id)); },
@@ -10365,16 +10366,16 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
   const iso = (d) => new Date(d).toISOString();
 
   const CATEGORIES = {
-    hackathon: { label: 'Хакатон', glyph: 'bolt' },
-    course: { label: 'Курс', glyph: 'book' },
-    fellowship: { label: 'Стипендия', glyph: 'star' },
-    internship: { label: 'Стажировка', glyph: 'briefcase' },
-    competition: { label: 'Конкурс', glyph: 'trophy' },
-    olympiad: { label: 'Олимпиада', glyph: 'cap' },
-    summer: { label: 'Летняя программа', glyph: 'sun' },
-    volunteering: { label: 'Волонтёрство', glyph: 'heart' },
-    conference: { label: 'Конференция', glyph: 'users' },
-    event: { label: 'Событие', glyph: 'calendar' }
+    hackathon: { label: 'Хакатон', plural: 'Хакатоны', glyph: 'bolt' },
+    course: { label: 'Курс', plural: 'Курсы', glyph: 'book' },
+    fellowship: { label: 'Стипендия', plural: 'Стипендии', glyph: 'star' },
+    internship: { label: 'Стажировка', plural: 'Стажировки', glyph: 'briefcase' },
+    competition: { label: 'Конкурс', plural: 'Конкурсы', glyph: 'trophy' },
+    olympiad: { label: 'Олимпиада', plural: 'Олимпиады', glyph: 'cap' },
+    summer: { label: 'Летняя программа', plural: 'Летние программы', glyph: 'sun' },
+    volunteering: { label: 'Волонтёрство', plural: 'Волонтёрство', glyph: 'heart' },
+    conference: { label: 'Конференция', plural: 'Конференции', glyph: 'users' },
+    event: { label: 'Событие', plural: 'События', glyph: 'calendar' }
   };
 
   const TASK_STATUS = { planned: 'Запланировано', current: 'В работе', done: 'Готово' };
@@ -10452,29 +10453,58 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     ['Рудный', ['рудный', 'rudny']]
   ];
   const cityRe = KZ_CITIES.map(([name, al]) => [name, new RegExp('(^|[^a-zа-яёәіңғүұқөһ])(' + al.map((a) => a.replace(/[-]/g, '\\-')).join('|') + ')', 'i')]);
-  function cityOf(text) {
+  function citiesOf(text) {
     const s = ' ' + String(text || '').toLowerCase() + ' ';
-    const hit = cityRe.find(([, re]) => re.test(s));
-    return hit ? hit[0] : '';
+    return cityRe.filter(([, re]) => re.test(s)).map(([name]) => name);
   }
-  function isOnlineEvent(ev) {
-    return /онлайн|online/i.test(String(ev.format || '')) || /онлайн|online|global|весь мир|international/i.test(String(ev.location || ''));
+  function cityOf(text) { return citiesOf(text)[0] || ''; }
+  /* v1.95: формат — из поля «Формат», а не из слова «Global» в месте: летние школы в США показывались как «Онлайн».
+     'online' | 'offline' | 'hybrid' | '' (не указан) */
+  function modeOf(ev) {
+    const f = String((ev && ev.format) || '');
+    if (/гибрид|hybrid|онлайн\s*\+|\+\s*очно/i.test(f)) return 'hybrid';
+    if (/офлайн|offline|очно/i.test(f)) return 'offline';
+    if (/онлайн|online/i.test(f)) return 'online';
+    const loc = String((ev && ev.location) || '');
+    return /онлайн|online|global|весь мир/i.test(loc) ? 'online' : (loc.trim() ? 'offline' : '');
+  }
+  /* можно участвовать из дома: онлайн и гибрид */
+  function isOnlineEvent(ev) { const m = modeOf(ev); return m === 'online' || m === 'hybrid'; }
+  function isOfflineEvent(ev) { const m = modeOf(ev); return m === 'offline' || m === 'hybrid'; }
+  /* где проходит очно: 'kz' | 'abroad' | '' (только онлайн) */
+  function whereOf(ev) {
+    if (!isOfflineEvent(ev)) return '';
+    return /казахстан|қазақстан|kazakhstan/i.test(ev.location || '') || citiesOf(ev.location).length ? 'kz' : 'abroad';
+  }
+  const COUNTRIES = [['США', /сша|\busa\b|united states/i], ['Великобритания', /великобритан|\buk\b|united kingdom|англия/i], ['Канада', /канад|canada/i],
+    ['Италия', /итали|italy/i], ['Германия', /германи|germany/i], ['Турция', /турци|turkey|türkiye/i], ['Китай', /кита[йе]|china/i], ['Корея', /коре[яе]|korea/i],
+    ['Сингапур', /сингапур|singapore/i], ['ОАЭ', /оаэ|\buae\b|дубай|dubai|абу-даби/i], ['Россия', /росси|russia/i], ['Швейцария', /швейцар|switzerland/i]];
+  /* короткая подпись места на карточке */
+  function placeLabel(ev) {
+    const m = modeOf(ev);
+    if (!m) return 'Формат уточняется';
+    if (m === 'online') return 'Онлайн';
+    const tail = m === 'hybrid' ? ' и онлайн' : '';
+    const c = citiesOf(ev.location);
+    if (c.length) return c.slice(0, 2).join(', ') + tail;
+    const loc = String(ev.location || '');
+    if (/казахстан|kazakhstan/i.test(loc)) return 'Казахстан' + tail;
+    const land = COUNTRIES.find(([, re]) => re.test(loc));
+    if (land) return land[0] + tail;
+    const first = loc.split(/[,/(]/).map((x) => x.trim()).filter((x) => x && !/^(global|online|онлайн|весь мир|international)$/i.test(x))[0];
+    return first ? first + tail : (m === 'hybrid' ? 'Онлайн и очно' : 'Очно');
   }
   /* событие «рядом»: онлайн или в городе ученика */
-  function eventNear(ev, user) {
-    if (isOnlineEvent(ev)) return true;
-    const c = user && cityOf(user.city);
-    return !!c && cityOf(ev.location) === c;
-  }
+  function eventNear(ev, user) { return isOnlineEvent(ev) || eventInCity(ev, user); }
   function eventInCity(ev, user) {
     const c = user && cityOf(user.city);
-    return !!c && !isOnlineEvent(ev) && cityOf(ev.location) === c;
+    return !!c && isOfflineEvent(ev) && citiesOf(ev.location).includes(c);
   }
 
   const store = {
     CATEGORIES,
     KZ_CITIES: KZ_CITIES.map((x) => x[0]),
-    cityOf, isOnlineEvent, eventNear, eventInCity,
+    cityOf, citiesOf, modeOf, isOnlineEvent, isOfflineEvent, whereOf, placeLabel, eventNear, eventInCity,
     TASK_STATUS,
     uid,
 
@@ -10753,7 +10783,9 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     /* ── закладки: агрегатор не принимает заявки, событие сохраняют на будущее ── */
     savedEvents() {
       const ids = state.saved || [];
-      return ids.map((id) => store.event(id)).filter(Boolean);
+      /* открытые — сверху, закрытые — в конце */
+      const shut = (ev) => (ev.status === 'expired' || (SH.ui && SH.ui.deadlineInfo(ev.deadlineDate).kind === 'past') ? 1 : 0);
+      return ids.map((id) => store.event(id)).filter(Boolean).sort((a, b) => shut(a) - shut(b));
     },
     isSaved(eventId) { return (state.saved || []).includes(eventId); },
     toggleSaved(eventId) {
@@ -11477,14 +11509,59 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     return dateNum(dateStr);
   }
 
+  /* v1.95: сколько дней до даты по календарю; null — даты нет («Rolling», пусто) */
+  function daysLeft(v) {
+    const s = String(v || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return null;
+    const d = s.length > 10 ? new Date(s) : new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
+    if (isNaN(d.getTime())) return null;
+    const n = new Date();
+    return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
+  }
+
+  /* kind: 'date' | 'rolling' | 'none' | 'past' */
   function deadlineInfo(dateStr) {
-    const end = new Date(dateStr).getTime();
-    const days = Math.ceil((end - Date.now()) / 864e5);
-    if (days < 0) return { label: 'Дедлайн прошёл', tone: 'muted', urgent: false };
-    if (days === 0) return { label: 'Сегодня последний день', tone: 'danger', urgent: true };
-    if (days === 1) return { label: 'Остался 1 день', tone: 'danger', urgent: true };
-    if (days <= 4) return { label: 'Осталось ' + days + ' дня', tone: 'warning', urgent: true };
-    return { label: 'До ' + shortDate(dateStr), tone: 'muted', urgent: false };
+    if (/^rolling$/i.test(String(dateStr || '').trim())) return { label: 'Набор всегда открыт', short: 'Открыт', tone: 'muted', urgent: false, kind: 'rolling' };
+    const days = daysLeft(dateStr);
+    if (days === null) return { label: 'Дедлайн уточняется', short: 'Уточняется', tone: 'muted', urgent: false, kind: 'none' };
+    const short = shortDate(dateStr);
+    if (days < 0) return { label: 'Дедлайн прошёл', short: 'Закрыт', tone: 'muted', urgent: false, kind: 'past' };
+    if (days === 0) return { label: 'Сегодня последний день', short, tone: 'danger', urgent: true, kind: 'date' };
+    if (days === 1) return { label: 'Остался 1 день', short, tone: 'danger', urgent: true, kind: 'date' };
+    if (days <= 4) return { label: 'Осталось ' + days + ' дня', short, tone: 'warning', urgent: true, kind: 'date' };
+    return { label: 'До ' + short, short, tone: 'muted', urgent: false, kind: 'date' };
+  }
+
+  /* v1.95: «Когда проходит» → даты для роадмапа. Понимаем одну дату и один период;
+     несколько смен («Session I… Session II…») — null, дату выберет сам ученик. */
+  const RU_MON = ['январ', 'феврал', 'март', 'апрел', 'ма', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+  function eventRange(text) {
+    const t = String(text || '');
+    const iso = t.match(/\d{4}-\d{2}-\d{2}/g) || [];
+    if (iso.length === 1) return { from: iso[0], to: '' };
+    if (iso.length === 2 && iso[1] >= iso[0]) return { from: iso[0], to: iso[1] > iso[0] ? iso[1] : '' };
+    if (iso.length) return null;
+    const mon = (w) => RU_MON.findIndex((m) => (m === 'ма' ? /^ма[йя]/i.test(w) : w.toLowerCase().startsWith(m)));
+    const key = (y, m, d) => y + '-' + pad2(m + 1) + '-' + pad2(Number(d));
+    const p = t.match(/(\d{1,2})\s+([а-яё]+)\s*(\d{4})?\s*(?:[–—-]|по|до)\s*(\d{1,2})\s+([а-яё]+)\s+(\d{4})/i);
+    if (p && mon(p[2]) >= 0 && mon(p[5]) >= 0) return { from: key(p[3] || p[6], mon(p[2]), p[1]), to: key(p[6], mon(p[5]), p[4]) };
+    const one = t.match(/(\d{1,2})(?:\s*[–—-]\s*(\d{1,2}))?\s+([а-яё]+)\s+(\d{4})/i);
+    if (one && mon(one[3]) >= 0) return { from: key(one[4], mon(one[3]), one[1]), to: one[2] ? key(one[4], mon(one[3]), one[2]) : '' };
+    return null;
+  }
+  /* что из возможности можно поставить в роадмап: дедлайн и/или сами дни; прошедшее не предлагаем */
+  function eventParts(ev) {
+    const dl = daysLeft(ev.deadlineDate);
+    const r = eventRange(ev.eventDates);
+    return {
+      deadline: dl !== null && dl >= 0 ? String(ev.deadlineDate).slice(0, 10) : '',
+      event: r && daysLeft(r.to || r.from) >= 0 ? r : null,
+      over: (dl !== null && dl < 0) || ev.status === 'expired'
+    };
+  }
+  /* то же для показа: 2027-06-27 – 2027-08-01 → 27.06.2027 – 01.08.2027 */
+  function eventDatesText(text) {
+    return String(text || '').replace(/(\d{4}-\d{2}-\d{2})\s*[–—-]\s*\1/g, '$1').replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3.$2.$1');
   }
 
   function initials(name) {
@@ -12120,7 +12197,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
   }
   SH.ui = {
     fitCover, aiText,
-    esc, plural, dateNum, timeSec, fullDateTime, relTime, shortDate, deadlineInfo, initials, avatar, readAvatarFile, cover,
+    esc, plural, dateNum, timeSec, fullDateTime, relTime, shortDate, deadlineInfo, daysLeft, eventRange, eventParts, eventDatesText, initials, avatar, readAvatarFile, cover,
     toast, sheet, subSheet, closeSheet, popMenu, closePopMenu, confirmSheet, field, select, empty, tag, skeletonList, debounce,
     initTactile, afterRender, AVATAR_BG,
     MONTHS
@@ -12165,52 +12242,169 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       return out;
     },
 
-    /* ── семантические кластеры направлений для умного сопоставления ── */
-    /* v1.86: ключи сверяются с началом целых слов (короткие, до 3 букв, — только целым словом).
-       Раньше искались кусочки: «ит» находилось и в «Питончик», и в «Университет», и экономика
-       оказывалась «про IT». Убраны слишком общие ключи: «олимпиад», «хакатон», «международ». */
-    _topicClusters: [
-      { keys: ['ии', 'ai', 'ml', 'нейросет', 'data', 'датасет', 'машинн', 'deep', 'gpt', 'llm', 'искусствен'], cats: ['hackathon', 'course', 'internship'] },
-      { keys: ['python', 'питон', 'программир', 'программист', 'код', 'кодинг', 'coding', 'разработчик', 'programming', 'веб', 'web', 'js', 'javascript', 'фронтенд', 'бэкенд', 'ит', 'алгоритм', 'информат', 'мобильн', 'java', 'c++', 'computer', 'software'], cats: ['hackathon', 'course', 'internship', 'olympiad'] },
-      { keys: ['математ', 'физик', 'хими', 'биолог', 'эколог', 'наук', 'исследов', 'инженер', 'робот', 'космос', 'stem', 'math', 'physics', 'chemistry', 'biology', 'science'], cats: ['olympiad', 'competition', 'event'] },
-      { keys: ['дизайн', 'design', 'figma', 'ux', 'ui', 'медиа', 'видео', 'арт', 'творч', 'иллюстр', 'рисов', 'фото', 'art'], cats: ['competition', 'course', 'hackathon'] },
-      { keys: ['стартап', 'startup', 'бизнес', 'business', 'предприним', 'маркетинг', 'эконом', 'econom', 'финанс', 'financ', 'менеджм', 'кейс'], cats: ['competition', 'fellowship', 'internship'] },
-      { keys: ['англ', 'english', 'ielts', 'toefl', 'sat', 'сша', 'зарубеж', 'стипенд', 'fellowship', 'поступлен'], cats: ['fellowship', 'event', 'course'] }
+    /* ── темы: по ним сравниваем интересы ученика и возможность ──
+       v1.95: вместо шести широких групп — узкие темы. Раньше «наука» находилась в 56 карточках из 88,
+       а «Excel» совпадал с «excellence». Ключ сверяется с началом слова (до 3 букв — только целиком).
+       near — близкие темы: подходят слабее и на карточке не подписываются. */
+    _topics: [
+      { id: 'it', name: 'IT и программирование', near: ['ai', 'eng'], keys: ['программир', 'программист', 'python', 'питон', 'код', 'кодинг', 'coding', 'programming', 'разработчик', 'разработка', 'веб', 'web', 'js', 'javascript', 'java', 'html', 'css', 'фронтенд', 'бэкенд', 'frontend', 'backend', 'геймдев', 'gamedev', 'ит', 'it', 'алгоритм', 'информатик', 'хакатон', 'hackathon', 'приложен', 'софт', 'software', 'кибер', 'cyber', 'бағдарлама'] },
+      { id: 'ai', name: 'ИИ и данные', near: ['it', 'math'], keys: ['ии', 'ai', 'ml', 'нейросет', 'data', 'датасет', 'gpt', 'llm', 'analytics', 'аналитик'] },
+      { id: 'math', name: 'Математика', near: ['ai'], keys: ['математ', 'math', 'mathcamp', 'алгебр', 'геометр'] },
+      { id: 'phys', name: 'Физика', near: ['space', 'eng'], keys: ['физик', 'physics', 'астрофиз', 'astrophys', 'астроном', 'astronom'] },
+      { id: 'space', name: 'Космос', near: ['phys', 'eng'], keys: ['космос', 'космич', 'space', 'аэрокосм', 'спутник', 'ракет', 'nasa', 'ғарыш'] },
+      { id: 'chem', name: 'Химия', near: ['bio'], keys: ['хими', 'chemi', 'polymer', 'биохим', 'biochem'] },
+      { id: 'bio', name: 'Биология и медицина', near: ['chem', 'eco'], keys: ['биолог', 'biolog', 'медицин', 'medic', 'врач', 'genom', 'генет', 'genet', 'анатом', 'здоров', 'health', 'biochem', 'биохим', 'нейробио', 'neuro'] },
+      { id: 'eco', name: 'Экология', near: ['bio'], keys: ['эколог', 'eco', 'ecolog', 'климат', 'climate', 'sustainab', 'устойчив', 'environment', 'ocean', 'океан', 'водопольз', 'природ'] },
+      { id: 'eng', name: 'Инженерия и робототехника', near: ['phys', 'space', 'it'], keys: ['инженер', 'engineer', 'робот', 'robot', 'электрон', 'arduino', 'конструир', '3d', 'авиа', 'drone', 'дрон'] },
+      { id: 'sci', name: 'Наука и исследования', near: [], keys: ['наук', 'науч', 'science', 'исследов', 'research', 'stem', 'ғылым'] },
+      { id: 'design', name: 'Дизайн и искусство', near: ['media'], keys: ['дизайн', 'design', 'figma', 'ux', 'ui', 'рисов', 'рисую', 'иллюстр', 'искусств', 'art', 'arts', 'плакат', 'poster', 'живопис', 'сурет', 'архитект'] },
+      { id: 'media', name: 'Фото, видео и медиа', near: ['design'], keys: ['фото', 'photo', 'видео', 'video', 'кино', 'film', 'монтаж', 'сценар', 'блог', 'медиа', 'media', 'журналист', 'journalis'] },
+      { id: 'music', name: 'Музыка и театр', near: [], keys: ['музык', 'music', 'гитар', 'театр', 'theat', 'вокал', 'пение', 'танц', 'dance', 'пианин', 'фортепиан', 'домбр'] },
+      { id: 'write', name: 'Эссе и литература', near: ['soc'], keys: ['эссе', 'essay', 'writing', 'литератур', 'literatur', 'поэз', 'poetry', 'сценар', 'философ', 'philosoph', 'писател', 'гуманитар', 'humanit', 'чтение', 'книг'] },
+      { id: 'biz', name: 'Бизнес и экономика', near: [], keys: ['бизнес', 'business', 'предприним', 'entrepreneur', 'стартап', 'startup', 'маркетинг', 'marketing', 'эконом', 'econom', 'финанс', 'financ', 'менеджм', 'питч', 'pitch', 'инвест', 'invest', 'кейс', 'продаж', 'бухгалт', 'excel'] },
+      { id: 'soc', name: 'История, право и общество', near: ['write', 'lead'], keys: ['истори', 'history', 'право', 'права', 'правов', 'юрид', 'юрист', 'юриспр', 'law', 'политик', 'politic', 'дипломат', 'diplomac', 'оон', 'mun', 'обществ', 'тарих', 'құқық', 'социолог'] },
+      { id: 'lead', name: 'Лидерство и выступления', near: ['soc'], keys: ['лидер', 'leader', 'speaking', 'дебат', 'debate', 'оратор', 'выступлен'] },
+      { id: 'exam', name: 'Английский и экзамены', near: ['adm'], keys: ['ielts', 'toefl', 'sat', 'nuet', 'ент', 'ұбт', 'экзамен', 'англ', 'english', 'ағылшын', 'язык', 'языки'] },
+      { id: 'adm', name: 'Поступление и учёба за рубежом', near: ['exam'], keys: ['поступлен', 'вуз', 'вузы', 'университет', 'зарубеж', 'стипенд', 'scholarship', 'college', 'колледж', 'бакалавр', 'обмен', 'абитур', 'boarding'] },
+      { id: 'sport', name: 'Спорт', near: [], keys: ['спорт', 'футбол', 'football', 'баскетбол', 'basketball', 'волейбол', 'теннис', 'tennis', 'шахмат', 'chess', 'плаван', 'бег', 'фитнес'] },
+      { id: 'vol', name: 'Волонтёрство', near: ['lead'], keys: ['волонт', 'volunteer', 'благотвор', 'charity', 'активизм'] },
+      { id: 'psy', name: 'Психология', near: ['bio'], keys: ['психолог', 'psycholog'] }
     ],
-    _words(text) {
-      return String(text || '').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-яәіңғүұқөһ0-9+#]+/).filter(Boolean);
+    /* науки, для которых подходит «STEM» и «исследования» без уточнения предмета */
+    _stemOf: ['math', 'phys', 'chem', 'bio', 'eng', 'space', 'sci'],
+
+    /* устойчивые сочетания, из-за которых слова читались неверно */
+    _clean(text) {
+      return String(text || '').toLowerCase().replace(/ё/g, 'е')
+        .replace(/искусственн[а-я]*\s+интеллект[а-я]*|artificial intelligence/g, ' ии ')
+        .replace(/машинн[а-я]*\s+обучени[а-я]*|machine learning/g, ' ml ')
+        .replace(/спортивн[а-я]*\s+программировани[а-я]*|computer science/g, ' программирование ')
+        .replace(/финансов[а-я]*\s+(?:помощ|поддержк|нужд)[а-я]*|финансировани[а-я]*|financial\s+(?:aid|assistance|support|need)|fully funded/g, ' ')
+        .replace(/data science/g, ' data ').replace(/materials science/g, ' химия ')
+        .replace(/social sciences?/g, ' общество ').replace(/human rights|international law|peace\s?building|прав[а-я]* (?:человек|ребенк|дет)[а-я]*/g, ' право ')
+        .replace(/авторск[а-я]* прав[а-я]*|истори[а-я]* успех[а-я]*/g, ' ')
+        .replace(/c\+\+/g, ' cpp ');
     },
-    _keyHit(k, word) { return k.length <= 3 ? word === k : word.startsWith(k); },
-    /* тег профиля прямо есть в событии: каждое слово тега (или его основа) — начало слова события */
+    _words(text) {
+      return ai._clean(text).split(/[^a-zа-яәіңғүұқөһ0-9+#]+/).filter(Boolean);
+    },
+    _keyHit(k, word) { return k.length <= 3 || k === 'право' || k === 'права' ? word === k : word.startsWith(k); },
+
+    /* слово тега и слово события — одно слово в разных формах: «финансы» = «финансов», но «excel» ≠ «excellence»,
+       «искусство» ≠ «искусственный» */
+    _sameWord(w, x) {
+      if (x === w) return true;
+      if (w.length <= 3) return false;
+      if (/^[a-z0-9+#]+$/.test(w)) return x.startsWith(w) && x.length - w.length <= 1;
+      if (w === 'право') return /^прав(а|у|ом|е|ов[а-я]*)$/.test(x);
+      const stem = w.replace(/[аеиоуыэюяйь]{1,2}$/, '');
+      return stem.length >= 3 && x.startsWith(stem) && x.length - stem.length <= 3;
+    },
+    /* тег профиля прямо есть в событии: каждое слово тега */
     _directHit(tag, words) {
       const tw = ai._words(tag).filter((w) => w.length >= 2);
-      if (!tw.length) return false;
-      return tw.every((w) => {
-        const stem = w.length >= 6 ? w.slice(0, w.length - 2) : w;
-        return words.some((x) => (w.length <= 3 ? x === w : x.startsWith(stem)));
-      });
+      return !!tw.length && tw.every((w) => words.some((x) => ai._sameWord(w, x)));
     },
-    _tagCluster(tag) {
-      const tw = ai._words(tag);
-      return ai._topicClusters.find((cl) => cl.keys.some((k) => tw.some((w) => ai._keyHit(k, w)))) || null;
+    _topicsIn(words) {
+      return ai._topics.filter((t) => t.keys.some((k) => words.some((x) => ai._keyHit(k, x)))).map((t) => t.id);
     },
-    _inCluster(cl, words) { return cl.keys.some((k) => words.some((x) => ai._keyHit(k, x))); },
+    _topic(id) { return ai._topics.find((t) => t.id === id); },
 
+    /* о чём событие: по названию и тегам; если там пусто — по описанию, но нужно хотя бы два слова темы */
+    _evCache: {},
+    _about(event) {
+      const src = [event.title, (event.tags || []).join(' | '), event.category, event.shortPitch, event.description].join('¦');
+      const hit = ai._evCache[event.id];
+      if (hit && hit.src === src) return hit;
+      const words = ai._words([event.title].concat(event.tags || []).join(' | '));
+      const more = ai._words((event.shortPitch || '') + ' ' + (event.description || ''));
+      let topics = ai._topicsIn(words);
+      if (!topics.length) {
+        topics = ai._topics.filter((t) => new Set(more.filter((x) => t.keys.some((k) => ai._keyHit(k, x)))).size >= 2).map((t) => t.id);
+      }
+      /* «английский» в тегах конкурса — это язык участия, а не курс английского */
+      const exam = /^(ielts|toefl|sat|nuet|ент|ұбт|экзамен.*)$/;
+      if (topics.includes('exam') && event.category !== 'course' && !words.some((x) => exam.test(x))) topics = topics.filter((t) => t !== 'exam');
+      /* стипендия как приз конкурса — ещё не поступление */
+      if (['competition', 'olympiad', 'hackathon'].includes(event.category)) topics = topics.filter((t) => t !== 'adm');
+      /* «Hackathon» в тегах бизнес-конкурса — это формат, а не программирование */
+      if (topics.length > 1 && topics.includes('it') && event.category !== 'hackathon' &&
+        !words.some((x) => !/^(хакатон|hackathon)/.test(x) && ai._topic('it').keys.some((k) => ai._keyHit(k, x)))) topics = topics.filter((t) => t !== 'it');
+      if (event.category === 'hackathon' && !topics.includes('it')) topics = topics.concat('it');
+      if (event.category === 'summer' && SH.store && SH.store.whereOf && SH.store.whereOf(event) === 'abroad' && !topics.includes('adm')) topics = topics.concat('adm');
+      const out = { src, words, more, topics };
+      ai._evCache[event.id] = out;
+      return out;
+    },
+
+    /* что совпало: по одной строке на тему профиля. pts: 18 — слово из профиля есть в карточке, 13 — та же тема, 6 — близкая */
+    _hits(event, user) {
+      const ev = ai._about(event);
+      const by = {};
+      const put = (key, h) => {
+        const b = by[key];
+        if (!b || h.pts > b.pts) by[key] = { pts: h.pts, topic: h.topic, tags: [h.tag] };
+        else if (h.pts === b.pts) b.tags.push(h.tag);
+      };
+      const lang = (tw) => tw.length > 0 && tw.every((w) => /^(англ|english|ағылшын|язык)/.test(w));
+      ai.profileTags(user).forEach((tag) => {
+        const tw = ai._words(tag);
+        const mine = ai._topicsIn(tw);
+        const direct = ai._directHit(tag, ev.words) && !(lang(tw) && !ev.topics.includes('exam'));
+        if (direct) { put(mine[0] || tag, { pts: 18, tag }); return; }
+        const same = mine.filter((t) => ev.topics.includes(t));
+        if (same.length) { put(same[0], { pts: 13, tag, topic: same[0] }); return; }
+        const near = mine.some((t) => (ai._topic(t).near || []).some((n) => ev.topics.includes(n))) ||
+          (ev.topics.includes('sci') && mine.some((t) => ai._stemOf.includes(t))) ||
+          (mine.includes('sci') && ev.topics.some((t) => ai._stemOf.includes(t)));
+        if (near) { put(mine[0], { pts: 6, tag, topic: mine[0] }); return; }
+        /* название технологии только в описании — слабое совпадение */
+        if (tw.length && tw.every((w) => w.length >= 4 && /^[a-z0-9+#]+$/.test(w)) && ai._directHit(tag, ev.more)) put(mine[0] || tag, { pts: 6, tag });
+      });
+      return Object.keys(by).map((k) => by[k]).sort((a, b) => b.pts - a.pts);
+    },
+
+    /* ── класс ──
+       v1.95: «14–18 лет» — это возраст, а не классы 14–18; «9-11, 12» — подходит и 12-му. */
+    gradesOf(event) {
+      const grades = new Set();
+      const main = String(event.eligibilityGrade !== undefined ? event.eligibilityGrade : (event.eligibility || ''));
+      const notes = String(event.eligibilityNotes !== undefined ? event.eligibilityNotes : '');
+      const byAge = (lo, hi) => { for (let g = 1; g <= 12; g++) if (g + 7 >= lo && g + 6 <= hi) grades.add(g); };
+      const AGE = /(\d{1,2})\s*(?:[–—-]|до)\s*(\d{1,2})\s*(?:лет|год|years)/gi;
+      let rest = main.replace(AGE, (m, a, b) => { if (!/\d\s*[–—-]\s*\d{1,2}\s*\(/.test(main)) byAge(Number(a), Number(b)); return ' '; })
+        .replace(/(?:возраст[а-я]*|от|до)\s*\d{1,2}\s*(?:лет|год)[а-я]*/gi, ' ');
+      rest.replace(/(\d{1,2})\s*[–—-]\s*(\d{1,2})/g, (m, a, b) => { for (let g = Number(a); g <= Math.min(12, Number(b)); g++) if (g >= 1) grades.add(g); return ' '; });
+      (rest.replace(/(\d{1,2})\s*[–—-]\s*(\d{1,2})/g, ' ').match(/\d{1,2}/g) || []).map(Number).filter((n) => n >= 1 && n <= 12).forEach((n) => grades.add(n));
+      if (!grades.size) { notes.replace(AGE, (m, a, b) => { byAge(Number(a), Number(b)); return m; }); return grades; }
+      /* «Также принимаются ученики 12 классов» — в примечании */
+      if (!/переход|rising|окончивш/i.test(notes)) {
+        notes.replace(/(\d{1,2})(?:\s*[–—-]\s*(\d{1,2}))?(?:-?[а-я]{1,3})?\s*класс/gi, (m, a, b) => { for (let g = Number(a); g <= Number(b || a); g++) if (g >= 1 && g <= 12) grades.add(g); return m; });
+      }
+      return grades;
+    },
     _gradeFit(event, user) {
-      if (!user || !user.grade || !event || !event.eligibility) return 0;
+      if (!user || !user.grade || !event || !(event.eligibility || event.eligibilityGrade)) return 0;
       const gMatch = String(user.grade).match(/\d{1,2}/);
       if (!gMatch) return 0;
       const g = Number(gMatch[0]);
-      if (g < 5 || g > 12) return 0;
-      const elig = String(event.eligibility);
-      const range = elig.match(/(\d{1,2})\s*[–—-]\s*(\d{1,2})/);
-      if (range) {
-        const lo = Number(range[1]), hi = Number(range[2]);
-        return (g >= lo && g <= hi) ? 8 : -14;
-      }
-      const nums = (elig.match(/\d{1,2}/g) || []).map(Number).filter((n) => n >= 5 && n <= 12);
-      if (nums.length) return nums.includes(g) ? 8 : -10;
-      return 0;
+      if (g < 1 || g > 12) return 0;
+      const set = ai.gradesOf(event);
+      if (!set.size) return 0;
+      if (set.has(g)) return 8;
+      /* «до 11 класса» обычно значит «до выпускного»: 12-й класс не отсекаем и не хвалим */
+      if (g === 12 && set.has(11)) return 0;
+      return -16;
+    },
+    gradeText(event) {
+      const l = [...ai.gradesOf(event)].sort((a, b) => a - b);
+      if (!l.length) return '';
+      return l.length > 1 && l[l.length - 1] - l[0] === l.length - 1 ? l[0] + '–' + l[l.length - 1] : l.join(', ');
+    },
+    /* программа только для девушек: пол в профиле не спрашиваем, поэтому просто подписываем карточку */
+    forGirls(event) {
+      const t = String(event.title || '') + ' · ' + String(event.eligibility || '') + ' · ' + String(event.shortPitch || '');
+      return /girls\b/i.test(event.title || '') || (/только\s+(?:для\s+)?(?:дев(?:уш|оч)|школьниц)|для\s+дев(?:уш|оч)|(?:^|· )девушк[аи]/i.test(t) && !/юнош|парн(?:и|ей)|мальчик/i.test(t));
     },
 
     /* ── подбор: насколько событие подходит ученику ── */
@@ -12219,88 +12413,115 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     hasProfile(user) { return !!user && ai.profileTags(user).length > 0; },
 
     matchPercent(event, user) {
-      const tags = ai.profileTags(user);
-      // без профиля (или с пустыми тегами) скоринг разводим по хешу + классу
-      if (!user || !tags.length) {
-        const base = 46 + (ai.hash(event.id + ((user && user.id) || '')) % 25) + ai._gradeFit(event, user);
-        return Math.max(35, Math.min(82, base));
-      }
-
-      const words = ai._words((event.tags || []).concat([event.title, event.description, event.organizer]).join(' '));
-
-      let score = 34;
-      let matchedCount = 0;
-
-      tags.forEach((rawTag) => {
-        if (ai._directHit(rawTag, words)) { score += 16; matchedCount++; return; }
-        // тематический кластер (например, «Python» → хакатон / IT / курс)
-        const cl = ai._tagCluster(rawTag);
-        if (!cl) return;
-        if (ai._inCluster(cl, words)) { score += 11; matchedCount++; }
-        else if (cl.cats.includes(event.category)) score += 3;
-      });
-
-      score += ai._gradeFit(event, user);
-
-      if (['online', 'Онлайн', 'Online'].includes(event.format)) {
-        score += 3;
-      } else if (SH.store && SH.store.eventInCity ? SH.store.eventInCity(event, user) : (user.city && event.location && String(event.location).toLowerCase().includes(String(user.city).toLowerCase()))) {
-        score += 5;
-      }
-
-      if (matchedCount >= 2) score += 6;
-      // случайную добавку из хеша убрали: число — только сумма реальных совпадений
-      return Math.max(34, Math.min(98, score));
+      const st = SH.store || {};
+      let score = 34 + ai._gradeFit(event, user);
+      if (user && st.eventInCity && st.eventInCity(event, user)) score += 5;
+      else if (st.isOnlineEvent && st.isOnlineEvent(event)) score += 3;
+      /* v1.95: без интересов порядок был случайным; теперь — класс, город, популярность, дальше ближайший дедлайн */
+      if (!user || !ai.profileTags(user).length) return Math.max(18, Math.min(82, score + 16 + Math.min(4, Number(event.trend) || 0)));
+      const w = [1, 0.7, 0.5, 0.3];
+      ai._hits(event, user).slice(0, 4).forEach((h, i) => { score += h.pts * w[i] + Math.min(2, h.tags.length - 1) * 2; });
+      return Math.max(18, Math.min(98, Math.round(score)));
     },
 
     /* Что именно совпало с профилем — это и показываем на карточке вместо «56% match»:
        процент выглядел точным, а был суммой баллов за слова. */
     matchReason(event, user) {
-      const tags = ai.profileTags(user);
-      if (!user || !tags.length) return null;
-      const words = ai._words((event.tags || []).concat([event.title, event.description, event.organizer]).join(' '));
-      const direct = [];
-      let near = false;
-      tags.forEach((rawTag) => {
-        if (ai._directHit(rawTag, words)) { direct.push(rawTag); return; }
-        const cl = ai._tagCluster(rawTag);
-        if (cl && ai._inCluster(cl, words)) near = true;
-      });
+      if (!user || !ai.profileTags(user).length) return null;
+      const hits = ai._hits(event, user);
+      const direct = hits.filter((h) => h.pts === 18).reduce((l, h) => l.concat(h.tags), []);
       if (direct.length) return direct.slice(0, 2).join(', ');
-      if (near) return 'По твоим интересам';
-      return null;
+      const same = hits.find((h) => h.pts === 13);
+      return same ? ai._topic(same.topic).name : null;
     },
+    /* показывать ли в «Подобрано для тебя»: по интересам и не мимо класса */
+    fits(event, user) { return ai._gradeFit(event, user) >= 0; },
 
     /* ── объяснение подбора человеческим языком ── */
     explain(event, user) {
       if (!user) return 'Войдите и укажите навыки и интересы в профиле — подборка подстроится под вас.';
-      const tags = ai.profileTags(user);
-      if (!tags.length) return 'Добавьте навыки и интересы в профиле — и лента «Для тебя» станет персональной.';
-
-      const words = ai._words((event.tags || []).concat([event.title, event.description, event.organizer]).join(' '));
-      const directHits = [];
-      const clusterHits = [];
-      tags.forEach((rawTag) => {
-        if (ai._directHit(rawTag, words)) { directHits.push(rawTag); return; }
-        const cl = ai._tagCluster(rawTag);
-        if (cl && ai._inCluster(cl, words)) clusterHits.push(rawTag);
-      });
-
+      if (!ai.profileTags(user).length) return 'Добавьте навыки и интересы в профиле — и лента «Для тебя» станет персональной.';
+      const hits = ai._hits(event, user);
       const chunks = [];
-      if (directHits.length) chunks.push('совпадает с профилем: ' + directHits.slice(0, 3).join(', '));
-      else if (clusterHits.length) chunks.push('близко к твоим интересам: ' + clusterHits.slice(0, 2).join(', '));
+      const direct = hits.filter((h) => h.pts === 18).reduce((l, h) => l.concat(h.tags), []);
+      const same = hits.filter((h) => h.pts === 13);
+      const near = hits.filter((h) => h.pts === 6);
+      if (direct.length) chunks.push('совпадает с профилем: ' + direct.slice(0, 3).join(', '));
+      else if (same.length) chunks.push('твоя тема — ' + ai._topic(same[0].topic).name + ' (в профиле: ' + same[0].tags.slice(0, 2).join(', ') + ')');
+      else if (near.length) chunks.push('рядом с твоими интересами: ' + near[0].tags.slice(0, 2).join(', '));
 
-      const gFit = ai._gradeFit(event, user);
-      if (gFit > 0 && user.grade) chunks.push('подходит для ' + String(user.grade).replace(/\s*класс.*/i, '') + ' класса');
-      if (SH.store && SH.store.eventInCity ? SH.store.eventInCity(event, user) : (user.city && event.location && String(event.location).toLowerCase().includes(String(user.city).toLowerCase()))) {
-        chunks.push('проходит в г. ' + (SH.store && SH.store.cityOf ? SH.store.cityOf(user.city) || user.city : user.city));
-      }
+      const g = String(user.grade || '').replace(/\s*(класс|сынып).*/i, '');
+      const fit = ai._gradeFit(event, user);
+      if (fit > 0) chunks.push('подходит для ' + g + ' класса');
+      if (SH.store && SH.store.eventInCity && SH.store.eventInCity(event, user)) chunks.push('проходит в твоём городе — ' + (SH.store.cityOf(user.city) || user.city));
+      const miss = fit < 0 ? ' Но рассчитано на ' + ai.gradeText(event) + ' класс, а ты в ' + g + '-м: проверь условия на сайте.' : '';
 
       if (chunks.length) {
         const s = chunks.join('; ');
-        return s.charAt(0).toUpperCase() + s.slice(1) + '.';
+        return s.charAt(0).toUpperCase() + s.slice(1) + '.' + miss;
       }
-      return 'С интересами в профиле это не пересекается. Посмотри, если хочешь попробовать новое направление.';
+      return 'С интересами в профиле это не пересекается. Посмотри, если хочешь попробовать новое направление.' + miss;
+    },
+
+    /* ── похожие: та же тема, вид и место, без прошедших ── */
+    similar(event, list, limit) {
+      const a = ai._about(event);
+      const st = SH.store || {};
+      return list.filter((x) => x.id !== event.id).map((x) => {
+        const common = ai._about(x).topics.filter((t) => a.topics.includes(t)).length;
+        let s = common * 10 + (x.category === event.category ? 7 : 0);
+        if (st.whereOf && st.whereOf(x) === st.whereOf(event)) s += 2;
+        return { x, s, common };
+      }).filter((r) => r.common || r.x.category === event.category)
+        .sort((p, q) => q.s - p.s).slice(0, limit || 6).map((r) => r.x);
+    },
+
+    /* ── поиск ──
+       v1.95: по словам, а не по точному куску текста: вид возможности, место, описание, цена,
+       «айелтс» = IELTS, «йель» = Yale. Возвращает баллы, 0 — не подходит. */
+    _syn: [
+      [['айелтс', 'аелтс', 'иелтс'], ['ielts']], [['сат'], ['sat']], [['тойфл', 'тоефл'], ['toefl']], [['нует'], ['nuet']],
+      [['йель', 'йел'], ['yale', 'йель']], [['гарвард'], ['harvard', 'гарвард']], [['стэнфорд', 'стенфорд'], ['stanford', 'стэнфорд']],
+      [['оксфорд'], ['oxford', 'оксфорд']], [['кембридж'], ['cambridge', 'кембридж']], [['принстон'], ['princeton']], [['мит'], ['mit']],
+      [['уортон', 'вортон'], ['wharton']], [['боккони'], ['bocconi']], [['питон', 'пайтон'], ['python']],
+      [['прога', 'кодинг', 'программирован'], ['программир', 'coding', 'python', 'it']], [['ии', 'ai', 'нейросет'], ['ии', 'ai', 'ml', 'нейросет']],
+      [['матеш', 'матем'], ['математ', 'math']], [['инглиш', 'английск'], ['английск', 'english', 'ielts']], [['эссе', 'essay'], ['эссе', 'essay']],
+      [['хакатон', 'hackathon'], ['хакатон', 'hackathon', 'hack']], [['олимпиад', 'olympiad'], ['олимпиад', 'olympiad']],
+      [['конкурс'], ['конкурс', 'contest', 'competition', 'challenge']], [['стажировк', 'стажировок'], ['стажиров', 'internship']],
+      [['волонтер'], ['волонт', 'volunteer']], [['лагер'], ['лагер', 'camp', 'летн']], [['стипенд', 'грант'], ['стипенд', 'грант', 'scholarship', 'grant']],
+      [['сша', 'америк'], ['сша', 'usa']], [['англи', 'британ'], ['великобритан', 'uk', 'англия', 'kingdom']],
+      [['бизнес'], ['бизнес', 'business', 'предприним', 'entrepreneur']], [['эконом'], ['эконом', 'econom']], [['наук'], ['наук', 'science', 'research', 'stem']],
+      [['робот'], ['робот', 'robot']], [['эколог'], ['эколог', 'eco', 'environment']], [['поступлен'], ['поступлен', 'college', 'вуз']],
+      [['медицин'], ['медицин', 'medic']], [['дизайн'], ['дизайн', 'design']], [['фото'], ['фото', 'photo']]
+    ],
+    search(event, query) {
+      const st = SH.store || {};
+      const toks = ai._words(query).filter((w) => !/^(в|во|на|и|по|для|из|с|о|к|the|of|in|for|and|a|to)$/.test(w));
+      if (!toks.length) return 1;
+      const cat = (st.CATEGORIES && st.CATEGORIES[event.category]) || {};
+      const fields = [
+        [10, ai._words(event.title)], [9, ai._words([cat.label, cat.plural].join(' '))], [8, ai._words((event.tags || []).join(' '))],
+        [6, ai._words(event.organizer)], [6, ai._words([event.location].concat(st.citiesOf ? st.citiesOf(event.location) : []).join(' '))],
+        [3, ai._words(event.shortPitch)], [1, ai._words([event.description, event.benefits, event.extraDetails, event.eligibility].join(' '))]
+      ];
+      let total = 0;
+      for (const w of toks) {
+        if (/^бесплатн/.test(w)) { if (event.isFree === false) return 0; total += 2; continue; }
+        if (/^платн/.test(w)) { if (event.isFree !== false) return 0; total += 2; continue; }
+        if (/^(онлайн|online)/.test(w)) { if (st.isOnlineEvent && !st.isOnlineEvent(event)) return 0; total += 2; continue; }
+        if (/^(офлайн|оффлайн|очно|offline)/.test(w)) { if (st.isOfflineEvent && !st.isOfflineEvent(event)) return 0; total += 2; continue; }
+        const stem = /[а-яәіңғүұқөһ]/.test(w) && w.length >= 5 ? w.replace(/[аеиоуыэюяйь]{1,2}$/, '') : w;
+        const syn = ai._syn.find(([from]) => from.some((k) => w === k || (k.length >= 4 && w.startsWith(k))));
+        const alts = [stem].concat(syn ? syn[1] : []);
+        let best = 0;
+        for (const [weight, words] of fields) {
+          if (weight <= best) continue;
+          if (words.some((x) => alts.some((k) => (k.length <= 2 || (k.length === 3 && weight < 6) ? x === k : x.startsWith(k))))) best = weight;
+        }
+        if (!best) return 0;
+        total += best;
+      }
+      return total;
     },
 
     /* ── рекомендация топ-событий ── */
@@ -12428,18 +12649,33 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
   let freeOnly = false;
   /* v1.72: фильтры по-настоящему фильтруют; лента — все актуальные возможности, порциями */
   let cats = [];          // направления (ключи store.CATEGORIES)
-  let fmt = '';           // '' | 'online' | 'offline'
+  let fmt = '';           // '' | 'online' | 'kz' | 'abroad' (v1.95: где проходит)
   let tier = '';          // '' | '1' | '2' | '3'
   const PAGE = 20;
   let shown = PAGE;
   function filtersCount() { return cats.length + (fmt ? 1 : 0) + (tier ? 1 : 0) + (freeOnly ? 1 : 0); }
   function trendOf(ev) { return Number(ev.trend) || 0; }
+  /* v1.95: ментор и агентство смотрят ту же ленту, но без «для тебя» и сохранений: они добавляют возможность ученикам */
+  function isStaff() { return !!(SH.app && SH.app.isOrgStaff && SH.app.isOrgStaff()); }
+  const FMT_LABEL = { online: 'Можно онлайн', kz: 'Очно в Казахстане', abroad: 'Очно за рубежом' };
+  function inFmt(ev, f) { return !f || (f === 'online' ? store.isOnlineEvent(ev) : store.whereOf(ev) === f); }
+  function tierOf(ev) { return (String(ev.prestigeTier || '').match(/[123]/) || [])[0] || ''; }
+  /* цена словами: «есть финпомощь» — не «Платно», а неизвестную цену не выдумываем */
+  function costLabel(ev) {
+    if (ev.cost === 'Financial Aid') return 'Есть финпомощь';
+    if (ev.cost === 'Free' || (ev.cost === undefined && ev.isFree !== false)) return 'Бесплатно';
+    if (ev.cost === '') return '';
+    return ev.isFree ? 'Бесплатно' : 'Платно';
+  }
 
   /* аудит, волна 3: события с прошедшим дедлайном — в конец списка; дубли (одинаковое
      название и организатор) — один раз */
   function isPast(ev) {
-    const d = String(ev.deadlineDate || ev.deadline || '').slice(0, 10);
-    return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < new Date().toISOString().slice(0, 10);
+    const left = ui.daysLeft(ev.deadlineDate || ev.deadline);
+    if (left !== null) return left < 0;
+    /* v1.95: дедлайна нет, но само событие уже прошло */
+    const r = ev.deadlineDate ? null : ui.eventRange(ev.eventDates);
+    return !!r && ui.daysLeft(r.to || r.from) < 0;
   }
   function tidy(list) {
     const seen = new Set();
@@ -12474,17 +12710,15 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     else list.sort((a, b) => b.match - a.match);
 
     if (cats.length) list = list.filter(({ ev }) => cats.includes(ev.category || 'event'));
-    if (fmt === 'online') list = list.filter(({ ev }) => store.isOnlineEvent(ev));
-    if (fmt === 'offline') list = list.filter(({ ev }) => !store.isOnlineEvent(ev));
-    if (tier) list = list.filter(({ ev }) => (String(ev.prestigeTier || '').match(/[123]/) || [])[0] === tier);
+    if (fmt) list = list.filter(({ ev }) => inFmt(ev, fmt));
+    if (tier) list = list.filter(({ ev }) => tierOf(ev) === tier);
     if (freeOnly) list = list.filter(({ ev }) => ev.isFree !== false);
     list = tidy(list);
 
     if (query.trim()) {
-      const q = query.trim().toLowerCase();
-      list = list.filter(({ ev }) =>
-        (ev.title + ' ' + ev.organizer + ' ' + (ev.tags || []).join(' ')).toLowerCase().includes(q)
-      );
+      /* v1.95: поиск по словам (вид, место, описание, «айелтс» = IELTS), точные совпадения — выше */
+      list = list.map((x) => Object.assign(x, { found: ai.search(x.ev, query) })).filter((x) => x.found > 0)
+        .sort((a, b) => (b.found - a.found) || (b.match - a.match));
     }
     return list;
   }
@@ -12658,9 +12892,10 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
           : '') +
           '<div class="eh-top">' +
             '<span class="eh-pill eh-pill--' + pillTone + '">' + e(cat.label) + '</span>' +
-            '<span class="eh-pill eh-pill--glass">' + (ev.isFree !== false ? 'Бесплатно' : 'Платно') + '</span>' +
+            (costLabel(ev) ? '<span class="eh-pill eh-pill--glass">' + costLabel(ev) + '</span>' : '') +
+            (ai.forGirls(ev) ? '<span class="eh-pill eh-pill--glass">Для девушек</span>' : '') +
             '<span class="spacer"></span>' +
-            (ai.matchReason(ev, store.currentUser)
+            (!isStaff() && ai.matchReason(ev, store.currentUser)
               ? '<span class="eh-match">' + icon('sparkles', 11) + ' ' + e(ai.matchReason(ev, store.currentUser)) + '</span>'
               : '') +
           '</div>' +
@@ -12672,8 +12907,8 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
               '<div class="eh-title">' + e(ev.title) + '</div>' +
               (ev.shortPitch ? '<div class="eh-pitch">' + e(ev.shortPitch) + '</div>' : '') +
               '<div class="eh-meta">' +
-                '<span>' + icon(store.isOnlineEvent(ev) ? 'globe' : 'pin', 12) + ' ' +
-                  e(store.isOnlineEvent(ev) ? 'Онлайн' : (store.cityOf(ev.location) || ev.format || 'Офлайн')) + '</span>' +
+                '<span>' + icon(store.modeOf(ev) === 'online' ? 'globe' : 'pin', 12) + ' ' +
+                  e(store.placeLabel(ev)) + '</span>' +
                 '<span>' + icon('clock', 12) + ' ' + e(dl.label) + '</span>' +
               '</div>' +
             '</div>' +
@@ -12695,8 +12930,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     );
   }
 
-  const CAT_PLURAL = { hackathon: 'Хакатоны', course: 'Курсы', fellowship: 'Стипендии', internship: 'Стажировки', competition: 'Конкурсы',
-    olympiad: 'Олимпиады', summer: 'Летние программы', volunteering: 'Волонтёрство', conference: 'Конференции', event: 'События' };
   /* в тренде: интерес людей за неделю; пока данных мало — добираем по общим просмотрам */
   function trendList(fresh) {
     return fresh.slice().sort((a, b) => (trendOf(b.ev) - trendOf(a.ev)) || ((b.ev.views || 0) - (a.ev.views || 0)));
@@ -12719,7 +12952,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
   /* компактная строка: обложка слева, название, направление, город и дедлайн */
   function rowCard({ ev }) {
     const cat = store.CATEGORIES[ev.category] || store.CATEGORIES.event;
-    const where = store.isOnlineEvent(ev) ? 'Онлайн' : (store.cityOf(ev.location) || ev.location || '');
+    const where = store.placeLabel(ev);
     return (
       '<div class="ev-row card--tap" onclick="SH.app.go(\'#/event/' + e(ev.id) + '\')">' +
         '<div class="ev-row__img">' + ui.cover(ev, 64, 14) + '</div>' +
@@ -12770,7 +13003,9 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     /* главная «Для тебя» без фильтров и поиска — подборки сверху, потом вся лента; иначе — сразу список */
     const home = filter === 'forYou' && !filtersCount() && !query.trim();
     /* v1.73: главная — разделы-карусели, а не один длинный список */
-    const picked = home ? fresh.slice(0, 6) : [];
+    /* v1.95: в подборку — только то, что подходит по классу; если по интересам ничего нет, говорим об этом */
+    const picked = home ? fresh.filter((x) => ai.fits(x.ev, user)).slice(0, 6) : [];
+    const byInterest = picked.some((x) => ai.matchReason(x.ev, user));
     const trending = home ? trendList(fresh).slice(0, 10) : [];
     const local = home && myCity ? fresh.filter((x) => store.eventInCity(x.ev, user)) : [];  // уже по интересам
     /* «Ещё» — следующие по интересам, без повторов из подборки и города */
@@ -12827,7 +13062,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
 
         '<div class="row" style="margin-bottom:14px;gap:8px">' +
           '<div class="search grow">' + icon('search') +
-            '<input id="explore-search" placeholder="Олимпиады, курсы, стажировки" value="' + e(query) + '">' +
+            '<input id="explore-search" placeholder="Олимпиады, IELTS, США" value="' + e(query) + '">' +
           '</div>' +
           '<button class="ex-filter-btn" onclick="SH.views.explore.openFilters()" aria-label="Фильтры"' + (filtersCount() ? ' aria-pressed="true"' : '') + '>' +
             icon('tune', 16) + '<span>Фильтры' + (filtersCount() ? ' · ' + filtersCount() : '') + '</span>' +
@@ -12852,15 +13087,16 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         activeChips() +
         '<div class="' + fadeCls + '">' +
         (fresh.length === 0
-          ? ui.empty('search', 'Ничего не нашлось', filtersCount() ? 'Под эти фильтры сейчас ничего нет.' : 'Попробуй другой запрос.',
-              filtersCount() ? '<button class="btn btn--soft" onclick="SH.views.explore.resetFilters()">Сбросить фильтры</button>' : '')
+          ? ui.empty('search', 'Ничего не нашлось', filtersCount() || QUICK_CAT[filter] ? 'Под эти фильтры сейчас ничего нет.' : 'Попробуй другой запрос.',
+              filtersCount() || QUICK_CAT[filter] ? '<button class="btn btn--soft" onclick="SH.views.explore.resetFilters(true)">' + (query.trim() ? 'Искать везде' : 'Сбросить фильтры') + '</button>' : '')
           : '' +
             (trending.length >= 3 ? '<div class="section-head"><span class="h2 grow">В тренде</span>' +
               '<span class="section-link" onclick="SH.app.go(\'#/all/trend\')">Все</span></div>' +
               '<div class="hscroll tr-scroll">' + trending.map(trendCard).join('') + '</div>' : '') +
 
-            (picked.length ? '<div class="section-head"><span class="h2 grow">Подобрано для тебя</span>' +
+            (picked.length ? '<div class="section-head"><span class="h2 grow">' + (byInterest ? 'Подобрано для тебя' : user && user.grade ? 'Подходит по классу и городу' : 'Стоит посмотреть') + '</span>' +
               '<span class="section-link" onclick="SH.app.go(\'#/all/picked\')">Все</span></div>' +
+              (!byInterest && ai.hasProfile(user) ? '<p class="small muted" style="margin:-4px 0 10px">По твоим интересам сейчас ничего нет. Появится — покажем первым.</p>' : '') +
               '<div class="list list--grid">' + picked.map(heroCard).join('') + '</div>' : '') +
 
             (home && myCity
@@ -12899,7 +13135,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     const chip = (label, act) => '<button class="pill" aria-pressed="true" onclick="' + act + '">' + e(label) + ' ✕</button>';
     return '<div class="pill-row" style="margin:4px 0 10px;flex-wrap:wrap">' +
       cats.map((k) => chip((store.CATEGORIES[k] || {}).label || k, 'SH.views.explore.dropFilter(\'cat\',\'' + k + '\')')).join('') +
-      (fmt ? chip(fmt === 'online' ? 'Онлайн' : 'Офлайн', 'SH.views.explore.dropFilter(\'fmt\')') : '') +
+      (fmt ? chip(FMT_LABEL[fmt], 'SH.views.explore.dropFilter(\'fmt\')') : '') +
       (tier ? chip(tierText(tier), 'SH.views.explore.dropFilter(\'tier\')') : '') +
       (freeOnly ? chip('Бесплатные', 'SH.views.explore.dropFilter(\'free\')') : '') +
       '<button class="pill" onclick="SH.views.explore.resetFilters()">Сбросить всё</button>' +
@@ -12930,12 +13166,19 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     if (!ev) return '<div class="screen">' + ui.empty('info', 'Событие не найдено', 'Возможно, его сняли с публикации.') + '</div>';
     const user = store.currentUser;
     const cat = store.CATEGORIES[ev.category] || store.CATEGORIES.event;
-    const match = ai.matchPercent(ev, user);
+    const staff = isStaff();
     const dl = ui.deadlineInfo(ev.deadlineDate);
+    const closed = dl.kind === 'past' || ev.status === 'expired';
+    const dates = ui.eventDatesText(ev.eventDates);
     const saved = store.isSaved(ev.id);
 
-    const ctaInner =
-      '<button class="icon-btn event-cta__act' + (saved ? ' is-saved' : '') + '" ' +
+    const siteBtn = (ev.link
+      ? '<a class="btn ' + (staff ? 'btn--soft' : 'btn--brand') + ' grow" href="' + e(ev.link) + '" target="_blank" rel="noopener noreferrer" ' +
+          'onclick="SH.views.explore.visit(\'' + ev.id + '\')">' + (staff ? 'Сайт' : 'Перейти на сайт мероприятия') + icon('arrowRight') + '</a>'
+      : '<button class="btn btn--soft grow" disabled>' + icon('info') + 'Ссылку добавит администратор</button>');
+    const ctaInner = staff
+      ? (closed ? '' : '<button class="btn btn--brand grow" onclick="SH.views.org.assignEvent(\'' + ev.id + '\')">' + icon('map', 18) + 'Добавить ученикам</button>') + siteBtn
+      : '<button class="icon-btn event-cta__act' + (saved ? ' is-saved' : '') + '" ' +
         'onclick="SH.views.explore.toggleSave(\'' + ev.id + '\')" ' +
         'aria-label="' + (saved ? 'Убрать из избранного' : 'Добавить в избранное') + '" ' +
         'title="' + (saved ? 'В избранном' : 'Добавить в избранное') + '">' +
@@ -12944,11 +13187,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       '<button class="icon-btn event-cta__act" ' +
         'onclick="SH.views.explore.addToRoadmap(\'' + ev.id + '\')" aria-label="В роадмап" title="В роадмап">' +
         icon('map', 20) +
-      '</button>' +
-      (ev.link
-        ? '<a class="btn btn--brand grow" href="' + e(ev.link) + '" target="_blank" rel="noopener noreferrer" ' +
-            'onclick="SH.views.explore.visit(\'' + ev.id + '\')">Перейти на сайт мероприятия' + icon('arrowRight') + '</a>'
-        : '<button class="btn btn--soft grow" disabled>' + icon('info') + 'Ссылку добавит администратор</button>');
+      '</button>' + siteBtn;
 
     return (
       '<div class="screen screen--flush screen--event-detail">' +
@@ -12966,36 +13205,42 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         '<div style="padding:0 20px">' +
           '<div class="wrap mt-16" style="margin-bottom:10px">' +
             '<span class="tag tag--lav">' + e(cat.label) + '</span>' +
-            (ai.hasProfile(user)
+            (staff ? '' : ai.hasProfile(user)
               ? (ai.matchReason(ev, user)
                   ? '<span class="match-badge" style="background:var(--primary-soft);color:var(--primary)">' +
                       icon('sparkles', 11) + ' Совпадает: ' + e(ai.matchReason(ev, user)) + '</span>'
                   : '')
               : (user ? '<button class="match-badge" style="background:var(--primary-soft);color:var(--primary);border:0;cursor:pointer" onclick="SH.app.go(\'#/profile\');setTimeout(function(){SH.views.profile.editProfile()},60)">' +
                   icon('sparkles', 11) + ' Укажи интересы — покажем совпадение</button>' : '')) +
-            (ev.isFree ? '<span class="tag tag--mint">Бесплатно</span>' : '<span class="tag">Платно</span>') +
+            (costLabel(ev) ? '<span class="tag' + (costLabel(ev) === 'Бесплатно' ? ' tag--mint' : '') + '">' + costLabel(ev) + '</span>' : '') +
+            (ai.forGirls(ev) ? '<span class="tag">Для девушек</span>' : '') +
           '</div>' +
 
           '<h1 style="font-size:24px;line-height:1.2;letter-spacing:-0.7px;margin:0 0 6px">' + e(ev.title) + '</h1>' +
           '<p class="muted" style="margin:0 0 14px;font-size:13.5px">' + e(ev.organizer) + '</p>' +
+          /* ментор пришёл добавить событие ученикам — кнопка сразу под названием, а не внизу страницы */
+          (staff ? '<div class="event-cta event-cta--inline" style="margin:0 0 14px;padding:0">' + ctaInner + '</div>' : '') +
 
-          '<div class="ai-note" data-explain="' + ev.id + '">' + icon('sparkles') +
+          (staff ? '' : '<div class="ai-note" data-explain="' + ev.id + '">' + icon('sparkles') +
             '<div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>Почему это тебе:</b> ' +
               '<span data-explain-text>' + ui.aiText(ai.explain(ev, user)) + '</span>' +
               // аудит 2.8: честно говорим, кто ответил — модель или локальный шаблон
               '<div class="caption" data-explain-src style="margin-top:6px;opacity:.75">Быстрая подсказка по тегам · спрашиваю ИИ…</div></div>' +
-          '</div>' +
+          '</div>') +
 
           '<div class="card mt-16" style="padding:4px 16px">' +
-            metaRow('calendar', dl.label, ui.shortDate(ev.deadlineDate) + ' — последний день подачи') +
-            metaRow('wifi', ev.format, ev.location || 'Можно участвовать из дома') +
+            metaRow('calendar', closed ? 'Набор закрыт' : dl.label,
+              dl.kind === 'rolling' ? 'Подать заявку можно в любое время'
+                : dl.kind === 'none' ? (closed ? 'Приём заявок закончился' : 'Точной даты пока нет — проверь на сайте организатора')
+                : dl.short === 'Закрыт' ? 'Подать можно было до ' + ui.shortDate(ev.deadlineDate) : ui.shortDate(ev.deadlineDate) + ' — последний день подачи') +
+            metaRow('wifi', ev.format || 'Формат уточняется', placeText(ev)) +
             metaRow('users', ev.eligibility || 'Все желающие', 'Кто может участвовать') +
-            metaRow('chart', (ev.views || 0) + ' ' + ui.plural(ev.views || 0, 'просмотр', 'просмотра', 'просмотров'), saved ? 'Сохранено в профиле' : 'Можно сохранить на будущее') +
+            metaRow('chart', (ev.views || 0) + ' ' + ui.plural(ev.views || 0, 'просмотр', 'просмотра', 'просмотров'), staff ? 'Сколько учеников kk. открывали карточку' : (saved ? 'Сохранено в профиле' : 'Можно сохранить на будущее')) +
           '</div>' +
 
           (ev.eventDates || ev.benefits || ev.priceDetails || ev.prestigeTier
             ? '<div class="card mt-16" style="padding:4px 16px">' +
-                (ev.eventDates ? metaRow('clock', ev.eventDates, 'Когда проходит') : '') +
+                (dates ? metaRow('clock', dates, 'Когда проходит') : '') +
                 (ev.benefits ? metaRow('star', ev.benefits, 'Что даёт') : '') +
                 (ev.priceDetails ? metaRow('key', ev.priceDetails, 'Стоимость') : '') +
                 (ev.prestigeTier ? metaRow('trophy', tierText(ev.prestigeTier), 'Уровень') : '') +
@@ -13013,17 +13258,40 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         /* v1.89: у .hscroll на этом экране свой отступ 20px — второй от обёртки сдвигал «Похожие» вправо */
         '<div>' +
           '<div class="hscroll">' +
-            store.events().filter((x) => x.id !== ev.id && x.category === ev.category).slice(0, 4)
-              .map((x) => miniCard({ ev: x })).join('') +
-            store.events().filter((x) => x.id !== ev.id && x.category !== ev.category).slice(0, 2)
-              .map((x) => miniCard({ ev: x })).join('') +
+            /* v1.95: похожие по теме, а не первые четыре того же вида */
+            ai.similar(ev, store.events().filter((x) => !isPast(x)), 6).map((x) => miniCard({ ev: x })).join('') +
           '</div>' +
         '</div>' +
 
-        '<div class="event-cta event-cta--inline">' + ctaInner + '</div>' +
+        (staff ? '' : '<div class="event-cta event-cta--inline">' + ctaInner + '</div>') +
       '</div>' +
       '<div class="event-cta event-cta--dock">' + ctaInner + '</div>'
     );
+  }
+
+  /* где проходит: «Global» человеку ничего не говорит */
+  function placeText(ev) {
+    const loc = String(ev.location || '').split(/\s*[,/]\s*/).filter((x) => x && !/^(global|online|онлайн|international|весь мир)$/i.test(x)).join(', ');
+    const m = store.modeOf(ev);
+    if (m === 'online') return 'Участвовать можно из дома';
+    if (loc) return loc + (m === 'hybrid' ? ' · можно онлайн' : '');
+    return m === 'hybrid' ? 'Онлайн или очно — место смотри на сайте' : 'Место смотри на сайте';
+  }
+
+  /* ── каталог для дашборда: поиск, фильтры и те же карточки ── */
+  function catalog() {
+    const list = filteredEvents().filter((x) => !isPast(x.ev));
+    return '<div class="row" style="margin-bottom:14px;gap:8px">' +
+        '<div class="search grow">' + icon('search') +
+          '<input id="explore-search" placeholder="Олимпиады, IELTS, США" value="' + e(query) + '"></div>' +
+        '<button class="ex-filter-btn" onclick="SH.views.explore.openFilters()" aria-label="Фильтры"' + (filtersCount() ? ' aria-pressed="true"' : '') + '>' +
+          icon('tune', 16) + '<span>Фильтры' + (filtersCount() ? ' · ' + filtersCount() : '') + '</span></button>' +
+      '</div>' + activeChips() +
+      '<div class="small muted" style="margin:0 0 10px">' + list.length + ' ' + ui.plural(list.length, 'возможность', 'возможности', 'возможностей') + '</div>' +
+      (list.length ? '' : ui.empty('search', 'Ничего не нашлось', filtersCount() ? 'Под эти фильтры сейчас ничего нет.' : 'Попробуйте другой запрос.',
+        filtersCount() ? '<button class="btn btn--soft" onclick="SH.views.explore.resetFilters(true)">Сбросить фильтры</button>' : '')) +
+      '<div class="list list--grid">' + list.slice(0, shown).map(heroCard).join('') + '</div>' +
+      (list.length > shown ? '<button class="btn btn--soft btn--block mt-12" onclick="SH.views.explore.more()">Показать ещё · ' + Math.min(PAGE, list.length - shown) + '</button>' : '');
   }
 
   function metaRow(ico, title, sub) {
@@ -13062,7 +13330,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       SH.app.render();
     },
     more() { shown += PAGE; SH.app.render(); },
-    resetFilters() { cats = []; fmt = ''; tier = ''; freeOnly = false; shown = PAGE; filterAnim = true; SH.app.render(); },
+    resetFilters(all) { if (all) filter = 'forYou'; cats = []; fmt = ''; tier = ''; freeOnly = false; shown = PAGE; filterAnim = true; SH.app.render(); },
     dropFilter(kind, k) {
       if (kind === 'cat') cats = cats.filter((x) => x !== k);
       if (kind === 'fmt') fmt = '';
@@ -13073,28 +13341,26 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     openFilters() {
       /* выбор копится в черновике и применяется кнопкой «Показать» */
       const d = { cats: cats.slice(), fmt, tier, free: freeOnly };
-      const pills = (items, isOn, kind) => items.map(([v, label]) =>
-        '<button class="pill" data-kind="' + kind + '" data-v="' + e(v) + '" aria-pressed="' + isOn(v) + '">' + e(label) + '</button>').join('');
-      const count = () => {
-        const n = store.events().filter((ev) => !isPast(ev) &&
-          (!d.cats.length || d.cats.includes(ev.category || 'event')) &&
-          (!d.fmt || (d.fmt === 'online') === store.isOnlineEvent(ev)) &&
-          (!d.tier || (String(ev.prestigeTier || '').match(/[123]/) || [])[0] === d.tier) &&
-          (!d.free || ev.isFree !== false)).length;
-        return 'Показать · ' + n;
-      };
+      const live = store.events().filter((ev) => !isPast(ev));
+      /* v1.95: у каждого варианта — сколько там сейчас возможностей; пустые не показываем */
+      const pills = (items, isOn, kind) => items.map(([v, label, n]) => (!n && !isOn(v) ? '' :
+        '<button class="pill" data-kind="' + kind + '" data-v="' + e(v) + '" aria-pressed="' + isOn(v) + '">' + e(label) + ' · ' + n + '</button>')).join('');
+      const nOf = (f) => live.filter(f).length;
+      const count = () => 'Показать · ' + nOf((ev) =>
+        (!d.cats.length || d.cats.includes(ev.category || 'event')) && inFmt(ev, d.fmt) &&
+        (!d.tier || tierOf(ev) === d.tier) && (!d.free || ev.isFree !== false));
       ui.sheet({
         title: 'Фильтры',
         subtitle: 'Можно выбрать несколько направлений',
         body:
           '<div class="field-label">Направление</div>' +
           '<div class="wrap" style="margin-bottom:16px">' +
-            pills(Object.keys(store.CATEGORIES).map((k) => [k, store.CATEGORIES[k].label]), (v) => d.cats.includes(v), 'cat') +
+            pills(Object.keys(store.CATEGORIES).map((k) => [k, store.CATEGORIES[k].plural, nOf((ev) => (ev.category || 'event') === k)]), (v) => d.cats.includes(v), 'cat') +
           '</div>' +
-          '<div class="field-label">Формат</div>' +
-          '<div class="wrap" style="margin-bottom:16px">' + pills([['online', 'Онлайн'], ['offline', 'Офлайн']], (v) => d.fmt === v, 'fmt') + '</div>' +
+          '<div class="field-label">Где проходит</div>' +
+          '<div class="wrap" style="margin-bottom:16px">' + pills(['online', 'kz', 'abroad'].map((k) => [k, FMT_LABEL[k], nOf((ev) => inFmt(ev, k))]), (v) => d.fmt === v, 'fmt') + '</div>' +
           '<div class="field-label">Уровень</div>' +
-          '<div class="wrap" style="margin-bottom:16px">' + pills([['1', 'Международный'], ['2', 'Республиканский'], ['3', 'Региональный']], (v) => d.tier === v, 'tier') + '</div>' +
+          '<div class="wrap" style="margin-bottom:16px">' + pills(['1', '2', '3'].map((k) => [k, tierText(k), nOf((ev) => tierOf(ev) === k)]), (v) => d.tier === v, 'tier') + '</div>' +
           '<div class="row" style="justify-content:space-between;padding:8px 0">' +
             '<span>Только бесплатные</span>' +
             '<button class="switch" role="switch" aria-checked="' + d.free + '" id="free-switch"></button>' +
@@ -13133,12 +13399,12 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       const items = notifications();
       ui.sheet({
         title: 'Уведомления',
-        subtitle: items.length ? 'Собрано из твоих заявок и чатов' : '',
+        subtitle: items.length ? 'Дедлайны, роадмап и новые сообщения' : '',
         body: items.length
           ? '<div class="list">' + items.map((n) =>
               '<button class="item" style="width:100%;text-align:left" onclick="SH.views.explore.openNotification(\'' +
                 n.href + '\')">' + notificationHtml(n) + '</button>').join('') + '</div>'
-          : ui.empty('bell', 'Пока никто не стучится', 'Здесь появятся дедлайны, сохранённые события и новые сообщения.')
+          : ui.empty('bell', 'Пока никто не стучится', 'Здесь появятся дедлайны по твоим интересам, события роадмапа и новые сообщения.')
       });
     },
     openNotification(href) {
@@ -13154,8 +13420,6 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
 
     visit(id) {
       // заявок внутри нет: уводим на сайт организатора и пишем визит в статистику
-      const ev = store.event(id);
-      if (ev) ev.views = (ev.views || 0) + 1;
       if (SH.api && SH.api.enabled()) SH.api.push('POST', '/api/events/' + id + '/visit');
     },
 
@@ -13231,40 +13495,45 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         href: '#/chat/' + c.id });
     });
 
+    /* v1.95: то, что уже стоит в роадмапе, показываем один раз — строкой роадмапа */
+    const planned = new Set(store.plan().map((x) => x.eventId).filter(Boolean));
+    const inDays = (d) => 'через ' + d + ' ' + ui.plural(d, 'день', 'дня', 'дней');
     store.savedEvents().forEach((ev) => {
-      const days = Math.ceil((new Date(ev.deadlineDate) - Date.now()) / 864e5);
-      if (days >= 0 && days <= 7) {
+      const days = ui.daysLeft(ev.deadlineDate);
+      if (days !== null && days >= 0 && days <= 7 && !planned.has(ev.id)) {
         out.push({ icon: 'bookmark', tone: 'var(--lavender)',
-          title: days === 0 ? 'Сегодня дедлайн' : 'Дедлайн через ' + days + ' ' + ui.plural(days, 'день', 'дня', 'дней'),
+          title: days === 0 ? 'Сегодня дедлайн' : 'Дедлайн ' + inDays(days),
           sub: ev.title, href: '#/event/' + ev.id });
       }
     });
 
+    /* чужие дедлайны не показываем: только то, что совпало с интересами и подходит по классу */
     store.events().forEach((ev) => {
-      const days = Math.ceil((new Date(ev.deadlineDate) - Date.now()) / 864e5);
-      if (days >= 0 && days <= 3 && !store.isSaved(ev.id)) {
+      const days = ui.daysLeft(ev.deadlineDate);
+      if (days !== null && days >= 0 && days <= 3 && !store.isSaved(ev.id) && !planned.has(ev.id) && ai.matchReason(ev, user) && ai.fits(ev, user)) {
         out.push({ icon: 'calendar', tone: 'var(--sun)',
-          title: days === 0 ? 'Дедлайн сегодня' : 'Дедлайн через ' + days + ' ' + ui.plural(days, 'день', 'дня', 'дней'),
+          title: days === 0 ? 'Дедлайн сегодня' : 'Дедлайн ' + inDays(days),
           sub: ev.title, href: '#/event/' + ev.id });
       }
     });
 
     // ближайшие даты роадмапа
-    store.plan().filter((x) => !x.done && x.kind === 'milestone').forEach((ms) => {
-      const days = Math.ceil((new Date(ms.startAt) - Date.now()) / 864e5);
-      if (days >= 0 && days <= 7) {
-        const isoDate = new Date(ms.startAt).toISOString().slice(0, 10);
+    store.plan().filter((x) => !x.done).forEach((ms) => {
+      const days = ui.daysLeft(ms.startAt);
+      if (days !== null && days >= 0 && days <= 7) {
+        const at = new Date(ms.startAt);
+        const isoDate = at.getFullYear() + '-' + ('0' + (at.getMonth() + 1)).slice(-2) + '-' + ('0' + at.getDate()).slice(-2);
         out.push({
           icon: 'flag',
           tone: 'var(--blush)',
-          title: days === 0 ? 'Сегодня' : 'Через ' + days + ' ' + ui.plural(days, 'день', 'дня', 'дней'),
+          title: (ms.kind === 'track' ? 'Старт ' : '') + (days === 0 ? 'сегодня' : inDays(days)),
           sub: ms.title,
           href: '#/roadmap/w/' + isoDate
         });
       }
     });
 
-    return out.slice(0, 12);
+    return out.map((n) => Object.assign(n, { title: n.title.charAt(0).toUpperCase() + n.title.slice(1) })).slice(0, 12);
   }
 
   function notificationHtml(n) {
@@ -13282,7 +13551,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       .sort((a, b) => b.match - a.match)).filter((x) => !isPast(x.ev));
     const myCity = user && store.cityOf(user.city);
     let title = 'Все возможности';
-    if (mode === 'picked') title = 'Подобрано для тебя';
+    if (mode === 'picked') { title = 'Подобрано для тебя'; list = list.filter((x) => ai.fits(x.ev, user)); }
     else if (mode === 'trend') { title = 'В тренде'; list = trendList(list); }
     else if (mode === 'city') {
       title = 'В городе ' + (myCity || '');
@@ -13290,7 +13559,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       list = list.filter((x) => store.eventInCity(x.ev, user));
     } else if (/^cat-/.test(mode || '')) {
       const k = mode.slice(4);
-      title = CAT_PLURAL[k] || (store.CATEGORIES[k] || {}).label || 'Возможности';
+      title = (store.CATEGORIES[k] || {}).plural || 'Возможности';
       list = list.filter((x) => (x.ev.category || 'event') === k);
     }
     return (
@@ -13305,17 +13574,20 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     );
   }
 
+  const viewed = new Set();
   function mountDetail(root, id) {
+    if (isStaff()) return;
     // «Почему это тебе» подтягиваем у модели; локальное объяснение остаётся запасным
     actions.explainRemote(id);
-    // v1.32: считаем просмотры карточки — из них складывается аналитика организации
-    if (SH.api && SH.api.eventView) {
+    // v1.32: считаем просмотры карточки; v1.95 — один раз за запуск приложения, а не на каждую перерисовку
+    if (SH.api && SH.api.eventView && !viewed.has(id)) {
+      viewed.add(id);
       SH.api.eventView(id).catch(() => {});
     }
   }
 
   SH.views = SH.views || {};
-  SH.views.explore = Object.assign({ html, mount, mountDetail, detail, all }, actions);
+  SH.views.explore = Object.assign({ html, mount, mountDetail, detail, all, catalog }, actions);
 })(window.SH = window.SH || {});
 
 /* Сообщество: команды (с отдельной страницей, личкой с автором и вступлением по инвайту)
@@ -15230,8 +15502,10 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         /* v1.58: вместо трёх уровней — один переключатель «Важное» (high / middle) */
         const isHi = item ? importanceOf(item) === 'high' : kind === 'milestone';
         const on = item ? !!item.notify : true;
-        const lead = kind === 'task' ? 'за час' : 'за сутки';
-        const notifySub = isTrack ? 'Пуш за сутки до старта и за час до занятия' : 'Пуш ' + lead + ' до начала';
+        /* v1.95: событие на весь день (дедлайн, старт) — пуш накануне утром */
+        const allDay = !!item && /^(23:59|00:00)$/.test(timeLabel(item.startAt));
+        const notifySub = isTrack ? 'Пуш накануне старта в 9:00 и за час до занятия'
+          : allDay ? 'Пуш накануне в 9:00' : 'Пуш ' + (kind === 'task' ? 'за час' : 'за сутки') + ' до начала';
         const sc = (item && item.schedule) || null;
         const days = sc ? sc.days : [];
         const scheduleRow = !isTrack ? '' :
@@ -15284,6 +15558,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         itemForm(kind, item, dateKey) +
         '<button class="btn btn--brand btn--block mt-16" id="rm-save" onclick="SH.views.roadmap.saveItem(\'' +
           kind + '\',\'' + (item ? item.id : '') + '\')">' + (item ? 'Сохранить' : 'Добавить') + '</button>' +
+        eventLink(item) +
         (item ? '<button class="btn btn--danger btn--block" style="margin-top:8px" onclick="SH.views.roadmap.removeItem(\'' + item.id + '\')">Удалить</button>' : ''),
       onMount(el) {
         el.querySelectorAll('.rm-color').forEach((b) => b.addEventListener('click', () => {
@@ -15312,6 +15587,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         '</span></div>' +
         '<button class="btn ' + (item.done ? 'btn--soft' : 'btn--brand') + ' btn--block mt-16" onclick="SH.views.roadmap.toggleDone(\'' + item.id + '\')">' +
           icon('check', 17) + (item.done ? 'Вернуть в план' : 'Сделано') + '</button>' +
+        eventLink(item) +
         '<p class="caption" style="margin-top:10px;text-align:center">Изменить или удалить это событие может только ментор</p>'
     });
   }
@@ -15328,11 +15604,31 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         '</div>' +
         (item.note ? '<p class="body" style="margin:14px 0 0;line-height:1.6">' + e(item.note) + '</p>' : '') +
         (item.schedule ? '<div class="rm-fact" style="margin-top:14px">' + icon('clock', 16) + '<span>Занятия: ' + e(scheduleLabel(item.schedule)) + '</span></div>' : '') +
+        eventLink(item) +
         '<div class="row mt-16" style="gap:10px">' +
           '<button class="btn btn--soft grow" onclick="SH.views.roadmap.editItem(\'' + item.id + '\')">Изменить</button>' +
           '<button class="btn btn--danger grow" onclick="SH.views.roadmap.removeItem(\'' + item.id + '\')">Удалить</button>' +
         '</div>'
     });
+  }
+
+  /* напоминание включено, а пуши на этом устройстве ещё нет — предлагаем включить один раз */
+  function askPush() {
+    if (!SH.push || !SH.push.supported || !SH.push.supported()) return;
+    SH.push.refresh().then((sub) => {
+      if (sub || localStorage.getItem('kk_push_asked')) return;
+      localStorage.setItem('kk_push_asked', '1');
+      setTimeout(() => ui.confirmSheet('Включить уведомления?',
+        'Чтобы напоминания о событиях приходили на телефон, разрешите уведомления.',
+        'Включить', () => SH.push.enable()), 350);
+    }).catch(() => {});
+  }
+
+  /* v1.95: из пункта роадмапа — обратно на карточку возможности (условия, сайт, дедлайн) */
+  function eventLink(item) {
+    const ev = item && item.eventId && store.event(item.eventId);
+    return ev ? '<button class="btn btn--soft btn--block" style="margin-top:12px" onclick="SH.ui.closeSheet();SH.app.go(\'#/event/' + e(ev.id) + '\')">' +
+      'Открыть карточку возможности' + icon('arrowRight', 16) + '</button>' : '';
   }
 
   /* ─────────────────────────── монтирование ─────────────────────────── */
@@ -15601,16 +15897,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       ui.closeSheet();
       ui.toast(id ? 'Сохранено' : 'Добавлено в роадмап');
       refresh();
-      /* напоминание включено, а пуши на этом устройстве ещё нет — предлагаем включить один раз */
-      if (notify && SH.push && SH.push.supported && SH.push.supported()) {
-        SH.push.refresh().then((sub) => {
-          if (sub || localStorage.getItem('kk_push_asked')) return;
-          localStorage.setItem('kk_push_asked', '1');
-          setTimeout(() => ui.confirmSheet('Включить уведомления?',
-            'Чтобы напоминания о событиях приходили на телефон, разрешите уведомления.',
-            'Включить', () => SH.push.enable()), 350);
-        }).catch(() => {});
-      }
+      if (notify) askPush();
     },
 
     removeItem(id) {
@@ -15665,71 +15952,88 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       refresh();
     },
 
-    /* «добавить из агрегатора» — вызывается с карточки события */
+    /* «добавить из агрегатора» — вызывается с карточки события.
+       v1.95: один лист — что поставить: дедлайн, сами дни мероприятия, подготовку; даты нет — ученик ставит свою */
     addEventToPlan(eventId) {
       const ev = store.event(eventId);
       if (!ev || !store.isAuthed) { if (!store.isAuthed) SH.app.go('#/auth'); return; }
-      const already = store.plan().some((p) => p.eventId === ev.id && p.kind === 'milestone');
-      const deadline = new Date(ev.deadlineDate);
-      if (isNaN(deadline)) { ui.toast('У события нет даты'); return; }
-      deadline.setHours(23, 59, 0, 0);
+      const parts = ui.eventParts(ev);
+      const mine = store.plan().filter((p) => p.eventId === ev.id);
+      const has = (key) => mine.some((p) => keyOf(new Date(p.startAt)) === key && !/^Подготовка: /.test(p.title));
+      const hasPrep = mine.some((p) => /^Подготовка: /.test(p.title));
+      const own = !parts.deadline && !parts.event;
+      const text = ui.eventDatesText(ev.eventDates);
+      if (own && parts.over) { ui.toast('Набор уже закрыт'); return; }
 
-      if (already) {
-        ui.sheet({
-          title: 'Уже в роадмапе',
-          subtitle: ev.title,
-          body: '<p class="body muted" style="margin:0 0 18px">Дедлайн этой возможности уже стоит в плане.</p>' +
-            '<button class="btn btn--brand btn--block" onclick="SH.ui.closeSheet();SH.app.go(\'#/roadmap/w/' + keyOf(deadline) + '\')">Открыть день</button>'
-        });
-        return;
-      }
+      const sw = (id, title, sub, on, done) =>
+        '<label class="rm-notify"' + (done ? ' style="opacity:.6"' : '') + '>' +
+          '<span class="rm-notify__t"><b>' + title + '</b><span>' + (done ? 'Уже в роадмапе · ' : '') + e(sub) + '</span></span>' +
+          '<input type="checkbox" id="' + id + '"' + (on || done ? ' checked' : '') + (done ? ' disabled' : '') + '><i class="rm-switch-ui"></i>' +
+        '</label>';
+      const evText = parts.event ? dayLabel(parseKey(parts.event.from)) + (parts.event.to ? ' — ' + dayLabel(parseKey(parts.event.to)) : '') : '';
+      const rows =
+        (parts.deadline ? sw('ev-dl', 'Дедлайн', dayLabel(parseKey(parts.deadline)) + ' · последний день подачи', true, has(parts.deadline)) : '') +
+        (parts.event ? sw('ev-main', 'Само событие', evText, true, has(parts.event.from)) : '') +
+        (parts.deadline && ui.daysLeft(parts.deadline) > 1 ? sw('ev-prep', 'Подготовка', 'Марафон до самого дедлайна', false, hasPrep) : '');
+      /* дат нет или их несколько («Смена 1, смена 2») — свою дату выбирает ученик */
+      const ownRow = parts.event ? '' :
+        '<div style="margin-top:14px">' +
+          ui.field('ev-own', own ? 'Когда' : 'Дни события, если уже знаешь', { type: 'date' }) +
+          '<p class="small muted" style="margin:6px 2px 0">' + e(
+            text ? 'Проходит: ' + text
+              : /^rolling$/i.test(ev.deadlineDate || '') ? 'Набор всегда открыт — выбери день, когда подашь заявку.'
+              : 'Точной даты пока нет — поставь примерную, потом поправишь.') + '</p>' +
+        '</div>';
+      const all = !own && (!parts.deadline || has(parts.deadline)) && (!parts.event || has(parts.event.from));
 
       ui.sheet({
-        title: 'Добавить в роадмап',
+        title: all ? 'Уже в роадмапе' : 'Добавить в роадмап',
         subtitle: ev.title,
-        body:
-          '<div class="rm-fact">' + icon('calendar', 16) + '<span>Дедлайн: ' + e(dayLabel(deadline)) + '</span></div>' +
-          '<div class="rm-pick" style="margin-top:14px">' +
-            '<button class="rm-pick__row" onclick="SH.views.roadmap.planFromEvent(\'' + ev.id + '\',\'stone\')">' +
-              '<span class="rm-pick__ico">' + icon('flag', 20) + '</span>' +
-              '<span class="grow" style="text-align:left"><b>Только дедлайн</b><span>Дата ' + e(dayLabel(deadline)) + '</span></span>' +
-              icon('chevronRight', 18) +
-            '</button>' +
-            '<button class="rm-pick__row" onclick="SH.views.roadmap.planFromEvent(\'' + ev.id + '\',\'both\')">' +
-              '<span class="rm-pick__ico">' + icon('refresh', 20) + '</span>' +
-              '<span class="grow" style="text-align:left"><b>Дедлайн и подготовка</b><span>Марафон «Подготовка» до самой даты</span></span>' +
-              icon('chevronRight', 18) +
-            '</button>' +
-          '</div>'
+        body: rows + ownRow +
+          sw('ev-imp', '⭐ Важное', 'Будет видно на круге и в календаре года', true) +
+          sw('ev-notify', 'Напомнить', 'Пуш накануне в 9:00', true) +
+          (all && hasPrep ? '' : '<button class="btn ' + (all ? 'btn--soft' : 'btn--brand') + ' btn--block mt-16" id="ev-save" onclick="SH.views.roadmap.planFromEvent(\'' + ev.id + '\')">Добавить</button>') +
+          (mine.length ? '<button class="btn ' + (all ? 'btn--brand' : 'btn--soft') + ' btn--block" style="margin-top:8px" onclick="SH.ui.closeSheet();SH.app.go(\'#/roadmap/w/' + keyOf(new Date(mine[0].startAt)) + '\')">Открыть в роадмапе</button>' : '')
       });
     },
 
-    planFromEvent(eventId, mode) {
+    planFromEvent(eventId) {
       const ev = store.event(eventId);
       if (!ev) return;
-      const deadline = new Date(ev.deadlineDate);
-      deadline.setHours(23, 59, 0, 0);
-      const start = today();
+      const parts = ui.eventParts(ev);
+      const el = (id) => document.getElementById(id);
+      const on = (id) => { const x = el(id); return !!(x && x.checked && !x.disabled); };
+      const ownKey = (el('ev-own') || {}).value || '';
+      const importance = on('ev-imp') ? 'high' : 'middle';
+      const notify = on('ev-notify');
       const color = COLORS[store.plan().length % COLORS.length];
-
-      store.addPlanItem({
-        kind: 'milestone', title: ev.title, note: ev.organizer || '',
-        startAt: deadline.toISOString(), endAt: '', color, eventId: ev.id
-      });
-
-      if (mode === 'both') {
-        const prepStart = shift(deadline, -21);
-        const from = prepStart > start ? prepStart : start;
-        if (from < deadline) {
-          store.addPlanItem({
-            kind: 'track', title: 'Подготовка: ' + ev.title, note: 'Марафон к дедлайну',
-            startAt: from.toISOString(), endAt: deadline.toISOString(), color, eventId: ev.id
-          });
-        }
+      const at = (key, h, m) => { const d = parseKey(key); d.setHours(h, m, 0, 0); return d.toISOString(); };
+      const add = [];
+      if (on('ev-dl')) add.push({ key: parts.deadline, kind: 'milestone', title: 'Дедлайн: ' + ev.title, startAt: at(parts.deadline, 23, 59), endAt: '' });
+      if (on('ev-main')) {
+        add.push({ key: parts.event.from, kind: parts.event.to ? 'track' : 'task', title: ev.title,
+          startAt: at(parts.event.from, 0, 0), endAt: parts.event.to ? at(parts.event.to, 23, 59) : '' });
       }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(ownKey)) {
+        const apply = !parts.deadline && /^rolling$/i.test(ev.deadlineDate || '');
+        add.push({ key: ownKey, kind: 'task', title: (apply ? 'Подать заявку: ' : '') + ev.title, startAt: at(ownKey, 0, 0), endAt: '' });
+      }
+      if (on('ev-prep')) {
+        const from = shift(parseKey(parts.deadline), -21) > today() ? shift(parseKey(parts.deadline), -21) : today();
+        add.push({ key: keyOf(from), prep: true, kind: 'track', title: 'Подготовка: ' + ev.title, startAt: at(keyOf(from), 0, 0), endAt: at(parts.deadline, 23, 59) });
+      }
+      if (!add.length) { ui.toast(el('ev-own') && !parts.deadline ? 'Выбери дату' : 'Выбери, что добавить'); return; }
+      const btn = el('ev-save');
+      if (btn) { if (btn.disabled) return; btn.disabled = true; }
+      add.forEach((x) => store.addPlanItem({
+        kind: x.kind, title: x.title, note: x.prep ? 'Марафон к дедлайну' : (ev.organizer || ''),
+        startAt: x.startAt, endAt: x.endAt, color, eventId: ev.id, importance: x.prep ? 'middle' : importance, notify
+      }));
+      const go = (add.find((x) => !x.prep) || add[0]).key;
       ui.closeSheet();
-      ui.toast('В роадмапе · ' + dayLabel(deadline));
-      SH.app.go('#/roadmap/w/' + keyOf(deadline));
+      ui.toast('В роадмапе · ' + dayLabel(parseKey(go)));
+      SH.app.go('#/roadmap/w/' + go);
+      if (notify) askPush();
     },
 
     /* ── цели и шаги ── */
@@ -18593,7 +18897,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
             myBookings.map((b) =>
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid rgba(20,22,31,.08);color:#14161F">' +
                 '<span style="flex:1;min-width:0">' +
-                  '<b>' + e(fmtMentorDay(b.date)) + ', ' + e(b.time) + '</b> · ' + e(b.topic || 'Созвон с ментором') +
+                  '<b>' + e(fmtMentorDay(b.date)) + ', ' + e(b.time) + '</b> · ' + e(b.topic || 'Созвон с ментором') + (b.mentorName ? ' · ' + e(b.mentorName) : '') +
                   (b.link ? ' · <a href="' + e(b.link) + '" target="_blank" rel="noopener" style="font-weight:800;text-decoration:underline">Войти</a>' : '') +
                 '</span>' +
                 (b.importance === 'high' ? '<span class="kk-tag kk-tag--high">⭐ Важное</span>' : '') +
@@ -19179,17 +19483,19 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
 
   function savedRow(ev) {
     const dl = ui.deadlineInfo(ev.deadlineDate);
-    const days = Math.ceil((new Date(ev.deadlineDate) - Date.now()) / 864e5);
-    const soon = days >= 0 && days <= 5;
+    const days = ui.daysLeft(ev.deadlineDate);
+    const soon = days !== null && days >= 0 && days <= 5;
+    /* v1.95: после дедлайна сохранённое не исчезает, а подписано «Закрыт» */
+    const closed = dl.kind === 'past' || ev.status === 'expired';
     return (
-      '<button type="button" class="pf-flat-row" onclick="SH.app.go(\'#/event/' + ev.id + '\')">' +
+      '<button type="button" class="pf-flat-row"' + (closed ? ' style="opacity:.6"' : '') + ' onclick="SH.app.go(\'#/event/' + ev.id + '\')">' +
         '<span class="pf-flat-row__ico pf-flat-row__ico--lav">' +
           icon((store.CATEGORIES[ev.category] || store.CATEGORIES.event).glyph, 18) + '</span>' +
         '<div class="grow" style="min-width:0">' +
           '<div class="pf-flat-row__title ellipsis">' + e(ev.title) + '</div>' +
-          '<div class="small muted">' + e(dl.label) + '</div>' +
+          '<div class="small muted">' + e(closed ? 'Набор закрыт' : dl.label) + '</div>' +
         '</div>' +
-        '<span class="pf-pastel-pill pf-pastel-pill--' + (soon ? 'sun' : 'mint') + '">' + e(ui.shortDate(ev.deadlineDate)) + '</span>' +
+        '<span class="pf-pastel-pill pf-pastel-pill--' + (soon ? 'sun' : 'mint') + '">' + e(closed ? 'Закрыт' : dl.short) + '</span>' +
       '</button>'
     );
   }
@@ -23613,6 +23919,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       ? [
           ['overview', 'person', 'Мои ученики', pref + '/overview'],
           ['calendar', 'calendar', 'Календарь', pref + '/calendar'],
+          ['events', 'explore', 'Возможности', pref + '/events'],
           ['chats', 'chat', 'Чаты', '#/chats']
         ]
       : [
@@ -23621,6 +23928,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
           ['students', 'person', 'Ученики', pref + '/students'],
           ['templates', 'layers', 'Шаблоны', pref + '/templates'],
           ['calendar', 'calendar', 'Календарь', pref + '/calendar'],
+          ['events', 'explore', 'Возможности', pref + '/events'],
           ['tags', 'filter', 'Теги', pref + '/tags']
         ].concat(orgHasPosts() ? [['posts', 'send', 'Посты и реклама', pref + '/posts']] : []);
 
@@ -25398,6 +25706,97 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     );
   }
 
+  /* v1.95: лента возможностей в кабинете — та же, что у учеников */
+  function eventsView() {
+    return '<div class="kk-hd"><h1 class="hf">Возможности</h1>' +
+      '<div class="kk-mu">Та же лента, что видят ученики. Откройте карточку, чтобы добавить её в роадмап своим ученикам.</div></div>' +
+      SH.views.explore.catalog();
+  }
+
+  /* v1.95: созвоны с прежним ментором отменяются — говорим об этом сразу */
+  const callsNote = (n) => (n ? ' · отменено созвонов с прежним ментором: ' + n : '');
+
+  let assign = null;   // { id, q, picked: Set }
+  function assignList() {
+    const ev = store.event(assign.id);
+    const q = assign.q.toLowerCase().replace(/ё/g, 'е').trim();
+    const list = myStudents().filter((s) => !q || (s.name + ' ' + (s.grade || '')).toLowerCase().replace(/ё/g, 'е').includes(q));
+    return list.map((s) => {
+      const off = SH.ai._gradeFit(ev, s) < 0;
+      return '<label class="pick__i"><input type="checkbox" value="' + e(s.id) + '"' + (assign.picked.has(s.id) ? ' checked' : '') + '>' +
+        av(s, 34) + '<span><b>' + e(s.name) + '</b> <span class="muted">' + e([s.grade, off ? 'не для этого класса' : ''].filter(Boolean).join(' · ')) + '</span></span></label>';
+    }).join('') || '<p class="hint">Никого не нашлось</p>';
+  }
+  function assignSheet(id) {
+    const ev = store.event(id);
+    if (!ev) return;
+    const students = myStudents();
+    if (!students.length) { ui.toast(isMentorRole() ? 'За вами пока нет учеников' : 'В организации пока нет учеников'); return; }
+    const parts = ui.eventParts(ev);
+    const own = !parts.deadline && !parts.event;
+    const d = (k) => k.split('-').reverse().join('.');
+    const dates = ui.eventDatesText(ev.eventDates);
+    assign = { id, q: '', picked: new Set() };
+    ui.sheet({
+      title: 'Добавить ученикам',
+      subtitle: ev.title,
+      body:
+        (parts.deadline ? '<label class="pick__i"><input type="checkbox" id="as-dl" checked><span><b>Дедлайн</b> <span class="muted">' + d(parts.deadline) + '</span></span></label>' : '') +
+        (parts.event ? '<label class="pick__i"><input type="checkbox" id="as-ev" checked><span><b>Само событие</b> <span class="muted">' + d(parts.event.from) + (parts.event.to ? ' – ' + d(parts.event.to) : '') + '</span></span></label>' : '') +
+        (parts.event ? '' : '<label class="fl" style="margin-top:8px">' + (own ? 'ДАТА' : 'ДНИ СОБЫТИЯ (НЕОБЯЗАТЕЛЬНО)') + '<input class="inp" id="as-own" type="date"></label>' +
+          (dates ? '<p class="hint">Проходит: ' + e(dates) + '</p>' : own ? '<p class="hint">Точной даты у организатора нет: поставьте день, к которому ученику нужно подать заявку.</p>' : '')) +
+        '<div class="row" style="gap:8px;margin:14px 0 6px"><input class="inp grow" id="as-q" placeholder="Имя или класс">' +
+          '<button class="btn btn--soft btn--sm" id="as-all" style="flex:none">Выбрать всех</button></div>' +
+        '<div class="pick" id="as-list" style="max-height:260px;overflow:auto">' + assignList() + '</div>' +
+        '<label class="fl" style="margin-top:12px">КОММЕНТАРИЙ УЧЕНИКУ<input class="inp" id="as-note" maxlength="400" placeholder="Почему стоит попробовать (необязательно)"></label>' +
+        '<label class="pick__i" style="margin-top:6px"><input type="checkbox" id="as-imp" checked><span><b>⭐ Важное</b> <span class="muted">видно на круге года</span></span></label>' +
+        '<label class="pick__i"><input type="checkbox" id="as-notify" checked><span><b>Уведомить</b> <span class="muted">пуш сейчас и напоминание</span></span></label>' +
+        '<button class="btn btn--brand btn--block" id="as-save" style="margin-top:14px">Выберите учеников</button>',
+      onMount(el) {
+        const $ = (s) => el.querySelector(s);
+        const sync = () => {
+          const n = assign.picked.size;
+          $('#as-save').textContent = n ? 'Добавить · ' + n + ' ' + ui.plural(n, 'ученику', 'ученикам', 'ученикам') : 'Выберите учеников';
+        };
+        $('#as-list').addEventListener('change', (x) => { if (x.target.checked) assign.picked.add(x.target.value); else assign.picked.delete(x.target.value); sync(); });
+        $('#as-q').addEventListener('input', (x) => { assign.q = x.target.value; $('#as-list').innerHTML = assignList(); });
+        $('#as-all').addEventListener('click', () => {
+          const boxes = Array.from(el.querySelectorAll('#as-list input'));
+          const on = boxes.some((b) => !b.checked);
+          boxes.forEach((b) => { b.checked = on; if (on) assign.picked.add(b.value); else assign.picked.delete(b.value); });
+          sync();
+        });
+        $('#as-save').addEventListener('click', () => {
+          const on = (s) => { const b = $(s); return !!(b && b.checked); };
+          if (!assign.picked.size) { ui.toast('Выберите учеников'); return; }
+          const items = [];
+          if (on('#as-dl')) items.push({ title: 'Дедлайн: ' + ev.title, date: parts.deadline });
+          if (on('#as-ev')) items.push({ title: ev.title, date: parts.event.from, endDate: parts.event.to });
+          const ownDate = ($('#as-own') || {}).value || '';
+          if (ownDate) items.push({ title: (own && /^rolling$/i.test(ev.deadlineDate || '') ? 'Подать заявку: ' : '') + ev.title, date: ownDate });
+          if (!items.length) { ui.toast(own ? 'Выберите дату' : 'Выберите, что добавить'); return; }
+          const btn = $('#as-save');
+          btn.disabled = true;
+          const ids = [...assign.picked];
+          const packs = [];
+          for (let i = 0; i < ids.length; i += 100) packs.push(ids.slice(i, i + 100));
+          let added = 0;
+          packs.reduce((p, studentIds) => p.then(() => SH.api.orgAssignEvent({
+            eventId: id, studentIds, items, note: $('#as-note').value.trim(), importance: on('#as-imp') ? 'high' : 'middle', notify: on('#as-notify')
+          })).then((r) => { added += r.students; }), Promise.resolve())
+            .then(() => {
+              ui.closeSheet();
+              const was = ids.length - added;
+              ui.toast(added ? 'Добавлено: ' + added + (was ? ' · у ' + was + ' уже было' : '') : 'Уже есть у всех выбранных');
+              card = null;
+              return load(true);
+            })
+            .catch((err) => { btn.disabled = false; ui.toast('Не получилось: ' + err.message); });
+        });
+      }
+    });
+  }
+
   function body() {
     if (loading && !data) return '<div class="kk-card">' + ui.skeletonList(4) + '</div>';
     if (error) return '<div class="kk-card">' + ui.empty('alert', 'Не удалось загрузить', error,
@@ -25415,6 +25814,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     if (p === 'templates') return templatesView();
     if (p === 'report') return reportView(arg(1));
     if (p === 'calendar') return calendarView();
+    if (p === 'events') return eventsView();
     if (p === 'tags') return tagsView();
     if (p === 'posts') return orgHasPosts() ? SH.views.orgposts.postsPage() : overviewView();
     return overviewView();
@@ -25424,7 +25824,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     const p = page();
     let activeNav = p;
     if (isMentorRole()) {
-      activeNav = p === 'calendar' ? 'calendar' : 'overview';
+      activeNav = p === 'calendar' || p === 'events' ? p : 'overview';
     } else {
       if (p === 'mentor') activeNav = 'mentors';
       else if (p === 'student' || p === 'report') activeNav = 'students';
@@ -25592,9 +25992,9 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     },
     quickTransferStudent(studentId, newMentorId) {
       SH.api.orgSetMentor(studentId, newMentorId)
-        .then(() => {
+        .then((r) => {
           transferStudentId = '';
-          ui.toast(newMentorId ? 'Ученик переведён ментору' : 'Ученик откреплён от ментора');
+          ui.toast((newMentorId ? 'Ученик переведён ментору' : 'Ученик откреплён от ментора') + callsNote(r.cancelledCalls));
           return load(true);
         })
         .catch((err) => ui.toast('Ошибка: ' + err.message));
@@ -25625,7 +26025,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       const ids = Array.from(document.querySelectorAll('.att-m-chk:checked')).map((el) => el.value);
       if (!ids.length) { ui.toast('Выберите хотя бы одного ученика'); return; }
       Promise.all(ids.map((sid) => SH.api.orgSetMentor(sid, mentorId)))
-        .then(() => { ui.closeSheet(); ui.toast('Прикреплено: ' + ids.length); return load(true); })
+        .then((rs) => { ui.closeSheet(); ui.toast('Прикреплено: ' + ids.length + callsNote(rs.reduce((n, r) => n + (r.cancelledCalls || 0), 0))); return load(true); })
         .catch((err) => ui.toast('Ошибка: ' + err.message));
     },
 
@@ -26016,6 +26416,12 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       });
     },
 
+    assignEvent(id) {
+      if (data && data.org) { assignSheet(id); return; }
+      /* карточку открыли сразу по ссылке: сначала подгружаем учеников */
+      load(true).then(() => (data && data.org ? assignSheet(id) : ui.toast('Не удалось загрузить учеников')));
+    },
+
     dayAdd(date) { SH.views.org.slotForm(date); },
 
     saveSlot() {
@@ -26239,7 +26645,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       const el = document.querySelector('input[name="mentor"]:checked');
       const mentorId = el ? el.value : '';
       SH.api.orgSetMentor(card.user.id, mentorId)
-        .then(() => { ui.closeSheet(); ui.toast('Ментор обновлён'); return loadCard(card.user.id, true); })
+        .then((r) => { ui.closeSheet(); ui.toast('Ментор обновлён' + callsNote(r.cancelledCalls)); return loadCard(card.user.id, true); })
         .then(() => load(true))
         .catch((err) => ui.toast('Не получилось: ' + err.message));
     },
@@ -27001,6 +27407,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     bindSearch('#org-mentor-search', 'mentorQ');
     bindSearch('#org-tpl-search', 'tplQ');
     const p = page();
+    if (p === 'events') SH.views.explore.mount(document);
     if (p === 'student' || p === 'report') loadCard(arg(1));
     load(false);
   }
@@ -28085,7 +28492,8 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     if (store.isAuthed && route.name !== 'consent') {
       if (isOrgStaff()) {
         // аудит 2.1: сотрудникам доступны свои чаты (без ленты сообщества и Explore)
-        const orgAllowed = ['org', 'orgview', 'install', 'chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch', 'chatedit', 'chatperms', 'chatadmins', 'chatadmin'];
+        /* v1.95: и карточка возможности — ментор смотрит ленту и добавляет события ученикам */
+        const orgAllowed = ['org', 'orgview', 'event', 'install', 'chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch', 'chatedit', 'chatperms', 'chatadmins', 'chatadmin'];
         if (orgAllowed.indexOf(route.name) === -1) {
           setHash('#/org');
           route = { name: 'org', params: [] };
@@ -28103,7 +28511,8 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     const routeChanged = key !== lastRouteKey;
     lastRouteKey = key;
 
-    const orgChatWrap = isOrgStaff() && ['chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch', 'chatedit', 'chatperms', 'chatadmins', 'chatadmin'].includes(route.name);
+    const orgEvent = isOrgStaff() && route.name === 'event';
+    const orgChatWrap = orgEvent || isOrgStaff() && ['chats', 'chat', 'user', 'new', 'newgroup', 'chatinfo', 'chatsearch', 'chatedit', 'chatperms', 'chatadmins', 'chatadmin'].includes(route.name);
 
     // на десктопе меню слева есть на всех экранах ученика; в админке и в кабинете организации — собственная оболочка
     const activeTab = tabFor(route);
@@ -28121,8 +28530,8 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       const isRoom = route.name === 'chat';
       root.innerHTML =
         '<div class="kk-shell' + (isRoom ? ' kk-shell--room' : '') + '">' +
-          SH.views.org.kkSidebar('chats') +
-          '<main class="kk-main kk-main--chat' + (isRoom ? ' kk-main--room' : '') + '">' + view.html + '</main>' +
+          SH.views.org.kkSidebar(orgEvent ? 'events' : 'chats') +
+          '<main class="kk-main kk-main--chat' + (isRoom ? ' kk-main--room' : '') + (orgEvent ? ' kk-main--event' : '') + '">' + view.html + '</main>' +
         '</div>';
     } else {
       const isFixedComposerScreen = route.name === 'chat' || route.name === 'post';
@@ -28155,7 +28564,8 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     if (ui.afterRender) ui.afterRender(root);
 
     /* v1.84: знакомство — один раз, школьнику после входа */
-    if (SH.onboard && store.isAuthed && PUBLIC.indexOf(route.name) === -1) {
+    /* знакомство — после согласия на обработку данных, а не поверх него */
+    if (SH.onboard && store.isAuthed && route.name !== 'consent' && PUBLIC.indexOf(route.name) === -1) {
       setTimeout(() => { if (SH.onboard) SH.onboard.maybeShow(); }, 400);
     }
 
@@ -28238,6 +28648,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
   }
 
   const app = {
+    isOrgStaff,
     resync,
     guestPrompt,
     go(hash) {
