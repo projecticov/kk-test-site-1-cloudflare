@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2026-12-28 17:58 · 491f76ef
+   Сборка: 2027-01-02 01:50 · c0623ab8
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2026-12-28 17:58 · 491f76ef';
+const BUILD = '2027-01-02 01:50 · c0623ab8';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -3135,15 +3135,31 @@ const orgSlotToPlan = (s) => {
   };
 };
 
-const stripPortfolioBlobs = (pf) => {
+/* v1.95.1: три уровня портфолио.
+   full  — всё вместе с файлами: сам ученик, его ментор, админ агентства, админ платформы;
+   staff — баллы без самих файлов (общий список у сотрудника, файл догружается при открытии);
+   open  — всем остальным: только награды и занятия. Список полей белый: новое поле
+           по умолчанию закрыто, а не открыто. Названия файлов тоже не отдаём. */
+const pickFields = (arr, keys) => (Array.isArray(arr) ? arr : []).map((x) => {
+  const out = {};
+  keys.forEach((k) => { if (x && x[k] != null) out[k] = x[k]; });
+  return out;
+});
+const portfolioFor = (pf, level) => {
   if (!pf || typeof pf !== 'object') return null;
-  const certs = Array.isArray(pf.certificates)
-    ? pf.certificates.map((c) => Object.assign({}, c, { fileData: c.fileData ? '__present__' : '' }))
-    : [];
-  const honors = Array.isArray(pf.honors)
-    ? pf.honors.map((h) => Object.assign({}, h, { certData: h.certData ? '__present__' : '' }))
-    : [];
-  return Object.assign({}, pf, { certificates: certs, honors });
+  if (level === 'full') return pf;
+  if (level === 'staff') {
+    const noFile = (x) => (x && typeof x === 'object' ? Object.assign({}, x, { certData: '' }) : x);
+    const out = Object.assign({}, pf);
+    ['english', 'sat'].forEach((k) => { if (out[k]) out[k] = noFile(out[k]); });
+    ['honors', 'extracurriculars'].forEach((k) => { if (Array.isArray(out[k])) out[k] = out[k].map(noFile); });
+    if (Array.isArray(out.certificates)) out.certificates = out.certificates.map((c) => Object.assign({}, c, { fileData: '' }));
+    return out;
+  }
+  return {
+    honors: pickFields(pf.honors, ['id', 'title', 'level', 'place', 'year']),
+    extracurriculars: pickFields(pf.extracurriculars, ['id', 'title', 'role', 'period', 'hours', 'description'])
+  };
 };
 
 const toUser = (r) => ({
@@ -3157,14 +3173,15 @@ const toUser = (r) => ({
 
 /* сотрудник агентства: главный админ, админ или ментор (админы платформы — нет) */
 const isStaffUser = (u) => !!u && u.role !== 'root' && u.role !== 'admin' && (u.role === 'org' || u.orgRole === 'mentor');
-const publicUser = (u, keepBlobs) => ({
-  id: u.id, name: u.name, email: keepBlobs ? (u.email || '') : undefined, username: u.username || '',
-  privacy: keepBlobs ? privacyOf(u) : undefined,
-  consent: keepBlobs ? consentOf(u) : undefined,
+/* own — это сам человек: почта, настройки и портфолио целиком. Иначе портфолио по уровню level */
+const publicUser = (u, own, level) => ({
+  id: u.id, name: u.name, email: own ? (u.email || '') : undefined, username: u.username || '',
+  privacy: own ? privacyOf(u) : undefined,
+  consent: own ? consentOf(u) : undefined,
   role: u.role, grade: u.grade, school: u.school, city: u.city,
   color: u.color, position: u.position, rating: u.rating, avatar: u.avatar,
   skills: u.skills, interests: u.interests,
-  portfolio: keepBlobs ? (u.portfolio || null) : stripPortfolioBlobs(u.portfolio),
+  portfolio: portfolioFor(u.portfolio, own ? 'full' : level),
   orgId: u.orgId || null, orgRole: u.orgRole || null
 });
 
@@ -3600,13 +3617,22 @@ async function bootstrap(env, origin, me) {
   const mutedSet = {};
   if (me) (chatMembers.results || []).forEach((r) => { if (r.user_id === me.id && r.muted) mutedSet[r.chat_id] = 1; });
 
+  /* чьи баллы видит сотрудник: ментор — только своих учеников, админ агентства — всех учеников агентства */
+  let myStudents = new Set();
+  if (isStaffUser(me) && me.orgId) {
+    const r = me.orgRole === 'mentor'
+      ? await db.prepare("select s.user_id as id from org_students s join users u on u.id=s.user_id where s.mentor_id=? and u.org_id=? and u.role='student' and coalesce(u.org_role,'')!='mentor'").bind(me.id, me.orgId).all()
+      : await db.prepare("select id from users where org_id=? and role='student' and coalesce(org_role,'')!='mentor'").bind(me.orgId).all();
+    myStudents = new Set((r.results || []).map((x) => x.id));
+  }
+
   return json({
     ok: true, source: 'cloud', serverTime: nowISO(), build: BUILD,
     me: me ? publicUser(me, true) : null,
     users: users.results.map((u) => {
       const tu = toUser(u);
       if (me && tu.id !== me.id && !profileVisible(me, u, contactSet.has(tu.id))) return hiddenUser(tu);
-      return publicUser(tu, me && tu.id === me.id);
+      return publicUser(tu, me && tu.id === me.id, myStudents.has(tu.id) ? 'staff' : 'open');
     }),
     events: await feTrend(env, events.results.map(feToEvent)),
     posts: posts.results.map((p) => Object.assign(toPost(p), {
@@ -7794,7 +7820,7 @@ async function api(request, env, url, origin, ctx) {
 
     const sess = await createSession(env, target.id, request.headers.get('user-agent') || 'support');
     await audit(env, me.id, 'user.impersonate', target.id, target.name);
-    return json({ ok: true, token: sess.token, user: publicUser(toUser(target)) }, 200, origin);
+    return json({ ok: true, token: sess.token, user: publicUser(toUser(target), true) }, 200, origin);
   }
 
   /* ── пакетное удаление ── */
@@ -8332,9 +8358,11 @@ async function api(request, env, url, origin, ctx) {
     if (!profileVisible(me, cur, await isContact(db, me.id, cur.id))) {
       return json({ ok: true, user: hiddenUser(toUser(cur)) }, 200, origin);
     }
-    const user = publicUser(toUser(cur), true);
-    if (!canSeeEmail) delete user.email;
-    if (me.id !== cur.id) delete user.privacy;
+    /* v1.95.1: баллы и файлы — самому ученику, его ментору, админу его агентства и админу платформы */
+    const own = me.id === cur.id;
+    const staff = !own && (isOrgAdmin() || isMentor()) && !!(await canSeeStudent(await myOrgRow(), cur.id));
+    const user = publicUser(toUser(cur), own, (staff || me.role === 'admin' || me.role === 'root') ? 'full' : 'open');
+    if (!own && canSeeEmail) user.email = cur.email || '';
     return json({ ok: true, user }, 200, origin);
   }
   if (m && method === 'PATCH') {

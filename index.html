@@ -19116,10 +19116,14 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
 
     const hasEng = !!String(pf.english.score || '').trim();
     const hasSat = !!String(pf.sat.total || '').trim();
+    // v1.95.1: чужие баллы сервер не присылает — тогда раздела нет совсем, а не «Не указан»
+    const showScores = editable || gpaGrades.length > 0 || hasEng || hasSat;
 
-    return (
+    return ((!showScores ? '' :
       '<section class="pf-open-sec">' +
-        '<div class="pf-sec-head"><h2 class="pf-sec-title">Академические показатели</h2></div>' +
+        '<div class="pf-sec-head"><div><h2 class="pf-sec-title">Академические показатели</h2>' +
+          (editable ? '<div class="small muted">Другие ученики не видят баллы и файлы сертификатов. Их видишь ты, поддержка kk. и, если ты в агентстве, твой ментор с админом.</div>' : '') +
+        '</div></div>' +
         '<div class="pf-open-metrics">' +
           /* GPA */
           '<div class="pf-open-stat">' +
@@ -19177,7 +19181,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
               : '') +
           '</div>' +
         '</div>' +
-      '</section>' +
+      '</section>') +
 
       /* Два открытых столбца: Honors и Extracurricular Activities (без рамок и панелек) */
       '<div class="pf-open-cols">' +
@@ -20523,7 +20527,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
 
   /* Конфиденциальность — как в Telegram: три вопроса, у каждого выбор */
   const PRIV = [
-    ['profile', 'Кто видит мой профиль', 'Школа, класс, город, портфолио и навыки. Имя, фото и @юзернейм видны всем.',
+    ['profile', 'Кто видит мой профиль', 'Школа, класс, город, награды, занятия и навыки. Имя, фото и @юзернейм видны всем. Баллы и файлы сертификатов другие ученики не видят при любом выборе.',
       [['all', 'Все'], ['contacts', 'Мои контакты'], ['nobody', 'Никто']]],
     ['search', 'Кто найдёт меня по имени', 'По точному @юзернейму найти можно всегда.',
       [['all', 'Все'], ['nobody', 'Никто']]],
