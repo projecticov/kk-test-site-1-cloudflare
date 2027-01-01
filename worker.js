@@ -1,6 +1,6 @@
 /* ============================================================
    Student Hub — единый файл бэкенда для Cloudflare Workers
-   Сборка: 2027-01-02 01:50 · c0623ab8
+   Сборка: 2027-01-02 02:07 · 834e2d66
    Вставлять целиком в Dashboard → Edit code → Deploy.
    Переменные: DB (биндинг D1), GEMINI_KEYS (secret), ALLOW_ORIGIN
    ============================================================ */
@@ -286,7 +286,7 @@
 
 /* ───────────────────────── базовое ───────────────────────── */
 
-const BUILD = '2027-01-02 01:50 · c0623ab8';
+const BUILD = '2027-01-02 02:07 · 834e2d66';
 
 const CORS = (o) => ({
   'access-control-allow-origin': o,
@@ -3162,6 +3162,52 @@ const portfolioFor = (pf, level) => {
   };
 };
 
+/* v1.95.2: что из профиля ученика видно в его карточке у ментора и агентства: баллы, награды,
+   занятия, файлы. Считаем при открытии карточки и копий не храним, поэтому разойтись не может.
+   Поля — ровно те, что пишет приложение (views-profile.js, portfolioOf). */
+const txt = (v) => String(v == null ? '' : v).trim();
+const pluralRu = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+function profileForCard(pf) {
+  const p = pf && typeof pf === 'object' ? pf : {};
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+  const gpa = obj(p.gpa), en = obj(p.english), sat = obj(p.sat);
+  const years = ['g8', 'g9', 'g10', 'g11', 'g12'].filter((k) => txt(gpa[k]));
+  const nums = years.map((k) => parseFloat(txt(gpa[k]).replace(',', '.'))).filter((n) => n > 0);
+  const avg = nums.length ? (nums.reduce((s, x) => s + x, 0) / nums.length).toFixed(2).replace(/\.00$/, '.0') : '';
+  const enType = txt(en.type) || 'IELTS', enScore = txt(en.score), satTotal = txt(sat.total);
+  const honors = list(p.honors), extra = list(p.extracurriculars);
+  const files = [];
+  const file = (id, title, x) => { if (txt(x.certData)) files.push({ id, title, file: txt(x.certName) || 'файл' }); };
+  file('p:english', (enType + ' ' + enScore).trim(), en);
+  file('p:sat', ('SAT ' + satTotal).trim(), sat);
+  honors.forEach((h) => file('p:honors:' + h.id, txt(h.title), h));
+  extra.forEach((h) => file('p:extracurriculars:' + h.id, txt(h.title), h));
+  return {
+    gpa: avg ? avg + ' / ' + (txt(p.gpaScale) || '5.0') : '',
+    gpaNote: years.map((k) => k.slice(1) + ' кл ' + txt(gpa[k])).join(' · '),
+    ielts: enScore ? (enType === 'IELTS' ? enScore : enType + ' ' + enScore) : '',
+    ieltsNote: enScore ? txt(en.details) : '',
+    sat: satTotal,
+    satNote: satTotal ? [txt(sat.math) && 'Math ' + txt(sat.math), txt(sat.ebrw) && 'RW ' + txt(sat.ebrw)].filter(Boolean).join(' · ') : '',
+    achievements: honors.filter((h) => txt(h.title)).map((h) => ({ id: 'p:honors:' + h.id, title: txt(h.title), note: [txt(h.level), txt(h.place)].filter(Boolean).join(' · '), year: txt(h.year) })),
+    activities: extra.filter((h) => txt(h.title)).map((h) => ({ id: 'p:extracurriculars:' + h.id, title: txt(h.title), note: [txt(h.role), txt(h.period), txt(h.hours)].filter(Boolean).join(' · ') })),
+    certificates: files
+  };
+}
+/* показатель для карточки, отчёта и текста родителям: вписал ментор — берём его значение,
+   не вписал — значение из профиля. alt — что в профиле, если оно отличается */
+function cardMetrics(card, prof) {
+  const out = {};
+  ['gpa', 'sat', 'ielts'].forEach((k) => {
+    const own = txt(card && card[k]), st = txt(prof[k]);
+    out[k] = own
+      ? { value: own, note: txt(card[k + 'Note']), from: 'mentor', alt: st && st !== own ? st : '' }
+      : { value: st, note: txt((card && card[k + 'Note']) || '') || prof[k + 'Note'], from: st ? 'student' : '', alt: '' };
+  });
+  return out;
+}
+
 const toUser = (r) => ({
   id: r.id, name: r.name, email: r.email, role: r.role, grade: r.grade, school: r.school,
   city: r.city, color: r.color, position: r.position, rating: r.rating, avatar: r.avatar,
@@ -4110,23 +4156,10 @@ async function api(request, env, url, origin, ctx) {
       : (me.portfolio ? JSON.stringify(me.portfolio) : null);
     await db.prepare('update users set name=?,grade=?,school=?,city=?,color=?,skills=?,interests=?,avatar=?,portfolio=? where id=?')
       .bind(name, grade, school, city, color, K(skills), K(interests), avatar, pf, me.id).run();
-    // если ученик прикреплён к организации — синхронизируем GPA/IELTS/SAT с карточкой организации
-    if (me.orgId && body.portfolio && typeof body.portfolio === 'object') {
-      try {
-        const curCard = await db.prepare('select * from org_students where user_id=?').bind(me.id).first();
-        if (curCard) {
-          const gpaObj = body.portfolio.gpa || {};
-          const langObj = body.portfolio.langExam || {};
-          const satObj = body.portfolio.sat || {};
-          await db.prepare('update org_students set gpa=?, ielts=?, sat=?, updated_at=? where user_id=?')
-            .bind(
-              gpaObj.overall != null ? str(gpaObj.overall, 40) : (curCard.gpa || ''),
-              langObj.score != null ? str((langObj.type ? langObj.type + ' ' : '') + langObj.score, 60).trim() : (curCard.ielts || ''),
-              satObj.score != null ? str(satObj.score, 40) : (curCard.sat || ''),
-              nowISO(), me.id
-            ).run();
-        }
-      } catch (e) { /* ignore */ }
+    /* v1.95.2: ученик перешёл в другой класс — в карточке агентства класс меняется тоже.
+       Баллы не копируем: карточка читает их прямо из профиля (profileForCard) */
+    if (me.orgId && grade && grade !== (me.grade || '')) {
+      await db.prepare('update org_students set grade=?, updated_at=? where user_id=?').bind(grade, nowISO(), me.id).run();
     }
     const updated = await db.prepare('select * from users where id=?').bind(me.id).first();
     return json({ ok: true, user: updated ? publicUser(toUser(updated), true) : null }, 200, origin);
@@ -6591,6 +6624,7 @@ async function api(request, env, url, origin, ctx) {
       ? await db.prepare('select id,name from users where id=?').bind(cardRow.mentor_id).first()
       : null;  // нет ментора — так и показываем, админ организации ментором не подставляется
     const userPayload = Object.assign(adminUser(tu), { portfolio: tu.portfolio || null });
+    const prof = profileForCard(tu.portfolio);
     if (isOrgAdmin()) {
       userPayload.login = (stLoginRow && stLoginRow.login) || tu.email || '';
     }
@@ -6599,6 +6633,8 @@ async function api(request, env, url, origin, ctx) {
       user: userPayload,
       mentorName: mentorRow ? mentorRow.name : '',
       card: cardRow ? cardOf(cardRow) : { userId: id, tags: [], status: st.status },
+      metrics: cardMetrics(cardRow ? cardOf(cardRow) : null, prof),
+      fromProfile: { achievements: prof.achievements, activities: prof.activities, certificates: prof.certificates },
       status: st.status, overdue: st.overdue, days: st.days || 0,
       achievements: pf.filter((x) => x.kind === 'achievement').map((x) => ({ id: x.id, title: x.title, note: x.note || '', year: x.year || '', file: x.file_name || '', size: x.file_size || 0, fileData: x.file_data || '' })),
       projects: pf.filter((x) => x.kind === 'project').map((x) => ({ id: x.id, title: x.title, note: x.note || '', year: x.year || '', file: x.file_name || '', size: x.file_size || 0, fileData: x.file_data || '' })),
@@ -7108,25 +7144,28 @@ async function api(request, env, url, origin, ctx) {
     const late = all.filter((s) => !s.done && new Date(String(s.end_date || s.date).slice(0, 10) + 'T00:00:00') < today);
     const pfAll = pf.results || [];
     const fmt = (d) => { const x = new Date(String(d).slice(0, 10) + 'T00:00:00'); return x.getDate() + ' ' + MONTHS_RU[x.getMonth()]; };
-    const c = cardRow ? cardOf(cardRow) : {};
+    const prof = profileForCard(u ? P(u.portfolio, null) : null);
+    const mt = cardMetrics(cardRow ? cardOf(cardRow) : null, prof);
+    const gr = txt((cardRow && cardRow.grade) || (u && u.grade));
     const lines = [];
-    lines.push('Дайджест для родителей · ' + (u ? u.name : '') + (c.grade ? ', ' + c.grade + ' класс' : ''));
+    lines.push('Дайджест для родителей · ' + (u ? u.name : '') + (gr ? ', ' + (/^\d+$/.test(gr) ? gr + ' класс' : gr) : ''));
     lines.push('Организация: ' + org.name + ' · ' + fmt(new Date()) + ' ' + new Date().getFullYear());
     lines.push('');
     lines.push('Статус: ' + ({ plan: 'идёт по плану', lag: 'есть отставание', risk: 'нужно внимание', empty: 'событий в плане пока нет' }[st.status] || 'по плану') +
       (st.status === 'empty' ? '.' : late.length ? '. Просрочено событий: ' + late.length + '.' : '. Просрочек нет.'));
     if (done.length) { lines.push(''); lines.push('Сделано:'); done.forEach((s) => lines.push('• ' + s.title + ' — ' + fmt(s.date))); }
     if (next.length) { lines.push(''); lines.push('Впереди:'); next.forEach((s) => lines.push('• ' + fmt(s.date) + ' — ' + s.title)); }
-    if (pfAll.length) {
+    const cnt = (kind) => pfAll.filter((x) => x.kind === kind).length;
+    const nA = cnt('achievement') + prof.achievements.length, nP = cnt('project'), nC = cnt('certificate') + prof.certificates.length;
+    if (nA || nP || nC) {
       lines.push('');
-      lines.push('Портфолио: ' + pfAll.filter((x) => x.kind === 'achievement').length + ' достижений, ' +
-        pfAll.filter((x) => x.kind === 'project').length + ' проектов, ' +
-        pfAll.filter((x) => x.kind === 'certificate').length + ' сертификатов.');
+      lines.push('Портфолио: ' + [nA && nA + ' ' + pluralRu(nA, 'достижение', 'достижения', 'достижений'),
+        nP && nP + ' ' + pluralRu(nP, 'проект', 'проекта', 'проектов'),
+        nC && nC + ' ' + pluralRu(nC, 'сертификат', 'сертификата', 'сертификатов')].filter(Boolean).join(', ') + '.');
     }
-    if (c.gpa || c.sat || c.ielts) {
-      lines.push('Показатели: ' + [c.gpa && ('GPA ' + c.gpa), c.sat && ('SAT ' + c.sat), c.ielts && ('IELTS ' + c.ielts)]
-        .filter(Boolean).join(' · '));
-    }
+    const shown = [mt.gpa.value && ('GPA ' + mt.gpa.value), mt.sat.value && ('SAT ' + mt.sat.value),
+      mt.ielts.value && ((/^\d/.test(mt.ielts.value) ? 'IELTS ' : '') + mt.ielts.value)].filter(Boolean);
+    if (shown.length) lines.push('Показатели: ' + shown.join(' · '));
     lines.push('');
     lines.push('Написать ментору можно в чате приложения.');
     return json({ ok: true, text: lines.join('\n'), status: st.status }, 200, origin);
@@ -7195,8 +7234,9 @@ async function api(request, env, url, origin, ctx) {
     const days = period === 'month' ? 30 : period === 'quarter' ? 92 : 365;
     const from = new Date(Date.now() - days * 864e5);
 
-    const [user, slots, pf] = await Promise.all([
+    const [user, cardRow, slots, pf] = await Promise.all([
       db.prepare('select * from users where id=?').bind(id).first(),
+      db.prepare('select * from org_students where user_id=?').bind(id).first(),
       db.prepare('select * from org_slots where org_id=? and student_id=? order by date').bind(org.id, id).all(),
       db.prepare('select * from org_portfolio where user_id=?').bind(id).all()
     ]);
@@ -7210,18 +7250,19 @@ async function api(request, env, url, origin, ctx) {
     const done = inRange.filter((s) => s.done);
     const future = all.filter((s) => !s.done && String(s.date || '').slice(0, 10) >= todayIso).slice(0, 6);
     const st = studentStatus(all);
+    const prof = profileForCard(P(user.portfolio, null));
     return json({
       ok: true,
       report: {
-        user: { id: user.id, name: user.name, grade: user.grade, color: user.color },
+        user: { id: user.id, name: user.name, grade: (cardRow && cardRow.grade) || user.grade, color: user.color },
         period, from: from.toISOString(), to: nowISO(),
         status: st.status,
         doneCount: done.length, totalCount: inRange.length,
         done: done.slice(0, 8).map((s) => s.title),
         next: future.map((s) => ({ title: s.title, date: s.date })),
-        achievements: (pf.results || []).filter((x) => x.kind === 'achievement').slice(0, 5).map((x) => x.title),
+        achievements: (pf.results || []).filter((x) => x.kind === 'achievement').concat(prof.achievements).slice(0, 10).map((x) => x.title),
         projects: (pf.results || []).filter((x) => x.kind === 'project').slice(0, 5).map((x) => x.title),
-        certificates: (pf.results || []).filter((x) => x.kind === 'certificate').slice(0, 5).map((x) => x.title)
+        certificates: (pf.results || []).filter((x) => x.kind === 'certificate').concat(prof.certificates).slice(0, 10).map((x) => x.title)
       }
     }, 200, origin);
   }

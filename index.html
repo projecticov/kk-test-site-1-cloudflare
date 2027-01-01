@@ -2539,6 +2539,21 @@ html[data-theme='dark'] .pill[aria-pressed='true'] { background: #fff; color: #1
   border-radius: var(--r-input);
   font-weight: 500;
 }
+/* v1.95.2: у .inp не было ни высоты, ни отступов, ни своего шрифта — в окнах дашборда
+   поля выходили высотой 19px с текстом 10.5px, унаследованным от подписи .fl */
+.inp {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+@media (max-width: 899px) { .inp { font-size: 16px; } }
+html[data-theme='dark'] .inp,
 html[data-theme='dark'] .field input,
 html[data-theme='dark'] .field textarea,
 html[data-theme='dark'] .field select,
@@ -24911,6 +24926,26 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     );
   }
 
+  /* v1.95.2: показатель ученика. Вписал ментор — его значение, нет — из профиля ученика */
+  function metric(k) {
+    const m = card && card.metrics && card.metrics[k];
+    if (m) return m;
+    const c = (card && card.card) || {};
+    return { value: c[k] || '', note: c[k + 'Note'] || '', from: c[k] ? 'mentor' : '', alt: '' };
+  }
+  /* TOEFL или Duolingo не подписываем словом IELTS */
+  const enLabel = (v) => (/^\D/.test(String(v || '').trim()) ? 'Английский' : 'IELTS');
+  function profileList(kind) { return ((card && card.fromProfile) || {})[kind] || []; }
+  const FROM_PROFILE = '<span class="kk-tag kk-tag--gr" style="flex:none">из профиля</span>';
+  /* файл сертификата лежит в профиле ученика: id вида p:english, p:sat, p:honors:<id> */
+  function profileFile(id) {
+    const row = profileList('certificates').find((x) => x.id === id);
+    const pf = (card && card.user && card.user.portfolio) || {};
+    const [, kind, ...rest] = String(id).split(':');
+    const src = rest.length ? (pf[kind] || []).find((x) => x && String(x.id) === rest.join(':')) : pf[kind];
+    return row && src ? { title: row.title, file: row.file, fileData: src.certData || '' } : null;
+  }
+
   function portfolioTab() {
     const c = (card && card.card) || {};
     const canWrite = (store.currentUser || {}).role !== 'user';
@@ -24931,14 +24966,15 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">' +
           '<div>' +
             '<h2 class="kk-h2 hf">Показатели</h2>' +
-            '<span class="kk-mu">Из приватного профиля ученика в приложении</span>' +
+            '<span class="kk-mu">Баллы приходят из профиля ученика. Впишете своё значение — покажем его</span>' +
           '</div>' +
           (canWrite ? '<button class="kk-btn kk-btn--f" onclick="SH.views.org.editCard()">Редактировать</button>' : '') +
         '</div>' +
         '<div class="kk-row">' +
-          statTile('GPA', c.gpa, c.gpaNote) +
-          statTile('SAT', c.sat, c.satNote) +
-          statTile('IELTS', c.ielts, c.ieltsNote) +
+          [['GPA', 'gpa'], ['SAT', 'sat'], ['IELTS', 'ielts']].map(([label, k]) => {
+            const m = metric(k);
+            return statTile(k === 'ielts' ? enLabel(m.value) : label, m.value, [m.note, m.from === 'student' ? 'из профиля ученика' : '', m.alt ? 'в профиле ученика: ' + m.alt : ''].filter(Boolean).join(' · '));
+          }).join('') +
           statTile('Цель', c.goal, c.goalNote) +
         '</div>' +
       '</div>' +
@@ -24950,9 +24986,13 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
             '<h2 class="kk-h2 hf">Достижения</h2>' +
             (canWrite ? '<button class="kk-btn kk-btn--f kk-btn--sm" onclick="SH.views.org.addPortfolio(\'Достижения\')">' + icon('plus', 15) + 'Добавить</button>' : '') +
           '</div>' +
+          profileList('achievements').map((x, idx) =>
+            '<div class="kk-li' + (idx === 0 ? ' z' : '') + '">' +
+              '<span style="flex:1;min-width:0"><b style="display:block">' + e(x.title) + '</b><span class="kk-mu">' + e([x.note, x.year].filter(Boolean).join(' · ')) + '</span></span>' + FROM_PROFILE +
+            '</div>').join('') +
           (achievements.length
             ? achievements.map((x, idx) =>
-                '<div class="kk-li' + (idx === 0 ? ' z' : '') + '">' +
+                '<div class="kk-li' + (idx === 0 && !profileList('achievements').length ? ' z' : '') + '">' +
                   '<span style="flex:1;min-width:0"><b style="display:block">' + e(x.title) + '</b><span class="kk-mu">' + e([x.note, x.year].filter(Boolean).join(' · ')) + '</span></span>' +
                   (canWrite
                     ? '<button class="kk-ib kk-ib--sm" aria-label="Редактировать" onclick="SH.views.org.editPortfolioSheet(\'' + e(x.id) + '\')">' + icon('edit', 15) + '</button>' +
@@ -24960,7 +25000,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
                     : '') +
                 '</div>'
               ).join('')
-            : '<p class="kk-mu" style="margin:8px 0 0">Достижений пока нет — добавьте олимпиады, конкурсы или награды.</p>') +
+            : (profileList('achievements').length ? '' : '<p class="kk-mu" style="margin:8px 0 0">Достижений пока нет — добавьте олимпиады, конкурсы или награды.</p>')) +
         '</div>' +
 
         '<div class="kk-card" style="flex:1 1 380px;min-width:0">' +
@@ -24984,6 +25024,13 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
               ).join('')
             : '<p class="kk-mu" style="margin:8px 0 0">Проектов пока нет — добавьте проект ученика.</p>') +
           '<div class="kk-mu" style="margin-top:10px">У каждого проекта свой роадмап: вкладка «Роадмап»</div>' +
+          (profileList('activities').length
+            ? '<div class="kk-k" style="margin-top:16px">Внеучебная активность</div>' +
+              profileList('activities').map((x, idx) =>
+                '<div class="kk-li' + (idx === 0 ? ' z' : '') + '">' +
+                  '<span style="flex:1;min-width:0"><b style="display:block">' + e(x.title) + '</b>' + (x.note ? '<span class="kk-mu">' + e(x.note) + '</span>' : '') + '</span>' + FROM_PROFILE +
+                '</div>').join('')
+            : '') +
         '</div>' +
       '</div>' +
 
@@ -24991,6 +25038,11 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       '<div class="kk-card">' +
         '<h2 class="kk-h2 hf" style="margin-bottom:12px">Сертификаты</h2>' +
         '<div class="kk-row">' +
+          profileList('certificates').map((x) =>
+            '<div class="kk-ft">' + icon('file', 20) +
+              '<span style="flex:1;min-width:0"><b style="display:block">' + e(x.title) + '</b><span class="kk-mu">' + e(x.file) + ' · из профиля ученика</span></span>' +
+              '<button class="kk-ib kk-ib--sm" aria-label="Открыть файл" onclick="SH.views.org.downloadPortfolioFile(\'' + e(x.id) + '\')">' + icon('download', 15) + '</button>' +
+            '</div>').join('') +
           certificates.map((x) =>
             '<div class="kk-ft">' +
               icon('file', 20) +
@@ -25266,6 +25318,11 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         : '<p class="kk-mu" style="margin:4px 0 0">Пока нет. Нажмите «Сохранить в карточке» — отчёт останется здесь.</p>');
   }
 
+  function reportMetrics() {
+    const cc = (card && card.card) || {};
+    return { gpa: metric('gpa').value, sat: metric('sat').value, ielts: metric('ielts').value, goal: cc.goal || '' };
+  }
+
   function reportView(id) {
     const u = (card && card.user && card.user.id === id) ? card.user : ((data && data.students || []).find((s) => s.id === id) || {});
     if (!report || report.userId !== id || !report.data) {
@@ -25279,7 +25336,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     }
 
     const r = report.data;
-    const c = r.metrics || (card && card.card) || {};
+    const c = r.metrics || reportMetrics();
     const saved = report.saved || null;
     const periodLabel = report.period === 'year' ? 'Учебный год' : report.period === 'quarter' ? 'Четверть' : 'Месяц';
     const mentorName = r.mentorName || (card && card.mentorName) || (store.currentUser && store.currentUser.name) || 'Ментор';
@@ -25363,7 +25420,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
                 '<div style="display:flex;gap:20px;flex-wrap:wrap">' +
                   '<span>GPA: <b>' + e(c.gpa || '—') + '</b></span>' +
                   '<span>SAT: <b>' + e(c.sat || '—') + '</b></span>' +
-                  '<span>IELTS: <b>' + e(c.ielts || '—') + '</b></span>' +
+                  '<span>' + enLabel(c.ielts) + ': <b>' + e(c.ielts || '—') + '</b></span>' +
                   (c.goal ? '<span>Цель: <b>' + e(c.goal) + '</b></span>' : '') +
                 '</div>'
               : '') +
@@ -26215,20 +26272,22 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
       const c = (card && card.card) || {};
       const u = (card && card.user) || {};
       formTags.editcard = (c.tags || []).slice();
+      // пустое поле — берём балл из профиля ученика; он же виден подсказкой
+      const ph = (k, sample) => { const m = metric(k); const st = m.from === 'student' ? m.value : m.alt; return e(st ? 'в профиле: ' + st : sample); };
       ui.sheet({
         title: 'Показатели и теги',
-        subtitle: u.name || '',
+        subtitle: (u.name ? u.name + ' · ' : '') + 'пустое поле — берём балл из профиля ученика',
         body:
           '<div class="row" style="gap:10px">' +
-            '<label class="fl" style="flex:1">GPA<input class="inp" id="c-gpa" value="' + e(c.gpa || '') + '" placeholder="4.8 / 5"></label>' +
+            '<label class="fl" style="flex:1">GPA<input class="inp" id="c-gpa" value="' + e(c.gpa || '') + '" placeholder="' + ph('gpa', '4.8 / 5') + '"></label>' +
             '<label class="fl" style="flex:1">Подпись<input class="inp" id="c-gpa-note" value="' + e(c.gpaNote || '') + '" placeholder="10 класс, 1 четверть"></label>' +
           '</div>' +
           '<div class="row" style="gap:10px;margin-top:10px">' +
-            '<label class="fl" style="flex:1">SAT<input class="inp" id="c-sat" value="' + e(c.sat || '') + '" placeholder="1380"></label>' +
+            '<label class="fl" style="flex:1">SAT<input class="inp" id="c-sat" value="' + e(c.sat || '') + '" placeholder="' + ph('sat', '1380') + '"></label>' +
             '<label class="fl" style="flex:1">Подпись<input class="inp" id="c-sat-note" value="' + e(c.satNote || '') + '" placeholder="пробный · цель 1500"></label>' +
           '</div>' +
           '<div class="row" style="gap:10px;margin-top:10px">' +
-            '<label class="fl" style="flex:1">IELTS<input class="inp" id="c-ielts" value="' + e(c.ielts || '') + '" placeholder="7.0"></label>' +
+            '<label class="fl" style="flex:1">IELTS<input class="inp" id="c-ielts" value="' + e(c.ielts || '') + '" placeholder="' + ph('ielts', '7.0') + '"></label>' +
             '<label class="fl" style="flex:1">Подпись<input class="inp" id="c-ielts-note" value="' + e(c.ieltsNote || '') + '" placeholder="цель 7.5"></label>' +
           '</div>' +
           '<div class="row" style="gap:10px;margin-top:10px">' +
@@ -26334,7 +26393,7 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
         .concat((card && card.achievements) || [])
         .concat((card && card.projects) || [])
         .concat((card && card.certificates) || []);
-      const found = all.find((x) => x.id === entryId);
+      const found = all.find((x) => x.id === entryId) || profileFile(entryId);
       if (!found || !found.fileData) {
         ui.toast('Файл не прикреплён — загрузите скан сертификата');
         return;
@@ -26702,10 +26761,9 @@ html[data-theme='dark'] .kk-late { color: #FF9D94; }
     },
     saveReport() {
       const c = document.querySelector('#rep-comment');
-      const cc = (card && card.card) || {};
       // показатели и ментор — на момент отчёта, чтобы старый отчёт потом не менялся
       const payload = Object.assign({}, report.data, {
-        metrics: { gpa: cc.gpa || '', sat: cc.sat || '', ielts: cc.ielts || '', goal: cc.goal || '' },
+        metrics: reportMetrics(),
         mentorName: (card && card.mentorName) || (store.currentUser && store.currentUser.name) || ''
       });
       SH.api.orgReportSave({ userId: arg(1), period: report.period, comment: c ? c.value : '', payload })
